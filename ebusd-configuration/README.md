@@ -26,8 +26,8 @@ This directory contains **reverse-engineered and collision-free** eBUS message d
 | **`vaillant/15.ctlv2.csv`** | `15` (`CTLV2`) | `sensoCOMFORT` (reporting `CTLV2`) | Full modern definition for `sensoCOMFORT` controllers that scan as `ID=CTLV2` (e.g. `VRC 720/2` with `HW=1104`). |
 | **`vaillant/15.ctlv3.csv`** | `15` (`CTLV3`) | `sensoCOMFORT` (reporting `CTLV3`) | Full modern definition for newer `sensoCOMFORT` controllers that scan as `ID=CTLV3` (e.g. `VRC 720/3`). |
 | **`vaillant/52.vr_70.csv`** | `52` (`VR_70`) | `VR 70` / `RED-3` mixer module *(optional)* | Up to 6 NTC temperature probes (`S1`–`S6`), mixed circuit 1 & 2 (`MC1`/`MC2`) target flow temperatures, mixer valve positions, circulation pumps, and active error register. |
-| **`vaillant/76.vwzio.csv`** | `76` (`VWZIO`) | Hydraulic module / tower (`HW=5103` & fallback) | 3-way diverter valve (heating/DHW), secondary circuit status, backup heater diagnostics, `b5 16` Wh counters, and active error registers. |
-| **`vaillant/76.vwzio.HW0504.csv`** | `76` (`VWZIO` HW=0504) | Hydraulic module / tower (`HW=0504`) | Hardware-scoped twin of `76.vwzio.csv` matching upstream eBUSd naming for `HW=0504` units. Byte-for-byte aligned with `76.vwzio.csv`. |
+| **`vaillant/76.vwzio.csv`** | `76` (`VWZIO`) | Hydraulic module / tower (`HW=5103` & fallback) | 3-way diverter valve, secondary circuit status, `b5 16` Wh counters, and `HW=5103`-verified `b5 1a` / `b5 09` backup heater diagnostics & active error registers. |
+| **`vaillant/76.vwzio.HW0504.csv`** | `76` (`VWZIO` HW=0504) | Hydraulic module / tower (`HW=0504`) | Hardware-scoped profile matching upstream eBUSd naming for `HW=0504` units (R290 `/7.1`, `/8.1`, GeniaAir Max ES) with `HW=0504` `b5 09` backup heater & 3-way valve registers. |
 | **`vaillant/04.netx3.csv`** | `04` | Wireless RF receiver | Reference room dial temperature and zone target setpoint. |
 | **`vaillant/f6.netx3.csv`** | `f6` | Wireless RF receiver (alt) | Passive reception of wireless thermostat RF broadcast frames. |
 

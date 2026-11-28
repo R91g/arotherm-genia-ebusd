@@ -526,22 +526,67 @@ class TestSchemaIntegrity(unittest.TestCase):
             "08.hmu.HW5103.csv must be byte-for-byte identical to 08.hmu.csv",
         )
 
-    def test_vwzio_csvs_stay_identical(self) -> None:
-        """Verify that 76.vwzio.csv and 76.vwzio.HW0504.csv stay byte-for-byte identical."""
+    def test_vwzio_csvs_message_parity(self) -> None:
+        """Verify 76.vwzio.csv (HW=5103) and 76.vwzio.HW0504.csv (HW=0504) expose required messages with HW-specific addresses."""
         ebusd_cfg_dir = os.path.join(self.root_dir, "ebusd-configuration", "vaillant")
         vwz_path = os.path.join(ebusd_cfg_dir, "76.vwzio.csv")
         vwz_hw_path = os.path.join(ebusd_cfg_dir, "76.vwzio.HW0504.csv")
         self.assertTrue(os.path.exists(vwz_path), "76.vwzio.csv missing")
         self.assertTrue(os.path.exists(vwz_hw_path), "76.vwzio.HW0504.csv missing")
-        with open(vwz_path, "rb") as fp:
-            vwz_bytes = fp.read()
-        with open(vwz_hw_path, "rb") as fp:
-            vwz_hw_bytes = fp.read()
-        self.assertEqual(
-            vwz_bytes,
-            vwz_hw_bytes,
-            "76.vwzio.HW0504.csv must be byte-for-byte identical to 76.vwzio.csv",
-        )
+
+        def _parse_msgs(path: str) -> dict[str, tuple[str, str]]:
+            msgs: dict[str, tuple[str, str]] = {}
+            with open(path, encoding="utf-8") as fp:
+                for row in csv.reader(fp):
+                    if not row or row[0].startswith("#") or row[0].startswith("*"):
+                        continue
+                    if len(row) >= 9 and row[3] and row[3] != "name":
+                        msgs[row[3]] = (row[7].lower(), row[8].lower())
+            return msgs
+
+        vwz_5103 = _parse_msgs(vwz_path)
+        vwz_0504 = _parse_msgs(vwz_hw_path)
+
+        required_msgs = {
+            "SetMode",
+            "Status01",
+            "RunStatsHeaterHc",
+            "RunStatsHeaterHwc",
+            "SecondaryCircuitStatus",
+            "StationState",
+            "PowerStatus",
+            "PrEnergyElectricHc",
+            "PrEnergyElectricHwc",
+            "PrEnergyThermalHc",
+            "PrEnergyThermalHwc",
+            "RunStatsAuxHeaterSwitches",
+            "RunStatsHwcValveSwitches",
+            "RunStatsHeaterEnergy",
+            "RunDataHeaterFlowTemp",
+            "RunDataBackupHeaterPower",
+            "RunDataBackupHeaterMaxPower",
+            "RunStatsBackupHeaterHours",
+            "ImmersionHeaterPower",
+            "Currenterror",
+            "Errorhistory",
+            "ErrorMemorySlot",
+        }
+        for name in required_msgs:
+            self.assertIn(name, vwz_5103, f"76.vwzio.csv missing {name}")
+            self.assertIn(name, vwz_0504, f"76.vwzio.HW0504.csv missing {name}")
+
+        # HW=5103 uses b51a counters + b509 a00a; HW=0504 uses b509 registers
+        self.assertEqual(vwz_5103["RunStatsAuxHeaterSwitches"], ("b51a", "05ff324a"))
+        self.assertEqual(vwz_5103["RunStatsHwcValveSwitches"], ("b51a", "05ff324b"))
+        self.assertEqual(vwz_5103["RunStatsHeaterEnergy"], ("b51a", "05ff3249"))
+        self.assertEqual(vwz_5103["RunStatsBackupHeaterHours"], ("b51a", "05ff3246"))
+        self.assertEqual(vwz_5103["RunDataBackupHeaterPower"], ("b509", "540200a00a"))
+
+        self.assertEqual(vwz_0504["RunStatsAuxHeaterSwitches"], ("b509", "540200c00b"))
+        self.assertEqual(vwz_0504["RunStatsHwcValveSwitches"], ("b509", "540200c10b"))
+        self.assertEqual(vwz_0504["RunStatsHeaterEnergy"], ("b509", "5402000c0b"))
+        self.assertEqual(vwz_0504["RunStatsBackupHeaterHours"], ("b509", "540200bd0b"))
+        self.assertEqual(vwz_0504["RunDataBackupHeaterPower"], ("b509", "540200bf0d"))
 
     def test_controller_csvs_stay_identical_and_valid_types(self) -> None:
         """Verify 15.*.csv parity, Unix LF line endings, and valid eBUSd message types."""

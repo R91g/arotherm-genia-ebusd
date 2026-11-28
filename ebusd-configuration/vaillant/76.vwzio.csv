@@ -34,25 +34,26 @@ r;u,,,PrEnergyElectricHwc,total hot water electrical energy consumed,,,b516,1000
 r;u,,,PrEnergyThermalHc,total heating thermal energy delivered,,,b516,1000ffff49030000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative heating delivered thermal energy"
 r;u,,,PrEnergyThermalHwc,total hot water thermal energy delivered,,,b516,1000ffff49040000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative hot water delivered thermal energy"
 
-r;u,,,RunStatsAuxHeaterSwitches,switching operations of the auxiliary heater (display D.074),,,b509,540200c00b,ign,,IGN:4,,,,value,,UIN,,,
-r;u,,,RunStatsHwcValveSwitches,DHW 3-way valve switches (Vaillant: DHW_TWV_Commutations),,,b509,540200c10b,ign,,IGN:4,,,,value,,ULG,,,DHW 3-way valve switches
+# Backup heater & 3-way valve diagnostics (HW=5103 / VWZ02 verified addresses: b51a + b509)
+r;u,,,RunStatsAuxHeaterSwitches,switching operations of the auxiliary heater (D.074 / Vaillant: EBH_Commutations),,,b51a,05ff324a,ign,,IGN:3,,,,value,,ULG,,,,ign_2,,IGN:3,,,
+r;u,,,RunStatsHwcValveSwitches,DHW 3-way valve switches (Vaillant: DHW_TWV_Commutations),,,b51a,05ff324b,ign,,IGN:3,,,,value,,ULG,,,DHW 3-way valve switches,ign_2,,IGN:3,,,
 u,,,RunDataReturnTempSensor,return temperature sensor (Vaillant: ReturnTemperatureSensor),,,b509,540200cc10,ign,,IGN:4,,,,value,,SIN,16,°C,
-r;u,,,RunStatsHeaterEnergy,electrical energy consumption of the immersion heater,,,b509,5402000c0b,ign,,IGN:4,,,,value,,ULG,,kWh,"electrical energy consumption of the immersion heater"
-r;u,,,RunDataHeaterFlowTemp,immersion heater flow temperature,,,b509,5402004c09,ign,,IGN:4,,,,value,,EXP,,°C,"immersion heater flow temperature"
+r;u,,,RunStatsHeaterEnergy,electrical energy consumption of the immersion heater (Vaillant: EBH_PowerConsumption),,,b51a,05ff3249,ign,,IGN:3,,,,value,,ULG,,kWh,"electrical energy consumption of the immersion heater",ign_2,,IGN:3,,,
+r;u,,,RunDataHeaterFlowTemp,immersion heater flow temperature (Vaillant: BackupHeaterFlowTemperatureSensor),,,b509,5402004c09,ign,,IGN:4,,,,value,,EXP,,°C,"immersion heater flow temperature"
 # Passive-only (u) diagnostic telemetry & hydraulic status (Section 4)
-u,,,RunDataBackupHeaterPower,electrical power of internal backup heater / hydraulic module (Vaillant: EBH_CurrentPower),,,b509,540200bf0d,ign,,IGN:4,,,,value,,EXP,,W,
+r;u,,,RunDataBackupHeaterPower,electrical power of internal backup heater / hydraulic module (Vaillant: EBH_CurrentPower),,,b509,540200a00a,ign,,IGN:4,,,,value,,UIN,,W,
+u,,,RunDataFlowOutdoor,flow measured by the outdoor unit (Vaillant: VortexFlow_lph_Outdoor),,,b509,540200bb09,ign,,IGN:4,,,,value,,EXP,,l/h,
 u,,,RunDataCurOpMode,current operation mode of indoor unit (Vaillant: ASW2_CurOpMode),,,b509,540200ad0d,ign,,IGN:4,,,,status,,UCH,,,
 u,,,RunDataReqOpMode,requested operation mode of indoor unit (Vaillant: ASW2_ReqOpMode),,,b509,540200ac0d,ign,,IGN:4,,,,status,,UCH,,,
-u,,,RunDataBackupHeaterMaxPower,maximum power of internal backup heater (Vaillant: MaxPowerInternalElectricalBackupHeater),,,b509,540200640b,ign,,IGN:4,,,,value,,UIN,10,kW,
-u,,,RunStatsBackupHeaterHours,electric backup heater operating hours (Vaillant: EBH_OperatingHours),,,b509,540200bd0b,ign,,IGN:4,,,,value,,ULG,,h,
+u,,,RunDataFaultList,"fault list (65535 = empty, Vaillant: ASW2_FaultList)",,,b509,540200b80d,ign,,IGN:4,,,,code1,,UIN,,,,code2,,UIN,,,,code3,,UIN,,,,code4,,UIN,,,,code5,,UIN,,,
+r;u,,,RunDataBackupHeaterMaxPower,maximum power of internal backup heater (D.126 / Vaillant: MaxPowerInternalElectricalBackupHeater),,,b51a,05ff331a,ign,,IGN:3,,,,value,,UIN,,kW,,ign_2,,IGN:5,,,
+r;u,,,RunStatsBackupHeaterHours,electric backup heater operating hours (Vaillant: EBH_OperatingHours),,,b51a,05ff3246,ign,,IGN:3,,,,value,,ULG,,h,,ign_2,,IGN:3,,,
 r;u,,,Currenterror,current errors,,,b503,0001,error,,UIN,,,error number,error_1,,UIN,,,error number,error_2,,UIN,,,error number,error_3,,UIN,,,error number,error_4,,UIN,,,error number
 r;u,,,Errorhistory,Error History,,,b503,0101,index,m,UCH,,,,status,,UCH,,,Status,time,,BTM,,,"BCD minutes, hours",date,,BDA:3,,,"BCD day, month, year",error,,UIN,,,"followed by 1 (HMU) or 2 (VWZIO) bytes of unknown data that change between reads of the same entry"
 r;u,,,ErrorMemorySlot,error memory slot,,,b503,00,slot,m,UCH,,,,error,,UIN,,,error number,data,,HEX:8,,,
 u,,,RunDataWaterPressure,"building circuit water pressure (1/64 bar, follows the controller water pressure)",,,b509,5402003b0b,ign,,IGN:4,,,,value,,UIN,64,bar,
 # Installer settings and counters via b51a 05ff HH LL (display-verified D-codes)
-r;u,,,ImmersionHeaterSwitches,D.074 immersion heater switching operations (display 8 = RunStatsAuxHeaterSwitches 0BC0),,,b51a,05ff324a,ign,,IGN:3,,,,value,,ULG,,,,ign_2,,IGN:3,,,
 r;u,,,ImmersionHeaterPower,D.076 immersion heater current power (0.0 kW while off),,,b51a,05ff324c,ign,,IGN:3,,,,value,,UIN,10,kW,,ign_2,,IGN:5,,,
-r;u,,,ImmersionHeaterPowerLimit,"D.126 immersion heater power limit (display 2.0 kW; setting, range 0..9.0 step 0.5)",,,b51a,05ff331a,ign,,IGN:3,,,,value,,UIN,10,kW,,ign_2,,IGN:5,,,
 r;u,,,ImmersionHeaterBlockTime,D.362 immersion heater block time (display 0 min),,,b51a,05ff353e,ign,,IGN:3,,,,value,,UIN,,min,,ign_2,,IGN:5,,,
 
 # ==============================================================================
