@@ -484,6 +484,7 @@ class SaunierGeniaCoordinator:
         self._missing_hmux0_registers: set[str] = set()
         self._missing_hmu_registers: set[str] = set()
         self._missing_vwzio_registers: set[str] = set()
+        self._outdoor_b516_energy_detected: bool = False
         self._legacy_hmu_field_circuits: set[str] = set()
         self._legacy_vwzio_active_poll: bool = False
         self._last_err_responses: dict[
@@ -1583,6 +1584,20 @@ class SaunierGeniaCoordinator:
         if circuit_key in OUTDOOR_CIRCUITS:
             old_outdoor = self._active_outdoor_circuit
             self._active_outdoor_circuit = circuit_key
+            if (
+                circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00)
+                and msg_lower
+                in (
+                    "prenergyelectrichc",
+                    "prenergyelectrichwc",
+                    "prenergyelectriccool",
+                )
+                and not self._is_ebusd_err_msg(parsed)
+                and parsed.get("energy") is not None
+                and not self._outdoor_b516_energy_detected
+            ):
+                self._outdoor_b516_energy_detected = True
+                self._async_sync_hmux0_only_entities(is_split_hmu=False)
             if old_outdoor != circuit_key:
                 self._async_on_outdoor_circuit_changed(circuit_key)
             for alt_circuit in OUTDOOR_CIRCUITS:
@@ -2112,10 +2127,14 @@ class SaunierGeniaCoordinator:
                 self.get_message(circuit_key, "CompressorSilentOperationLevel")
             )
         )
-        has_missing_hmu_regs = bool(
-            self._missing_hmu_registers
-        ) or self._is_missing_element_err(
-            self.get_message(circuit_key, "RunStatsCondensateTrayHeaterHours")
+        has_missing_hmu_regs = (
+            bool(self._missing_hmu_registers)
+            or self._is_missing_element_err(
+                self.get_message(circuit_key, "RunStatsCondensateTrayHeaterHours")
+            )
+            or self._is_missing_element_err(
+                self.get_message(circuit_key, "PrEnergyElectricHc")
+            )
         )
         has_active_diag_legacy = (
             circuit_key in self._active_poll_legacy_outdoor_circuits
@@ -2252,7 +2271,10 @@ class SaunierGeniaCoordinator:
                             ISSUE_OUTDATED_HMU_CSV, active=False
                         )
 
-            elif msg_lower == "runstatscondensatetrayheaterhours":
+            elif msg_lower in (
+                "runstatscondensatetrayheaterhours",
+                "prenergyelectrichc",
+            ):
                 if is_missing_err:
                     self._missing_hmu_registers.add(msg_lower)
                     self._async_set_repair_issue(ISSUE_OUTDATED_HMU_CSV, active=True)
@@ -3061,7 +3083,9 @@ class SaunierGeniaCoordinator:
     def _async_on_outdoor_circuit_changed(self, new_circuit: str) -> None:
         """Handle outdoor circuit transition (e.g. late HMU detection)."""
         is_split_hmu = new_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
-        self._async_sync_hmux0_only_entities(is_split_hmu)
+        self._async_sync_hmux0_only_entities(
+            is_split_hmu and not self._outdoor_b516_energy_detected
+        )
         if is_split_hmu:
             # 1. Purge incompatible Monobloc b516 messages from pending queue
             self._pending_hydration = [
@@ -3731,6 +3755,7 @@ class SaunierGeniaCoordinator:
                         "RunStatsCondensateTrayHeaterHours",
                         "runstatscondensatetrayheaterhours",
                     ),
+                    ("PrEnergyElectricHc", "prenergyelectrichc"),
                 ):
                     probe_resp = await _tcp_find(name)
                     if self._is_missing_element_err(probe_resp):
@@ -4207,12 +4232,21 @@ class SaunierGeniaCoordinator:
 
         # 4 & 5. Per-Mode & Combined System Cumulative Electrical Energy (Wh) & Efficiency (COP / EER)
         is_split_hmu = self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
+        has_outdoor_b516 = any(
+            self.get_float(CIRCUIT_HMUX0, msg_name, "energy") is not None
+            for msg_name in (
+                "PrEnergyElectricHc",
+                "PrEnergyElectricHwc",
+                "PrEnergyThermalHc",
+                "PrEnergyThermalHwc",
+            )
+        )
         vwzio_elec_hc = self.get_float(CIRCUIT_VWZIO, "PrEnergyElectricHc", "energy")
         vwzio_elec_hwc = self.get_float(CIRCUIT_VWZIO, "PrEnergyElectricHwc", "energy")
         vwzio_therm_hc = self.get_float(CIRCUIT_VWZIO, "PrEnergyThermalHc", "energy")
         vwzio_therm_hwc = self.get_float(CIRCUIT_VWZIO, "PrEnergyThermalHwc", "energy")
 
-        if is_split_hmu:
+        if is_split_hmu and not has_outdoor_b516:
             # HMU / HMU00 (HW5103): 76.vwzio only meters indoor standby/immersion heater,
             # while outdoor compressor metering lives in 08.hmu (b51a, kWh) and 15.* (b524, kWh).
             pr_sum_hc_kwh = self.get_float(CIRCUIT_BASS3, "PrEnergySumHc", "value")

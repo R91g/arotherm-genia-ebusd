@@ -526,6 +526,23 @@ class TestSchemaIntegrity(unittest.TestCase):
             "08.hmu.HW5103.csv must be byte-for-byte identical to 08.hmu.csv",
         )
 
+    def test_vwzio_csvs_stay_identical(self) -> None:
+        """Verify that 76.vwzio.csv and 76.vwzio.HW0504.csv stay byte-for-byte identical."""
+        ebusd_cfg_dir = os.path.join(self.root_dir, "ebusd-configuration", "vaillant")
+        vwz_path = os.path.join(ebusd_cfg_dir, "76.vwzio.csv")
+        vwz_hw_path = os.path.join(ebusd_cfg_dir, "76.vwzio.HW0504.csv")
+        self.assertTrue(os.path.exists(vwz_path), "76.vwzio.csv missing")
+        self.assertTrue(os.path.exists(vwz_hw_path), "76.vwzio.HW0504.csv missing")
+        with open(vwz_path, "rb") as fp:
+            vwz_bytes = fp.read()
+        with open(vwz_hw_path, "rb") as fp:
+            vwz_hw_bytes = fp.read()
+        self.assertEqual(
+            vwz_bytes,
+            vwz_hw_bytes,
+            "76.vwzio.HW0504.csv must be byte-for-byte identical to 76.vwzio.csv",
+        )
+
     def test_controller_csvs_stay_identical_and_valid_types(self) -> None:
         """Verify 15.*.csv parity, Unix LF line endings, and valid eBUSd message types."""
         ebusd_cfg_dir = os.path.join(self.root_dir, "ebusd-configuration")

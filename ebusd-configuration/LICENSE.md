@@ -31,9 +31,15 @@ These files are licensed under the **GNU General Public License v3.0 (GPL-3.0)**
 The following files were developed through original protocol reverse-engineering on live hardware specifically for the **aroTHERM & GeniaAir (eBUS)** integration:
 
 - `vaillant/08.hmux0.csv`
+- `vaillant/08.hmu.csv`
+- `vaillant/08.hmu.HW5103.csv`
 - `vaillant/15.bass3.csv`
 - `vaillant/15.basv3.csv`
+- `vaillant/15.ctlv2.csv`
+- `vaillant/15.ctlv3.csv`
+- `vaillant/52.vr_70.csv`
 - `vaillant/76.vwzio.csv`
+- `vaillant/76.vwzio.HW0504.csv`
 - `vaillant/04.netx3.csv`
 - `vaillant/f6.netx3.csv`
 

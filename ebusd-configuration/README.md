@@ -19,14 +19,15 @@ This directory contains **reverse-engineered and collision-free** eBUS message d
 | :--- | :---: | :--- | :--- |
 | **`broadcast.csv`** | `broadcast` / `FE` | Global bus | Broadcast outdoor temperature, eBUS system date/time, active cooling broadcast status. |
 | **`vaillant/08.hmux0.csv`** | `08` (`HMUX0`) | Outdoor unit PCB | Compressor telemetry, R290 high pressure, flow rate, instantaneous power, IEEE 754 (`EXP`) energy counters, runtime hours/starts, and 52+ `HMUStatusCode` states. |
-| **`vaillant/08.hmu.csv`** | `08` (`HMU` / `HMU00`) | Outdoor unit PCB (alt) | Twin definition of `08.hmux0.csv` for international/German Vaillant `aroTHERM plus` units that scan as `ID=HMU00`. |
+| **`vaillant/08.hmu.csv`** | `08` (`HMU` / `HMU00`) | Outdoor unit PCB (alt) | Definition for international/German Vaillant `aroTHERM plus` units (`ID=HMU00`), including `b5 16` Wh energy counters (`PrEnergy*`) alongside `b5 1a` telemetry. |
 | **`vaillant/08.hmu.HW5103.csv`** | `08` (`HMU` HW=5103) | Outdoor unit PCB (HW 5103) | Dedicated hardware profile for `HMU00` units with `HW=5103`. Byte-for-byte aligned with `08.hmu.csv`. |
 | **`vaillant/15.bass3.csv`** | `15` (`BASS3`) | `MiPro Sense` / `sensoCOMFORT` | Day/night/cooling setpoints, heating curves, DHW control & hysteresis, Cooling Double-Lock dates, service energy totals, and `b5 55` weekly timers. |
 | **`vaillant/15.basv3.csv`** | `15` (`BASV3`) | `sensoCOMFORT` (reporting `BASV3`) | Twin definition of `15.bass3.csv` for Vaillant `sensoCOMFORT` controllers that identify as `ID=BASV3`. |
 | **`vaillant/15.ctlv2.csv`** | `15` (`CTLV2`) | `sensoCOMFORT` (reporting `CTLV2`) | Full modern definition for `sensoCOMFORT` controllers that scan as `ID=CTLV2` (e.g. `VRC 720/2` with `HW=1104`). |
 | **`vaillant/15.ctlv3.csv`** | `15` (`CTLV3`) | `sensoCOMFORT` (reporting `CTLV3`) | Full modern definition for newer `sensoCOMFORT` controllers that scan as `ID=CTLV3` (e.g. `VRC 720/3`). |
 | **`vaillant/52.vr_70.csv`** | `52` (`VR_70`) | `VR 70` / `RED-3` mixer module *(optional)* | Up to 6 NTC temperature probes (`S1`–`S6`), mixed circuit 1 & 2 (`MC1`/`MC2`) target flow temperatures, mixer valve positions, circulation pumps, and active error register. |
-| **`vaillant/76.vwzio.csv`** | `76` (`VWZIO`) | Hydraulic module / tower | 3-way diverter valve (heating/DHW), secondary circuit status, backup heater diagnostics, and active error registers. |
+| **`vaillant/76.vwzio.csv`** | `76` (`VWZIO`) | Hydraulic module / tower (`HW=5103` & fallback) | 3-way diverter valve (heating/DHW), secondary circuit status, backup heater diagnostics, `b5 16` Wh counters, and active error registers. |
+| **`vaillant/76.vwzio.HW0504.csv`** | `76` (`VWZIO` HW=0504) | Hydraulic module / tower (`HW=0504`) | Hardware-scoped twin of `76.vwzio.csv` matching upstream eBUSd naming for `HW=0504` units. Byte-for-byte aligned with `76.vwzio.csv`. |
 | **`vaillant/04.netx3.csv`** | `04` | Wireless RF receiver | Reference room dial temperature and zone target setpoint. |
 | **`vaillant/f6.netx3.csv`** | `f6` | Wireless RF receiver (alt) | Passive reception of wireless thermostat RF broadcast frames. |
 
@@ -80,4 +81,4 @@ Pass `--main` to fetch unreleased fixes from `main`, `--version v1.4.0` for a sp
 For full licensing details and legal notices, see [`LICENSE.md`](LICENSE.md).
 
 - **GPL-3.0 Licensed Files:** Baseline templates and message definitions derived or adapted from [john30/ebusd-configuration](https://github.com/john30/ebusd-configuration) (including `broadcast.csv`) are licensed under the **GNU General Public License v3.0 (GPL-3.0)**, Copyright (c) John30 and eBUSd contributors.
-- **Dual-Licensed Files (MIT & GPL-3.0):** Original reverse-engineered message definitions developed specifically for this project (`08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `15.bass3.csv`, `15.basv3.csv`, `15.ctlv2.csv`, `15.ctlv3.csv`, `52.vr_70.csv`, `76.vwzio.csv`, `04.netx3.csv`, `f6.netx3.csv`) are dual-licensed under both the **MIT License** and **GPL-3.0** to allow seamless upstream contributions to the eBUSd project.
+- **Dual-Licensed Files (MIT & GPL-3.0):** Original reverse-engineered message definitions developed specifically for this project (`08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `15.bass3.csv`, `15.basv3.csv`, `15.ctlv2.csv`, `15.ctlv3.csv`, `52.vr_70.csv`, `76.vwzio.csv`, `76.vwzio.HW0504.csv`, `04.netx3.csv`, `f6.netx3.csv`) are dual-licensed under both the **MIT License** and **GPL-3.0** to allow seamless upstream contributions to the eBUSd project.

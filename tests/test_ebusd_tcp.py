@@ -910,6 +910,8 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"\n",
             b"ERR: element not found\n",
             b"\n",
+            b"ERR: element not found\n",
+            b"\n",
             b"u,hmu,RunDataDiag000b\n",
             b"\n",
             b"r,hmu,Status01,temps,,08,b511,01,pumpstate,s,UCH,0=off;1=on;2=overrun;4=hwc,,\n",
@@ -941,6 +943,8 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"hmu RunDataElectricPowerConsumption = 300\n",
             b"\n",
             b"hmu RunStatsCondensateTrayHeaterHours = 5\n",
+            b"\n",
+            b"hmu PrEnergyElectricHc = 2978323.0\n",
             b"\n",
             b"u,hmu,RunDataDiag000b\n",
             b"\n",
@@ -1023,6 +1027,13 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+
+        # 4. Missing b5 16 Wh energy counter on HMU triggers and clears outdated_hmu_csv
+        _pub("ebusd/hmu/PrEnergyElectricHc", "ERR: element not found")
+        self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+
+        _pub("ebusd/hmu/PrEnergyElectricHc", '{"energy": {"value": 125000.0}}')
+        self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
 
     def test_tcp_write_confirmed_and_retries_on_transient_errors(self) -> None:
         """TCP write succeeds on retry after transient bus errors without MQTT /set fallback."""

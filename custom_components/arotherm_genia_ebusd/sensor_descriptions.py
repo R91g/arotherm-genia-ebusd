@@ -426,41 +426,43 @@ def _get_electric_power(coord: SaunierGeniaCoordinator) -> float | None:
 def _get_thermal_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative heating thermal energy delivered in Wh.
 
-    Reads PrEnergyThermalHc (Wh) on HMUX0, or (YieldHc + PrEnergySumHc) * 1000 on HMU/HMU00.
+    Prefers direct b516 PrEnergyThermalHc (Wh) on HMUX0 and HMU00 HW5103,
+    falling back to (YieldHc + PrEnergySumHc) * 1000 on legacy HMU/HMU00.
     """
+    wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalHc", "energy")
+    if wh is not None:
+        return round(wh, 1)
     if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
         yield_hc = coord.get_float(CIRCUIT_HMU, "YieldHc", "value")
         elec_hc = coord.get_float(CIRCUIT_BASS3, "PrEnergySumHc", "value")
         if yield_hc is not None and elec_hc is not None:
             return round((yield_hc + elec_hc) * 1000.0, 1)
-        return None
-    wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalHc", "energy")
-    return round(wh, 1) if wh is not None else None
+    return None
 
 
 def _get_thermal_hwc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative DHW thermal energy delivered in Wh.
 
-    Reads PrEnergyThermalHwc (Wh) on HMUX0, or (YieldHwc + PrEnergySumHwc) * 1000 on HMU/HMU00.
+    Prefers direct b516 PrEnergyThermalHwc (Wh) on HMUX0 and HMU00 HW5103,
+    falling back to (YieldHwc + PrEnergySumHwc) * 1000 on legacy HMU/HMU00.
     """
+    wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalHwc", "energy")
+    if wh is not None:
+        return round(wh, 1)
     if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
         yield_hwc = coord.get_float(CIRCUIT_HMU, "YieldHwc", "value")
         elec_hwc = coord.get_float(CIRCUIT_BASS3, "PrEnergySumHwc", "value")
         if yield_hwc is not None and elec_hwc is not None:
             return round((yield_hwc + elec_hwc) * 1000.0, 1)
-        return None
-    wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalHwc", "energy")
-    return round(wh, 1) if wh is not None else None
+    return None
 
 
 def _get_thermal_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative cooling energy extracted in Wh.
 
-    Reads PrEnergyThermalCool (Wh) on HMUX0, or converts YieldCooling (kWh -> Wh) on HMU/HMU00.
+    Prefers direct b516 PrEnergyThermalCool (Wh) on HMUX0 and HMU00 HW5103,
+    falling back to YieldCooling (kWh -> Wh) on legacy HMU/HMU00.
     """
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
-        kwh = coord.get_float(CIRCUIT_HMU, "YieldCooling", "value")
-        return round(kwh * 1000.0, 1) if kwh is not None else None
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalCool", "energy")
     if wh is not None:
         return round(wh, 1)
@@ -471,11 +473,9 @@ def _get_thermal_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
 def _get_env_yield_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative heating environmental energy yield in Wh.
 
-    Reads PrEnergyEnvYieldHc (Wh) on HMUX0, or converts YieldHc (kWh -> Wh) on HMU/HMU00.
+    Prefers direct b516 PrEnergyEnvYieldHc (Wh) on HMUX0 and HMU00 HW5103,
+    falling back to YieldHc (kWh -> Wh) on legacy HMU/HMU00.
     """
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
-        kwh = coord.get_float(CIRCUIT_HMU, "YieldHc", "value")
-        return round(kwh * 1000.0, 1) if kwh is not None else None
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldHc", "energy")
     if wh is not None:
         return round(wh, 1)
@@ -486,11 +486,9 @@ def _get_env_yield_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
 def _get_env_yield_hwc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative DHW environmental energy yield in Wh.
 
-    Reads PrEnergyEnvYieldHwc (Wh) on HMUX0, or converts YieldHwc (kWh -> Wh) on HMU/HMU00.
+    Prefers direct b516 PrEnergyEnvYieldHwc (Wh) on HMUX0 and HMU00 HW5103,
+    falling back to YieldHwc (kWh -> Wh) on legacy HMU/HMU00.
     """
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
-        kwh = coord.get_float(CIRCUIT_HMU, "YieldHwc", "value")
-        return round(kwh * 1000.0, 1) if kwh is not None else None
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldHwc", "energy")
     if wh is not None:
         return round(wh, 1)
@@ -501,11 +499,9 @@ def _get_env_yield_hwc_wh(coord: SaunierGeniaCoordinator) -> float | None:
 def _get_env_yield_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative cooling environmental energy yield in Wh.
 
-    Reads PrEnergyEnvYieldCool (Wh) on HMUX0, or converts YieldCooling (kWh -> Wh) on HMU/HMU00.
+    Prefers direct b516 PrEnergyEnvYieldCool (Wh) on HMUX0 and HMU00 HW5103,
+    falling back to YieldCooling (kWh -> Wh) on legacy HMU/HMU00.
     """
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
-        kwh = coord.get_float(CIRCUIT_HMU, "YieldCooling", "value")
-        return round(kwh * 1000.0, 1) if kwh is not None else None
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldCool", "energy")
     if wh is not None:
         return round(wh, 1)

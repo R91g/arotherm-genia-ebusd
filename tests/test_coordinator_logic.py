@@ -832,6 +832,89 @@ class TestCoordinatorLogic(unittest.TestCase):
             self.assertIsNone(e_hc.disabled_by)
             self.assertEqual(e_hwc_user.disabled_by, er.RegistryEntryDisabler.USER)
 
+    def test_hmu_hw5103_with_b516_reenables_entities_and_uses_wh_counters(self) -> None:
+        """HMU00 (HW=5103) receiving b5 16 Wh counters re-enables outdoor electric sensors and uses Wh precision."""
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CALC_HC_COP,
+            CALC_HEATING_TOTAL_ENERGY,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_thermal_hc_wh,
+        )
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "entry_hmu_b516"
+        entry.data = {"mqtt_prefix": "ebusd"}
+        entry.options = {}
+
+        e_cool = MagicMock(
+            entity_id="sensor.elec_cool",
+            unique_id="entry_hmu_b516_hmux0_prenergyelectriccool_energy",
+            disabled_by=None,
+        )
+        e_hc = MagicMock(
+            entity_id="sensor.elec_hc_out",
+            unique_id="entry_hmu_b516_hmux0_prenergyelectrichc_energy",
+            disabled_by=None,
+        )
+        e_hwc = MagicMock(
+            entity_id="sensor.elec_hwc_out",
+            unique_id="entry_hmu_b516_hmux0_prenergyelectrichwc_energy",
+            disabled_by=None,
+        )
+        mock_ent_reg = MagicMock()
+
+        def _update_side_effect(entity_id: str, **kwargs: Any) -> None:
+            for item in (e_cool, e_hc, e_hwc):
+                if item.entity_id == entity_id and "disabled_by" in kwargs:
+                    item.disabled_by = kwargs["disabled_by"]
+
+        mock_ent_reg.async_update_entity.side_effect = _update_side_effect
+
+        with (
+            patch.object(er, "async_get", return_value=mock_ent_reg),
+            patch.object(
+                er,
+                "async_entries_for_config_entry",
+                return_value=[e_cool, e_hc, e_hwc],
+            ),
+        ):
+            coord = SaunierGeniaCoordinator(hass, entry)
+
+            def push_mqtt(topic: str, payload: str) -> None:
+                msg = MagicMock()
+                msg.topic = topic
+                msg.payload = payload
+                coord._async_on_mqtt_message(msg)
+
+            # 1. Scan identifies HMU00 -> auto-disables HMUX0-only entities initially
+            push_mqtt("ebusd/scan.08/id", "hmu00")
+            self.assertEqual(e_hc.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
+            self.assertEqual(e_hwc.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
+            self.assertEqual(e_cool.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
+
+            # 2. Receiving b5 16 Wh counters from HMU re-enables them automatically
+            push_mqtt("ebusd/hmu/PrEnergyElectricHc", '{"energy": {"value": 100000.0}}')
+            self.assertTrue(coord._outdoor_b516_energy_detected)
+            self.assertIsNone(e_hc.disabled_by)
+            self.assertIsNone(e_hwc.disabled_by)
+            self.assertIsNone(e_cool.disabled_by)
+
+            # 3. Thermodynamics uses high-precision Wh counters instead of coarse kWh fallback
+            push_mqtt("ebusd/hmu/PrEnergyThermalHc", '{"energy": {"value": 450000.0}}')
+            push_mqtt("ebusd/vwzio/PrEnergyElectricHc", '{"energy": {"value": 5000.0}}')
+            push_mqtt("ebusd/vwzio/PrEnergyThermalHc", '{"energy": {"value": 0.0}}')
+
+            # Total HC electric = 100,000 + 5,000 = 105,000 Wh; Thermal = 450,000 Wh; COP = 4.29
+            self.assertEqual(
+                coord.get_float(CALC_CIRCUIT, CALC_HEATING_TOTAL_ENERGY), 105000.0
+            )
+            self.assertEqual(_get_thermal_hc_wh(coord), 450000.0)
+            self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_HC_COP), 4.29)
+
     def test_deprecated_entity_registry_cleanup(self) -> None:
         """Test automatic cleanup of obsolete b5 16 unique_ids on setup."""
         import sys

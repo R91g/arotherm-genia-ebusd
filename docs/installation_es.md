@@ -63,7 +63,8 @@ Copia los archivos CSV en el directorio de configuración de `ebusd` respetando 
     ├── 15.ctlv2.csv           <-- Regulador climático (sensoCOMFORT VRC 720/2)
     ├── 15.ctlv3.csv           <-- Regulador climático (sensoCOMFORT VRC 720/3)
     ├── 52.vr_70.csv           <-- Módulo opcional mezclador / expansión solar VR 70
-    ├── 76.vwzio.csv           <-- Módulo hidráulico / torre (VWZ MEH / uniTOWER / HPIM 7 / GeniaSet)
+    ├── 76.vwzio.csv           <-- Módulo hidráulico / torre (HW=5103 y respaldo genérico)
+    ├── 76.vwzio.HW0504.csv    <-- Módulo hidráulico / torre (prioridad para HW=0504)
     └── f6.netx3.csv           <-- Tramas RF pasivas del termostato inalámbrico
 ```
 

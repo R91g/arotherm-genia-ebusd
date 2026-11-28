@@ -32,6 +32,19 @@ r9;u,,,RunDataHighPressure,high pressure sensor,,,b509,5402006a09,ign,,IGN:4,,,,
 # ==============================================================================
 r1;u,,,RunDataElectricPowerConsumption,current electrical power consumption,,,b509,5402005b0d,ign,,IGN:4,,,,power,,EXP,,W,"current electrical power consumption (Watt)"
 r;u,,,PowerStatus,instantaneous power consumption and active mode,,,b516,14,status,,UCH,0=standby;1=heating;2=hwc;3=cooling;4=defrost,,active energy integration mode,power,,EXP,,W,"instantaneous electrical power",fuel_power,,EXP,,W,"instantaneous fuel power"
+r;u,,,EnergyStatsDescriptor,energy statistics EEPROM table descriptor,,,b516,11,data,,HEX:9,,,
+r;u,,,PrEnergySolarTotal,total solar energy sum,,,b516,1000ffff01000000,ign,,IGN:7,,,,energy,,EXP,,Wh,
+r;u,,,PrEnergyElectricHc,total heating electrical energy consumed,,,b516,1000ffff83030000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative heating consumed electrical energy"
+r;u,,,PrEnergyElectricHwc,total hot water electrical energy consumed,,,b516,1000ffff83040000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative hot water consumed electrical energy"
+r;u,,,PrEnergyElectricCool,total cooling electrical energy consumed,,,b516,1000ffff83050000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative cooling consumed electrical energy"
+r;u,,,PrEnergyFuelHc,total heating fuel energy consumed (unsupported on heat pump),,,b516,1000ffff84030000,ign,,IGN:7,,,,energy,,EXP,,Wh,
+r;u,,,PrEnergyFuelHwc,total hot water fuel energy consumed (unsupported on heat pump),,,b516,1000ffff84040000,ign,,IGN:7,,,,energy,,EXP,,Wh,
+r;u,,,PrEnergyThermalHc,total heating thermal energy delivered,,,b516,1000ffff49030000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative heating delivered thermal energy"
+r;u,,,PrEnergyThermalHwc,total hot water thermal energy delivered,,,b516,1000ffff49040000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative hot water delivered thermal energy"
+r;u,,,PrEnergyThermalCool,total cooling thermal energy extracted,,,b516,1000ffff49050000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative cooling extracted thermal energy"
+r;u,,,PrEnergyEnvYieldHc,total heating environmental energy yield,,,b516,1000ffff42030000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative heating environmental energy yield"
+r;u,,,PrEnergyEnvYieldHwc,total hot water environmental energy yield,,,b516,1000ffff42040000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative hot water environmental energy yield"
+r;u,,,PrEnergyEnvYieldCool,total cooling environmental energy yield,,,b516,1000ffff42050000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative cooling environmental energy yield"
 
 # Daily, monthly, and cumulative yield / COP registers (b51a)
 r;u,,,YieldHcDay,heating energy yield today,,,b51a,05ff3200,ign,,IGN:3,,,,value,,UIN,10,kWh,

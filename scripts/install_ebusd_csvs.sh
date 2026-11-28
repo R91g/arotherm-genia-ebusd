@@ -41,6 +41,7 @@ vaillant/15.ctlv2.csv
 vaillant/15.ctlv3.csv
 vaillant/52.vr_70.csv
 vaillant/76.vwzio.csv
+vaillant/76.vwzio.HW0504.csv
 vaillant/f6.netx3.csv
 "
 
@@ -286,10 +287,10 @@ log ""
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
-# Optional newer board CSVs that may not exist on older release tags (e.g. v1.3.2)
+# Optional newer board CSVs that may not exist on older release tags (e.g. v1.3.2 / v1.4.0)
 is_optional_csv() {
     case "$1" in
-        vaillant/52.vr_70.csv) return 0 ;;
+        vaillant/52.vr_70.csv|vaillant/76.vwzio.HW0504.csv) return 0 ;;
         *) return 1 ;;
     esac
 }
