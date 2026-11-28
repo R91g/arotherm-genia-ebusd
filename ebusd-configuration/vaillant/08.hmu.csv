@@ -97,7 +97,7 @@ r;u,,,RunDataCondensationTemp,condensation temperature (Vaillant: RefrigerantCir
 r;u,,,RunDataEvaporationTemp,evaporation temperature (Vaillant: RefrigerantCircuitEvaporationTemperature),,,b509,540200a70e,ign,,IGN:4,,,,value,,EXP,,°C,"evaporation temperature"
 r;u,,,RunDataSuperheat,suction line superheat (Vaillant: RefrigerantCircuitCurrentSuperheating),,,b509,540200a90e,ign,,IGN:4,,,,value,,EXP,,K,"suction line superheat"
 r;u,,,SubcoolingTemp,condenser subcooling (Vaillant: RefrigerantCircuitCurrentSubcooling),,,b509,540200aa0e,ign,,IGN:4,,,,value,,EXP,,K,"condenser subcooling"
-r;u,,,RunDataCondensateTemp,building circuit heat exchanger outlet temperature (Vaillant: BuildingCircuitHeatExchangerOutletTemperature),,,b509,540200ba08,ign,,IGN:4,,,,value,,EXP,,°C,"building circuit heat exchanger outlet temperature"
+r;u,,,RunDataCondensateTemp,refrigerant temperature after condenser/building heat exchanger (Vaillant: TRefriBuildHexEev),,,b509,540200b608,ign,,IGN:4,,,,value,,EXP,,°C,"condenser liquid outlet temperature"
 
 r;u,,,RunStatsHMUHours,HMU total operating hours,,,b509,540200b80b,ign,,IGN:4,,,,value,,UIN,,h,hours
 r;u,,,RunStatsHcHours,heating operating hours,,,b509,540200b90b,ign,,IGN:4,,,,value,,UIN,,h,hours

@@ -538,7 +538,7 @@ class TestSchemaIntegrity(unittest.TestCase):
         self.assertEqual(hmu_msgs["RunDataEvaporationTemp"], ("b509", "540200a70e"))
         self.assertEqual(hmu_msgs["RunDataSuperheat"], ("b509", "540200a90e"))
         self.assertEqual(hmu_msgs["SubcoolingTemp"], ("b509", "540200aa0e"))
-        self.assertEqual(hmu_msgs["RunDataCondensateTemp"], ("b509", "540200ba08"))
+        self.assertEqual(hmu_msgs["RunDataCondensateTemp"], ("b509", "540200b608"))
 
     def test_vwzio_csvs_message_parity(self) -> None:
         """Verify 76.vwzio.csv (HW=5103) and 76.vwzio.HW0504.csv (HW=0504) expose required messages with HW-specific addresses."""
