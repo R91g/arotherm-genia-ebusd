@@ -76,7 +76,6 @@ r;u,,,CompressorBlocktime,compressor block time,,,b51a,05ff321e,ign,,IGN:3,,,,va
 # Compressor runtime, statistics and silent mode (b51a)
 r9;u,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,05ff3428,ign,,IGN:3,,,,value,,UCH,,%,"compressor silent operation level"
 w,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,06ff3428,value,,UCH,,%,"compressor silent operation level"
-r;u,,,RunDataCondensationTemp,condensation temperature,,,b51a,05ff3546,ign,,IGN:3,,,,value,,SIN,16,°C,"condensation temperature",ign_2,,IGN:5,,,
 r9;u,,,CompressorHours,compressor operating hours,,,b51a,05ff3400,ign,,IGN:3,,,,value,,UIN,,h,hours
 r9;u,,,CompressorStarts,compressor start count,,,b51a,05ff3401,ign,,IGN:3,,,,value,,UIN,,,start count
 
@@ -90,13 +89,15 @@ r9;u,,,RunDataCompressorOutletTemp,compressor outlet temperature,,,b509,540200a2
 r9;u,,,RunDataEEVOutletTemp,EEV outlet temperature,,,b509,540200ac08,ign,,IGN:4,,,,value,,EXP,,°C,temperature
 r9;u,,,RunDataAirInletTemp,air inlet temperature,,,b509,540200de08,ign,,IGN:4,,,,value,,EXP,,°C,temperature
 
-# Refrigeration circuit thermodynamics and energy integral (display-verified)
+# Refrigeration circuit thermodynamics and energy integral (HW=5103 verified addresses)
 r;u,,,RunDataFlowTempDesired,compressor flow temperature target,,,b509,5402004a0d,ign,,IGN:4,,,,value,,EXP,,°C,"compressor flow temperature target"
 r;u,,,RunDataHeatOutput,water side heat output,,,b509,5402005e0d,ign,,IGN:4,,,,value,,EXP,,W,"water side heat output"
 r;u,,,RunDataEnergyIntegral,compressor energy integral,,,b509,540200fe0a,ign,,IGN:4,,,,value,,SIN,,°min,"compressor energy integral"
-r;u,,,RunDataEvaporationTemp,evaporation temperature,,,b509,540200d110,ign,,IGN:4,,,,value,,SIN,16,°C,"evaporation temperature"
-r;u,,,RunDataSuperheat,suction line superheat,,,b509,540200d710,ign,,IGN:4,,,,value,,SIN,16,K,"suction line superheat"
-r;u,,,RunDataCondensateTemp,condenser liquid outlet temperature,,,b509,540200db10,ign,,IGN:4,,,,value,,SIN,16,°C,"condenser liquid outlet temperature"
+r;u,,,RunDataCondensationTemp,condensation temperature (Vaillant: RefrigerantCircuitCondensationTemperature),,,b509,540200a60e,ign,,IGN:4,,,,value,,EXP,,°C,"condensation temperature"
+r;u,,,RunDataEvaporationTemp,evaporation temperature (Vaillant: RefrigerantCircuitEvaporationTemperature),,,b509,540200a70e,ign,,IGN:4,,,,value,,EXP,,°C,"evaporation temperature"
+r;u,,,RunDataSuperheat,suction line superheat (Vaillant: RefrigerantCircuitCurrentSuperheating),,,b509,540200a90e,ign,,IGN:4,,,,value,,EXP,,K,"suction line superheat"
+r;u,,,SubcoolingTemp,condenser subcooling (Vaillant: RefrigerantCircuitCurrentSubcooling),,,b509,540200aa0e,ign,,IGN:4,,,,value,,EXP,,K,"condenser subcooling"
+r;u,,,RunDataCondensateTemp,building circuit heat exchanger outlet temperature (Vaillant: BuildingCircuitHeatExchangerOutletTemperature),,,b509,540200ba08,ign,,IGN:4,,,,value,,EXP,,°C,"building circuit heat exchanger outlet temperature"
 
 r;u,,,RunStatsHMUHours,HMU total operating hours,,,b509,540200b80b,ign,,IGN:4,,,,value,,UIN,,h,hours
 r;u,,,RunStatsHcHours,heating operating hours,,,b509,540200b90b,ign,,IGN:4,,,,value,,UIN,,h,hours
@@ -118,17 +119,22 @@ r;u,,,RunStatsCondensateTrayHeaterHours,condensate tray heater hours (Vaillant: 
 r;u,,,RunStatsCondensateTrayHeaterSwitches,condensate tray heater switches (Vaillant: HP_CondensateTrayHeaterCommutations),,,b509,540200e40b,ign,,IGN:4,,,,value,,ULG,,,condensate tray heater switches
 u,,,RunStatsCompressorSafetyRelayHours,compressor safety relay hours (Vaillant: HP_CompressorSafetyRelayOperatingHours),,,b509,540200e50b,ign,,IGN:4,,,,value,,ULG,,h,hours
 u,,,RunStatsCompressorSafetyRelaySwitches,compressor safety relay switches (Vaillant: HP_CompressorSafetyRelayCommutations),,,b509,540200e60b,ign,,IGN:4,,,,value,,ULG,,,switches
-# Passive-only (u) diagnostic & unverified inverter parameters (no active polling)
+# Passive-only (u) diagnostic & HW=5103 gateway telemetry (no active polling)
 u,,,RunDataDiag000b,inverter compressor dynamic control offset,,,b509,540200000b,ign,,IGN:4,,,,value,,SLG,,,inverter compressor dynamic control offset
 u,,,RunDataDiag010b,inverter fan load diagnostic index,,,b509,540200010b,ign,,IGN:4,,,,value,,ULG,,,inverter secondary stage or fan load index
-u,,,RunDataDiag7c08,target evaporator reference temperature,,,b509,5402007c08,ign,,IGN:4,,,,value,,EXP,,°C,target evaporator reference temperature
-u,,,RunDataDiagd610,secondary economizer circuit diagnostic,,,b509,540200d610,ign,,IGN:4,,,,value,,SIN,16,°C,secondary economizer circuit diagnostic
+u,,,RunDataInverterCurrentLimit,inverter input current limit (Vaillant: Inv_InputCurrentLimit),,,b509,5402007c08,ign,,IGN:4,,,,value,,EXP,,A,
+u,,,RunDataSuperheatTarget,target superheating (Vaillant: RefrigerantCircuitTargetSuperheating),,,b509,540200a80e,ign,,IGN:4,,,,value,,EXP,,K,
+u,,,RunDataSubcoolingTarget,setpoint subcooling (Vaillant: RefrigerantCircuitSetpointSubcooling),,,b509,540200ac0e,ign,,IGN:4,,,,value,,EXP,,K,
+u,,,RunDataFourWayValve,4-way reversing valve status (Vaillant: FourWayValve),,,b509,540200190a,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
+u,,,RunDataHighPressureSwitch,refrigerant high pressure switch (Vaillant: RefrigerantCircuitHighPressureSwitch),,,b509,540200f709,ign,,IGN:4,,,,value,,UCH,0=no;1=yes,,
+u,,,RunDataWaterPressure,water pressure sensor (Vaillant: WaterPressureSensor),,,b509,5402007409,ign,,IGN:4,,,,value,,EXP,,bar,
+u,,,RunDataCurOpMode,current operation mode (Vaillant: ASW1_CurOpMode),,,b509,540200490d,ign,,IGN:4,,,,status,,UCH,0=off;1=heating;2=hwc;4=defrost,,
+u,,,RunDataReqOpMode,requested operation mode (Vaillant: ASW1_ReqOpMode),,,b509,540200480d,ign,,IGN:4,,,,status,,UCH,,,
+u,,,RunDataNoiseReductionDemand,noise reduction demand (Vaillant: ASW1_NoiseReductionDemand),,,b509,5402004e0d,ign,,IGN:4,,,,value,,UCH,0=no;1=yes,,
 u,,,RunDataDiagf40a,unverified diagnostic byte f40a (observed 29..30),,,b509,540200f40a,ign,,IGN:4,,,,value,,UCH,,,unverified diagnostic byte f40a
 u,,,RunDataDiagf60a,unverified diagnostic byte f60a (observed 27..29),,,b509,540200f60a,ign,,IGN:4,,,,value,,UCH,,,unverified diagnostic byte f60a
 u,,,RunDataDiagf80a,unverified diagnostic byte f80a (observed 30..31),,,b509,540200f80a,ign,,IGN:4,,,,value,,UCH,,,unverified diagnostic byte f80a
 u,,,RunDataDiagfa0a,unverified diagnostic byte fa0a (observed constant 34),,,b509,540200fa0a,ign,,IGN:4,,,,value,,UCH,,,unverified diagnostic byte fa0a
-u,,,RunDataDiag354a,refrigerant circuit diagnostic temp 354a,,,b51a,05ff354a,ign,,IGN:3,,,,value,,SIN,16,°C,"refrigerant circuit diagnostic temp 354a",ign_2,,IGN:5,,,
-u,,,RunDataDiag354b,refrigerant circuit diagnostic temp 354b,,,b51a,05ff354b,ign,,IGN:3,,,,value,,SIN,16,°C,"refrigerant circuit diagnostic temp 354b",ign_2,,IGN:5,,,
 u,,,RunDataDiag3702,inverter electric diagnostic 3702,,,b51a,05ff3702,ign,,IGN:3,,,,value,,UIN,,,"inverter electric diagnostic 3702",ign_2,,IGN:5,,,
 u,,,RunDataDiag3704,inverter electric diagnostic 3704,,,b51a,05ff3704,ign,,IGN:3,,,,value,,UIN,,,"inverter electric diagnostic 3704",ign_2,,IGN:5,,,
 u,,,RunDataDiag3705,inverter electric diagnostic 3705,,,b51a,05ff3705,ign,,IGN:3,,,,value,,UIN,,,"inverter electric diagnostic 3705",ign_2,,IGN:5,,,

@@ -526,6 +526,20 @@ class TestSchemaIntegrity(unittest.TestCase):
             "08.hmu.HW5103.csv must be byte-for-byte identical to 08.hmu.csv",
         )
 
+        # Verify HW=5103 refrigerant circuit addresses (EXP via b509, not HMUX0 SIN/16)
+        hmu_msgs: dict[str, tuple[str, str]] = {}
+        with open(hmu_hw_path, encoding="utf-8") as fp:
+            for row in csv.reader(fp):
+                if not row or row[0].startswith("#") or row[0].startswith("*"):
+                    continue
+                if len(row) >= 9 and row[3] and row[3] != "name":
+                    hmu_msgs[row[3]] = (row[7].lower(), row[8].lower())
+        self.assertEqual(hmu_msgs["RunDataCondensationTemp"], ("b509", "540200a60e"))
+        self.assertEqual(hmu_msgs["RunDataEvaporationTemp"], ("b509", "540200a70e"))
+        self.assertEqual(hmu_msgs["RunDataSuperheat"], ("b509", "540200a90e"))
+        self.assertEqual(hmu_msgs["SubcoolingTemp"], ("b509", "540200aa0e"))
+        self.assertEqual(hmu_msgs["RunDataCondensateTemp"], ("b509", "540200ba08"))
+
     def test_vwzio_csvs_message_parity(self) -> None:
         """Verify 76.vwzio.csv (HW=5103) and 76.vwzio.HW0504.csv (HW=0504) expose required messages with HW-specific addresses."""
         ebusd_cfg_dir = os.path.join(self.root_dir, "ebusd-configuration", "vaillant")

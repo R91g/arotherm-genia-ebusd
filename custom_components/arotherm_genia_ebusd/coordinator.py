@@ -2135,6 +2135,9 @@ class SaunierGeniaCoordinator:
             or self._is_missing_element_err(
                 self.get_message(circuit_key, "PrEnergyElectricHc")
             )
+            or self._is_missing_element_err(
+                self.get_message(circuit_key, "SubcoolingTemp")
+            )
         )
         has_active_diag_legacy = (
             circuit_key in self._active_poll_legacy_outdoor_circuits
@@ -2274,6 +2277,7 @@ class SaunierGeniaCoordinator:
             elif msg_lower in (
                 "runstatscondensatetrayheaterhours",
                 "prenergyelectrichc",
+                "subcoolingtemp",
             ):
                 if is_missing_err:
                     self._missing_hmu_registers.add(msg_lower)
@@ -3275,6 +3279,7 @@ class SaunierGeniaCoordinator:
                 (CIRCUIT_HMU, "RunDataCondensateTemp"),
                 (CIRCUIT_HMU, "RunDataEvaporationTemp"),
                 (CIRCUIT_HMU, "RunDataSuperheat"),
+                (CIRCUIT_HMU, "SubcoolingTemp"),
                 (CIRCUIT_HMU, "YieldHc"),
                 (CIRCUIT_HMU, "YieldHwc"),
                 (CIRCUIT_HMU, "YieldCooling"),
@@ -3756,6 +3761,7 @@ class SaunierGeniaCoordinator:
                         "runstatscondensatetrayheaterhours",
                     ),
                     ("PrEnergyElectricHc", "prenergyelectrichc"),
+                    ("SubcoolingTemp", "subcoolingtemp"),
                 ):
                     probe_resp = await _tcp_find(name)
                     if self._is_missing_element_err(probe_resp):
