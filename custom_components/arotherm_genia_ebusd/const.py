@@ -1051,10 +1051,12 @@ HMUX0_CUSTOM_SIGNATURE_MESSAGES: tuple[str, ...] = (
 )
 
 # Message names only present in default upstream ebusd.eu hmu.inc / 08.hmu.csv
+# (MUST NEVER overlap with messages defined in our shipped 08.hmu*.csv / 08.hmux0.csv)
 UPSTREAM_DEFAULT_CSV_MESSAGES: frozenset[str] = frozenset(
     {
         "waterthroughput",
-        "currentconsumedpower",
-        "currentyieldpower",
+        "buildingcircuitflow",
+        "rundatastatuscode",
+        "powerconsumptionhmu",
     }
 )

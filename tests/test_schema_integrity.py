@@ -540,6 +540,26 @@ class TestSchemaIntegrity(unittest.TestCase):
         self.assertEqual(hmu_msgs["SubcoolingTemp"], ("b509", "540200aa0e"))
         self.assertEqual(hmu_msgs["RunDataCondensateTemp"], ("b509", "540200b608"))
 
+        # Guard against Issue #13: UPSTREAM_DEFAULT_CSV_MESSAGES must never overlap with shipped CSVs
+        from custom_components.arotherm_genia_ebusd.const import (
+            UPSTREAM_DEFAULT_CSV_MESSAGES,
+        )
+
+        for csv_name in ("08.hmu.csv", "08.hmu.HW5103.csv", "08.hmux0.csv"):
+            csv_path = os.path.join(ebusd_cfg_dir, csv_name)
+            shipped_names: set[str] = set()
+            with open(csv_path, encoding="utf-8") as fp:
+                for row in csv.reader(fp):
+                    if not row or row[0].startswith("#") or row[0].startswith("*"):
+                        continue
+                    if len(row) >= 4 and row[3] and row[3] != "name":
+                        shipped_names.add(row[3].lower())
+            overlap = shipped_names & UPSTREAM_DEFAULT_CSV_MESSAGES
+            self.assertFalse(
+                overlap,
+                f"UPSTREAM_DEFAULT_CSV_MESSAGES overlaps with {csv_name}: {overlap}",
+            )
+
     def test_vwzio_csvs_message_parity(self) -> None:
         """Verify 76.vwzio.csv (HW=5103) and 76.vwzio.HW0504.csv (HW=0504) expose required messages with HW-specific addresses."""
         ebusd_cfg_dir = os.path.join(self.root_dir, "ebusd-configuration", "vaillant")

@@ -2121,6 +2121,14 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
         self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
 
+        # 8b2. Messages defined in our own 08.hmu*.csv (CurrentConsumedPower / CurrentYieldPower)
+        #      must NEVER trigger outdated_hmu_csv or missing_custom_csv (regression for Issue #13)
+        coord._active_repair_issues.discard(ISSUE_MISSING_CUSTOM_CSV)
+        push_mqtt("ebusd/hmu/CurrentConsumedPower", '{"value": {"value": 1.2}}')
+        push_mqtt("ebusd/hmu/CurrentYieldPower", '{"value": {"value": 4.8}}')
+        self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+        self.assertNotIn(ISSUE_MISSING_CUSTOM_CSV, coord._active_repair_issues)
+
         # 8c. CompressorSilentOperationLevel ERR on HMU raises outdated_hmu_csv
         #     and must NOT be falsely cleared by subsequent modern Status01 telemetry
         push_mqtt("ebusd/hmu/CompressorSilentOperationLevel", "ERR: element not found")
