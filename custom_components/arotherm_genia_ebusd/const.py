@@ -592,7 +592,6 @@ ESSENTIAL_HYDRATION_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_BASS3, "Hc1CircuitType"),
     (CIRCUIT_BASS3, "Hc1MixerMovement"),
     (CIRCUIT_BASS3, "Hc1HeatCurveAdaption"),
-    (CIRCUIT_BASS3, "AppSessionStatus"),
     (CIRCUIT_BASS3, "PrEnergySumHcThisMonth"),
     (CIRCUIT_BASS3, "PrEnergySumHcLastMonth"),
     (CIRCUIT_BASS3, "PrEnergySumHc"),

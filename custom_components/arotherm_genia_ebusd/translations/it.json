@@ -795,13 +795,13 @@
         "name": "Tempo residuo ventilazione intensiva"
       },
       "bass3_energy_hc_this_month": {
-        "name": "Energia riscaldamento consumata questo mese (BASS3)"
+        "name": "Energia riscaldamento consumata questo mese (Regolatore)"
       },
       "bass3_energy_hc_last_month": {
-        "name": "Energia riscaldamento consumata il mese scorso (BASS3)"
+        "name": "Energia riscaldamento consumata il mese scorso (Regolatore)"
       },
       "bass3_energy_hc_total": {
-        "name": "Energia totale riscaldamento consumata (BASS3)"
+        "name": "Energia totale riscaldamento consumata (Regolatore)"
       },
       "bass3_energy_hc_this_year": {
         "name": "Energia riscaldamento consumata quest'anno"
@@ -810,13 +810,13 @@
         "name": "Energia riscaldamento consumata l'anno scorso"
       },
       "bass3_energy_hwc_this_month": {
-        "name": "Energia ACS consumata questo mese (BASS3)"
+        "name": "Energia ACS consumata questo mese (Regolatore)"
       },
       "bass3_energy_hwc_last_month": {
-        "name": "Energia ACS consumata il mese scorso (BASS3)"
+        "name": "Energia ACS consumata il mese scorso (Regolatore)"
       },
       "bass3_energy_hwc_total": {
-        "name": "Energia totale ACS consumata (BASS3)"
+        "name": "Energia totale ACS consumata (Regolatore)"
       },
       "bass3_energy_hwc_this_year": {
         "name": "Energia ACS consumata quest'anno"

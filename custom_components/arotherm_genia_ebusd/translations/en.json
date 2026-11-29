@@ -795,13 +795,13 @@
         "name": "Intensive Ventilation Remaining Time"
       },
       "bass3_energy_hc_this_month": {
-        "name": "Heating Energy Consumed This Month (BASS3)"
+        "name": "Heating Energy Consumed This Month (Controller)"
       },
       "bass3_energy_hc_last_month": {
-        "name": "Heating Energy Consumed Last Month (BASS3)"
+        "name": "Heating Energy Consumed Last Month (Controller)"
       },
       "bass3_energy_hc_total": {
-        "name": "Total Heating Energy Consumed (BASS3)"
+        "name": "Total Heating Energy Consumed (Controller)"
       },
       "bass3_energy_hc_this_year": {
         "name": "Heating Energy Consumed This Year"
@@ -810,13 +810,13 @@
         "name": "Heating Energy Consumed Last Year"
       },
       "bass3_energy_hwc_this_month": {
-        "name": "DHW Energy Consumed This Month (BASS3)"
+        "name": "DHW Energy Consumed This Month (Controller)"
       },
       "bass3_energy_hwc_last_month": {
-        "name": "DHW Energy Consumed Last Month (BASS3)"
+        "name": "DHW Energy Consumed Last Month (Controller)"
       },
       "bass3_energy_hwc_total": {
-        "name": "Total DHW Energy Consumed (BASS3)"
+        "name": "Total DHW Energy Consumed (Controller)"
       },
       "bass3_energy_hwc_this_year": {
         "name": "DHW Energy Consumed This Year"

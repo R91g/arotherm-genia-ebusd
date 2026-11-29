@@ -795,13 +795,13 @@
         "name": "Verbleibende Stoßlüften-Dauer"
       },
       "bass3_energy_hc_this_month": {
-        "name": "Heizenergie-Verbrauch aktueller Monat (BASS3)"
+        "name": "Heizenergie-Verbrauch aktueller Monat (Regler)"
       },
       "bass3_energy_hc_last_month": {
-        "name": "Heizenergie-Verbrauch letzter Monat (BASS3)"
+        "name": "Heizenergie-Verbrauch letzter Monat (Regler)"
       },
       "bass3_energy_hc_total": {
-        "name": "Heizenergie-Verbrauch Gesamt (BASS3)"
+        "name": "Heizenergie-Verbrauch Gesamt (Regler)"
       },
       "bass3_energy_hc_this_year": {
         "name": "Heizenergie-Verbrauch aktuelles Jahr"
@@ -810,13 +810,13 @@
         "name": "Heizenergie-Verbrauch letztes Jahr"
       },
       "bass3_energy_hwc_this_month": {
-        "name": "Warmwasserenergie-Verbrauch aktueller Monat (BASS3)"
+        "name": "Warmwasserenergie-Verbrauch aktueller Monat (Regler)"
       },
       "bass3_energy_hwc_last_month": {
-        "name": "Warmwasserenergie-Verbrauch letzter Monat (BASS3)"
+        "name": "Warmwasserenergie-Verbrauch letzter Monat (Regler)"
       },
       "bass3_energy_hwc_total": {
-        "name": "Warmwasserenergie-Verbrauch Gesamt (BASS3)"
+        "name": "Warmwasserenergie-Verbrauch Gesamt (Regler)"
       },
       "bass3_energy_hwc_this_year": {
         "name": "Warmwasserenergie-Verbrauch aktuelles Jahr"

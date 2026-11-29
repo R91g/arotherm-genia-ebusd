@@ -184,6 +184,9 @@ def _check_maintenance_due(coord: SaunierGeniaCoordinator) -> bool | None:
 
 
 def _check_app_session_status(coord: SaunierGeniaCoordinator) -> bool | None:
+    lpc_val = coord.get_str(CIRCUIT_BASS3, "GatewayLpcSignal", "value")
+    if lpc_val is not None:
+        return True
     val = coord.get_str(CIRCUIT_BASS3, "AppSessionStatus", "status")
     if val is None:
         return None
@@ -461,8 +464,8 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         translation_key="app_session_status",
         device_key=DEVICE_CLIMATE_CONTROLLER,
         circuit=CIRCUIT_BASS3,
-        message="AppSessionStatus",
-        field="status",
+        message="GatewayLpcSignal",
+        field="value",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=_check_app_session_status,
@@ -569,6 +572,8 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
         if description.key == "compressor_active":
             subs.append((CIRCUIT_HMUX0, "RunDataCompressorSpeed"))
             subs.append((CIRCUIT_HMUX0, "HMUStatusCode"))
+        elif description.key == "app_session_status":
+            subs.append((CIRCUIT_BASS3, "AppSessionStatus"))
         elif description.key == "active_fault":
             subs.extend([(c, "Currenterror") for c in OUTDOOR_CIRCUITS])
             subs.extend([(c, "HMUStatusCode") for c in OUTDOOR_CIRCUITS])

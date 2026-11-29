@@ -795,13 +795,13 @@
         "name": "Tiempo restante de ventilación intensiva"
       },
       "bass3_energy_hc_this_month": {
-        "name": "Consumo calefacción este mes (BASS3)"
+        "name": "Consumo calefacción este mes (Regulador)"
       },
       "bass3_energy_hc_last_month": {
-        "name": "Consumo calefacción mes pasado (BASS3)"
+        "name": "Consumo calefacción mes pasado (Regulador)"
       },
       "bass3_energy_hc_total": {
-        "name": "Consumo calefacción total (BASS3)"
+        "name": "Consumo calefacción total (Regulador)"
       },
       "bass3_energy_hc_this_year": {
         "name": "Consumo calefacción este año"
@@ -810,13 +810,13 @@
         "name": "Consumo calefacción año pasado"
       },
       "bass3_energy_hwc_this_month": {
-        "name": "Consumo ACS este mes (BASS3)"
+        "name": "Consumo ACS este mes (Regulador)"
       },
       "bass3_energy_hwc_last_month": {
-        "name": "Consumo ACS mes pasado (BASS3)"
+        "name": "Consumo ACS mes pasado (Regulador)"
       },
       "bass3_energy_hwc_total": {
-        "name": "Consumo ACS total (BASS3)"
+        "name": "Consumo ACS total (Regulador)"
       },
       "bass3_energy_hwc_this_year": {
         "name": "Consumo ACS este año"

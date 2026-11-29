@@ -627,7 +627,6 @@ class TestSensorRegistry(unittest.TestCase):
                 "Hc1CircuitType",
                 "Hc1MixerMovement",
                 "Hc1HeatCurveAdaption",
-                "AppSessionStatus",
                 "PrEnergyEnvYieldCool",
             }.issubset(hydrated_msgs)
         )

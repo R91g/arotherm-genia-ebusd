@@ -905,11 +905,12 @@ class TestSchemaIntegrity(unittest.TestCase):
             self.assertIn(",LpcPowerLimit,", content)
             self.assertIn(",LpcNominalPowerRange,", content)
 
-        # 3. Controller CSVs expose passive GatewayLpcSignal (b531 03)
+        # 3. Controller CSVs expose passive GatewayLpcSignal (b531 03) without AppSessionStatus (b531 0301) clash
         with open(os.path.join(vaillant_dir, "15.ctlv2.csv"), encoding="utf-8") as fp:
             ctl_content = fp.read()
         self.assertIn(",GatewayLpcSignal,", ctl_content)
         self.assertIn(",b531,03,", ctl_content)
+        self.assertNotIn(",AppSessionStatus,", ctl_content)
 
         # 4. Passive f6.netx2.csv shipped for VR 921 (NETX2) gateways
         netx2_path = os.path.join(vaillant_dir, "f6.netx2.csv")

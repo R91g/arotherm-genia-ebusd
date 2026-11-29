@@ -225,7 +225,6 @@ r;u,,,Currenterror,Current errors,,,b503,0001,error,,UIN,,,error number,error_1,
 r;u,,,Errorhistory,Error_History,,,b503,0101,index,m,UCH,,,,status,,UCH,,,Status,time,,VTM,,,time,date,,HDA:3,,,date,error,,UIN,,,error number
 r;u,,,ErrorMemorySlot,error memory slot,,,b503,00,slot,m,UCH,,,,error,,UIN,,,error number,data,,HEX:8,,,
 w,,install,Clearerrorhistory,Clear error history,,,b503,0201,cleared,s,UCH,0=no;1=yes,,
-r;u,,,AppSessionStatus,app session status,,,b531,0301,status,,UCH,1=connected;0=disconnected,,app session status
 
 # ==============================================================================
 # 6. WEEKLY TIME SCHEDULE (b5 55: READ r;u / WRITE w)

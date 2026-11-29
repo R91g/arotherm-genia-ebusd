@@ -795,13 +795,13 @@
         "name": "Tempo restante da ventilação intensiva"
       },
       "bass3_energy_hc_this_month": {
-        "name": "Energia consumida em aquecimento este mês (BASS3)"
+        "name": "Energia consumida em aquecimento este mês (Controlador)"
       },
       "bass3_energy_hc_last_month": {
-        "name": "Energia consumida em aquecimento no mês passado (BASS3)"
+        "name": "Energia consumida em aquecimento no mês passado (Controlador)"
       },
       "bass3_energy_hc_total": {
-        "name": "Energia total consumida em aquecimento (BASS3)"
+        "name": "Energia total consumida em aquecimento (Controlador)"
       },
       "bass3_energy_hc_this_year": {
         "name": "Energia consumida em aquecimento este ano"
@@ -810,13 +810,13 @@
         "name": "Energia consumida em aquecimento no ano passado"
       },
       "bass3_energy_hwc_this_month": {
-        "name": "Energia consumida em AQS este mês (BASS3)"
+        "name": "Energia consumida em AQS este mês (Controlador)"
       },
       "bass3_energy_hwc_last_month": {
-        "name": "Energia consumida em AQS no mês passado (BASS3)"
+        "name": "Energia consumida em AQS no mês passado (Controlador)"
       },
       "bass3_energy_hwc_total": {
-        "name": "Energia total consumida em AQS (BASS3)"
+        "name": "Energia total consumida em AQS (Controlador)"
       },
       "bass3_energy_hwc_this_year": {
         "name": "Energia consumida em AQS este ano"

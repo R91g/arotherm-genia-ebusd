@@ -795,13 +795,13 @@
         "name": "Temps restant ventilation intensive"
       },
       "bass3_energy_hc_this_month": {
-        "name": "Énergie chauffage consommée ce mois-ci (BASS3)"
+        "name": "Énergie chauffage consommée ce mois-ci (Régulateur)"
       },
       "bass3_energy_hc_last_month": {
-        "name": "Énergie chauffage consommée le mois dernier (BASS3)"
+        "name": "Énergie chauffage consommée le mois dernier (Régulateur)"
       },
       "bass3_energy_hc_total": {
-        "name": "Énergie totale chauffage consommée (BASS3)"
+        "name": "Énergie totale chauffage consommée (Régulateur)"
       },
       "bass3_energy_hc_this_year": {
         "name": "Énergie chauffage consommée cette année"
@@ -810,13 +810,13 @@
         "name": "Énergie chauffage consommée l'an dernier"
       },
       "bass3_energy_hwc_this_month": {
-        "name": "Énergie ECS consommée ce mois-ci (BASS3)"
+        "name": "Énergie ECS consommée ce mois-ci (Régulateur)"
       },
       "bass3_energy_hwc_last_month": {
-        "name": "Énergie ECS consommée le mois dernier (BASS3)"
+        "name": "Énergie ECS consommée le mois dernier (Régulateur)"
       },
       "bass3_energy_hwc_total": {
-        "name": "Énergie totale ECS consommée (BASS3)"
+        "name": "Énergie totale ECS consommée (Régulateur)"
       },
       "bass3_energy_hwc_this_year": {
         "name": "Énergie ECS consommée cette année"
