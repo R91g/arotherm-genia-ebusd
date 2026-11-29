@@ -55,6 +55,7 @@ class SaunierGeniaBinarySensorEntityDescription(BinarySensorEntityDescription):
     is_on_fn: Callable[[SaunierGeniaCoordinator], bool | None]
     attr_fn: Callable[[SaunierGeniaCoordinator], dict[str, Any]] | None = None
     requires_vr70: bool = False
+    unique_id_suffix: str | None = None
 
 
 def _check_compressor_active(coord: SaunierGeniaCoordinator) -> bool | None:
@@ -469,6 +470,7 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=_check_app_session_status,
+        unique_id_suffix="binary_bass3_appsessionstatus_status",
     ),
     SaunierGeniaBinarySensorEntityDescription(
         key="z1_time_slot_active",
@@ -594,7 +596,7 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
         c = description.circuit.lower()
         m = description.message.lower()
         f = description.field.lower()
-        unique_id_suffix = f"binary_{c}_{m}_{f}"
+        unique_id_suffix = description.unique_id_suffix or f"binary_{c}_{m}_{f}"
 
         super().__init__(
             coordinator=coordinator,
