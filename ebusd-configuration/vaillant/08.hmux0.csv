@@ -55,23 +55,23 @@ r2;u,,,RunDataFlowTemp,,,,b509,540200fc08,ign,,IGN:4,,,,value,,EXP,,°C,"current
 r2;u,,,RunDataReturnTemp,,,,b509,5402000609,ign,,IGN:4,,,,value,,EXP,,°C,"current return temp, accurate to 2 decimal places"
 r2;u,,,RunDataFlowRate,building circuit water flow rate (display D.060),,,b509,540200090b,ign,,IGN:4,,,,value,,UIN,,l/h,"building circuit volumetric water flow rate"
 r;u,,,RunDataMaxResidualHead,"maximum residual pump head (display D.231, constant setting)",,,b509,540200680b,ign,,IGN:4,,,,value,,UIN,,mbar,
-r;u,,,RunStatsHMUHours,,,,b509,540200b80b,ign,,IGN:4,,,,value,,UIN,,h,hours
-r;u,,,RunStatsHcHours,,,,b509,540200b90b,ign,,IGN:4,,,,value,,UIN,,h,hours
+r;u,,,RunStatsHMUHours,,,,b509,540200b80b,ign,,IGN:4,,,,value,,ULG,,h,hours
+r;u,,,RunStatsHcHours,,,,b509,540200b90b,ign,,IGN:4,,,,value,,ULG,,h,hours
 u,,,RunStatsCoolingHours,cooling operating hours (Vaillant: ApplianceOperatingHoursCooling),,,b509,540200bb0b,ign,,IGN:4,,,,value,,ULG,,h,hours
-r;u,,,RunStatsHwcHours,,,,b509,540200bc0b,ign,,IGN:4,,,,value,,UIN,,h,total runtime of Hwc mode
-r9;u,,,RunStatsAuxHeaterSwitches,switching operations of the auxiliary heater (display D.074),,,b509,540200c00b,ign,,IGN:4,,,,value,,UIN,,,
+r;u,,,RunStatsHwcHours,,,,b509,540200bc0b,ign,,IGN:4,,,,value,,ULG,,h,total runtime of Hwc mode
+r9;u,,,RunStatsAuxHeaterSwitches,switching operations of the auxiliary heater (display D.074),,,b509,540200c00b,ign,,IGN:4,,,,value,,ULG,,,
 r;u,,,RunStatsHwcValveSwitches,DHW 3-way valve switches (Vaillant: DHW_TWV_Commutations),,,b509,540200c10b,ign,,IGN:4,,,,value,,ULG,,,DHW 3-way valve switches
-r;u,,,RunStatsCompressorHours,,,,b509,540200c20b,ign,,IGN:4,,,,value,,UIN,,h,hours
-r;u,,,RunStatsCompressorStarts,,,,b509,540200c30b,ign,,IGN:4,,,,value,,UIN,,,start count
-r;u,,,RunStatsBuildingPumpHours,,,,b509,540200c40b,ign,,IGN:4,,,,value,,UIN,,h,hours
+r;u,,,RunStatsCompressorHours,,,,b509,540200c20b,ign,,IGN:4,,,,value,,ULG,,h,hours
+r;u,,,RunStatsCompressorStarts,,,,b509,540200c30b,ign,,IGN:4,,,,value,,ULG,,,start count
+r;u,,,RunStatsBuildingPumpHours,,,,b509,540200c40b,ign,,IGN:4,,,,value,,ULG,,h,hours
 r;u,,,RunDataBuildingCPumpPower,,,,b509,540200c509,ign,,IGN:4,,,,value,,EXP,,%,
-r;u,,,RunStatsBuildingCPumpStarts,,,,b509,540200c50b,ign,,IGN:4,,,,value,,UIN,,,total starts of building circuit pump
-r;u,,,RunStats4PortValveHours,4-way reversing valve hours (defrost + active cooling),,,b509,540200c80b,ign,,IGN:4,,,,value,,UIN,,h,hours
-r;u,,,RunStats4PortValveSwitches,4-way reversing valve switches (defrost + active cooling),,,b509,540200c90b,ign,,IGN:4,,,,value,,UIN,,,switch count
-r;u,,,RunStatsFan1Hours,,,,b509,540200d70b,ign,,IGN:4,,,,value,,UIN,,h,hours
-r;u,,,RunStatsFan1Starts,,,,b509,540200d80b,ign,,IGN:4,,,,value,,UIN,,,start count
-r;u,,,RunStatsFan2Hours,,,,b509,540200d90b,ign,,IGN:4,,,,value,,UIN,,h,hours
-r;u,,,RunStatsFan2Starts,,,,b509,540200da0b,ign,,IGN:4,,,,value,,UIN,,,start count
+r;u,,,RunStatsBuildingCPumpStarts,,,,b509,540200c50b,ign,,IGN:4,,,,value,,ULG,,,total starts of building circuit pump
+r;u,,,RunStats4PortValveHours,4-way reversing valve hours (defrost + active cooling),,,b509,540200c80b,ign,,IGN:4,,,,value,,ULG,,h,hours
+r;u,,,RunStats4PortValveSwitches,4-way reversing valve switches (defrost + active cooling),,,b509,540200c90b,ign,,IGN:4,,,,value,,ULG,,,switch count
+r;u,,,RunStatsFan1Hours,,,,b509,540200d70b,ign,,IGN:4,,,,value,,ULG,,h,hours
+r;u,,,RunStatsFan1Starts,,,,b509,540200d80b,ign,,IGN:4,,,,value,,ULG,,,start count
+r;u,,,RunStatsFan2Hours,,,,b509,540200d90b,ign,,IGN:4,,,,value,,ULG,,h,hours
+r;u,,,RunStatsFan2Starts,,,,b509,540200da0b,ign,,IGN:4,,,,value,,ULG,,,start count
 r9;u,,,RunDataAirInletTemp,,,,b509,540200de08,ign,,IGN:4,,,,value,,EXP,,°C,temperature
 r;u,,,RunStatsCrankCaseHeaterHours,crank case heater hours (Vaillant: HP_CrankCaseHeaterOperatingHours),,,b509,540200e10b,ign,,IGN:4,,,,value,,ULG,,h,crank case heater hours
 r;u,,,RunStatsCrankCaseHeaterSwitches,crank case heater switches (Vaillant: HP_CrankCaseHeaterCommutations),,,b509,540200e20b,ign,,IGN:4,,,,value,,ULG,,,crank case heater switches
