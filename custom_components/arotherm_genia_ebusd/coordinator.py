@@ -89,6 +89,7 @@ from .const import (
     DEFAULT_QUICK_VETO_BOOST_DELTA,
     DEFAULT_QUICK_VETO_DURATION,
     DEVICE_OUTDOOR_UNIT,
+    DEVICE_WIRELESS_THERMOSTAT,
     DHW_BOOST_HYST_MARGIN,
     DHW_BOOST_MAX_TIMEOUT_SECONDS,
     DOMAIN,
@@ -6614,6 +6615,10 @@ class SaunierGeniaCoordinator:
         """Return detected serial number for device if available."""
         return self._device_versions.get(device_key, {}).get("serial_number")
 
+    def get_device_detected_id(self, device_key: str) -> str | None:
+        """Return detected eBUS scan ID for device if available (e.g. NETX2, NETX3)."""
+        return self._device_versions.get(device_key, {}).get("id")
+
     @staticmethod
     def _is_valid_serial_candidate(
         candidate: str, *, min_len: int = 20, exact_len: int | None = None
@@ -6711,6 +6716,10 @@ class SaunierGeniaCoordinator:
         # Update cache and notify Device Registry if any property changed
         target_dict = self._device_versions.setdefault(device_key, {})
         updated = False
+        clean_id = detected_id.strip().upper()
+        if clean_id and target_dict.get("id") != clean_id:
+            target_dict["id"] = clean_id
+            updated = True
         if detected_sw and target_dict.get("sw") != detected_sw:
             target_dict["sw"] = detected_sw
             updated = True
@@ -6854,6 +6863,11 @@ class SaunierGeniaCoordinator:
                 kwargs["hw_version"] = ver_info["hw"]
             if ver_info.get("serial_number"):
                 kwargs["serial_number"] = ver_info["serial_number"]
+            if (
+                device_key == DEVICE_WIRELESS_THERMOSTAT
+                and ver_info.get("id") == "NETX2"
+            ):
+                kwargs["model"] = "Communication Gateway NETX2 (VR 921)"
 
             if kwargs:
                 dev_reg.async_update_device(device.id, **kwargs)

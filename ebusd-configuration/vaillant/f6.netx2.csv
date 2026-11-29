@@ -1,0 +1,9 @@
+type,circuit,level,name,comment,qq,zz,pbsb,id,*name,part,type,divisor/values,unit,comment
+*u,
+*r,
+
+# ==============================================================================
+# 1. COMMUNICATION GATEWAY (f6 -> NETX2 / VR 921 sensoNET INTERFACE)
+# ==============================================================================
+u,f6,,RoomTempDial,room thermostat measured temperature,,,b511,0e,temp,,UCH,,°C,"room temperature measured by the wall thermostat"
+u,f6,,Currenterror,current errors,,,b503,0001,error,,UIN,,,error number

@@ -45,6 +45,7 @@ The following files were developed through original protocol reverse-engineering
 - `vaillant/76.vwzio.csv`
 - `vaillant/76.vwzio.HW0504.csv`
 - `vaillant/04.netx3.csv`
+- `vaillant/f6.netx2.csv`
 - `vaillant/f6.netx3.csv`
 
 To facilitate both direct use within the MIT-licensed Home Assistant integration and seamless contribution upstream into the GPL-3.0 eBUSd ecosystem, these files are **dual-licensed** under:

@@ -33,7 +33,8 @@ This directory contains **reverse-engineered and collision-free** eBUS message d
 | **`vaillant/76.vwzio.csv`** | `76` (`VWZIO`) | Hydraulic module / tower (`HW=5103` & fallback) | 3-way diverter valve, secondary circuit status, `b5 16` Wh counters, and `HW=5103`-verified `b5 1a` / `b5 09` backup heater diagnostics & active error registers. |
 | **`vaillant/76.vwzio.HW0504.csv`** | `76` (`VWZIO` HW=0504) | Hydraulic module / tower (`HW=0504`) | Hardware-scoped profile matching upstream eBUSd naming for `HW=0504` units (R290 `/7.1`, `/8.1`, GeniaAir Max ES) with `HW=0504` `b5 09` backup heater & 3-way valve registers. |
 | **`vaillant/04.netx3.csv`** | `04` | Wireless RF receiver | Reference room dial temperature and zone target setpoint. |
-| **`vaillant/f6.netx3.csv`** | `f6` | Wireless RF receiver (alt) | Passive reception of wireless thermostat RF broadcast frames. |
+| **`vaillant/f6.netx2.csv`** | `f6` (`NETX2`) | `sensoNET VR 921` gateway *(optional)* | Passive interface definition for `VR 921` (`ID=NETX2`) gateways so `ebusd` loads `f6` cleanly without scan errors. |
+| **`vaillant/f6.netx3.csv`** | `f6` (`NETX3`) | Wireless RF receiver / `VR 940f` (alt) | Passive reception of wireless thermostat RF broadcast frames. |
 
 ---
 
@@ -85,4 +86,4 @@ Pass `--main` to fetch unreleased fixes from `main`, `--version v1.4.0` for a sp
 For full licensing details and legal notices, see [`LICENSE.md`](LICENSE.md).
 
 - **GPL-3.0 Licensed Files:** Baseline templates and message definitions derived or adapted from [john30/ebusd-configuration](https://github.com/john30/ebusd-configuration) (including `broadcast.csv`) are licensed under the **GNU General Public License v3.0 (GPL-3.0)**, Copyright (c) John30 and eBUSd contributors.
-- **Dual-Licensed Files (MIT & GPL-3.0):** Original reverse-engineered message definitions developed specifically for this project (`08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `15.bass3.csv`, `15.bass2.csv`, `15.basv3.csv`, `15.basv2.csv`, `15.ctlv2.csv`, `15.ctlv3.csv`, `15.ctls2.csv`, `15.ctls3.csv`, `52.vr_70.csv`, `76.vwzio.csv`, `76.vwzio.HW0504.csv`, `04.netx3.csv`, `f6.netx3.csv`) are dual-licensed under both the **MIT License** and **GPL-3.0** to allow seamless upstream contributions to the eBUSd project.
+- **Dual-Licensed Files (MIT & GPL-3.0):** Original reverse-engineered message definitions developed specifically for this project (`08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `15.bass3.csv`, `15.bass2.csv`, `15.basv3.csv`, `15.basv2.csv`, `15.ctlv2.csv`, `15.ctlv3.csv`, `15.ctls2.csv`, `15.ctls3.csv`, `52.vr_70.csv`, `76.vwzio.csv`, `76.vwzio.HW0504.csv`, `04.netx3.csv`, `f6.netx2.csv`, `f6.netx3.csv`) are dual-licensed under both the **MIT License** and **GPL-3.0** to allow seamless upstream contributions to the eBUSd project.

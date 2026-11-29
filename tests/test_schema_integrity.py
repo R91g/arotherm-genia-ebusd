@@ -911,6 +911,22 @@ class TestSchemaIntegrity(unittest.TestCase):
         self.assertIn(",GatewayLpcSignal,", ctl_content)
         self.assertIn(",b531,03,", ctl_content)
 
+        # 4. Passive f6.netx2.csv shipped for VR 921 (NETX2) gateways
+        netx2_path = os.path.join(vaillant_dir, "f6.netx2.csv")
+        self.assertTrue(os.path.exists(netx2_path), "f6.netx2.csv missing")
+        with open(netx2_path, encoding="utf-8") as fp:
+            netx2_lines = [
+                line.strip()
+                for line in fp
+                if line.strip() and not line.startswith(("#", "*", "type,"))
+            ]
+        self.assertGreater(len(netx2_lines), 0)
+        for line in netx2_lines:
+            self.assertTrue(
+                line.startswith("u,f6,"),
+                f"f6.netx2.csv must contain only passive u,f6 rules: {line}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
