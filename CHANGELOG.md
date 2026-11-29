@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.1-beta.2] - 2026-11-29
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.4.1-beta.2` CSVs (including `f6.netx2.csv`, `SetMode` `D1C` fix, `CompressorSilentOperationLevel` 2-byte `UIN`, 32-bit `SLG,10` `CurrentYieldPower`/`CurrentConsumedPower`, `Status07`, `StatusHistory`, and `b5 31` LPC registers), run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.4.1-beta.2 --reload
+> ```
+
+### Fixed
+- **Endless Home Assistant Reload Loop on `HMU00 HW=5103` (#16):**
+  - Stopped speculatively disabling the 3 outdoor `b5 16` electrical sensors in the Entity Registry when `hmu` is first detected (previously disabling them and re-enabling them seconds later on `PrEnergyElectricHc` caused Home Assistant Core to schedule a full config-entry reload every ~30 s, wiping in-memory sensor state). They now stay enabled on `HMU00 HW=5103` with zero Entity Registry writes on startup, and are only disabled on legacy Split HMUs if `hmu/PrEnergyElectricHc` returns a deterministic bus refusal.
+- **Compressor Modulation Decoding on `HMU00 HW=5103` (`sensor_descriptions.py`):**
+  - Updated `_get_compressor_modulation()` to prefer byte 3 (`modulation` = `modulationValue1`, matching `b5 1a ff3225`) on modern CSVs exposing `mode_flags`, reserving byte 8 (`state_bytes[3] / 2.0` = `Status07` relative load) as fallback for legacy CSVs (credits: `@MarcelT87`, `@buliwyf42`, `@chrizzzp`, `ebusd-configuration#660`).
+- **eBUSd CSV Wire Fixes (`ebusd-configuration#660` / `#719`):**
+  - Upgraded `CompressorSilentOperationLevel` (`b5 1a 05/06 ff 34 28`) from 1-byte `UCH` to 2-byte `UIN` in `08.hmux0.csv` and `08.hmu*.csv` (credit: `@TheNavy`).
+  - Upgraded `CurrentYieldPower` (`05ff3223`) and `CurrentConsumedPower` (`05ff3224`) in `08.hmu*.csv` from `SCH,10` to 32-bit `SLG,10` to fix >12.7 kW negative wraparound (credits: `@buliwyf42`, `@MarcelT87`).
+  - Fixed `SetMode` (`b5 10 00`) `hwcflowtempdesired` from `UCH` to `D1C` (0.5 °C steps) across `08.hmu*.csv`, `08.hmux0.csv`, `76.vwzio.csv`, and `76.vwzio.HW0504.csv` (credits: `@MarcelT87`, `@buliwyf42`).
+  - Fixed swapped `RunDataSuperheatTarget` (`ac0e`) and `RunDataSubcoolingTarget` (`a80e`) in `08.hmu*.csv`, and marked unsupported `Status16` (`b5 04 16`) as passive-only.
+
+### Added
+- **Passive `f6.netx2.csv` & `NETX2` Gateway Model Support (`VR 921` / `sensoNET`):**
+  - Shipped passive `vaillant/f6.netx2.csv` (registered as optional in `scripts/install_ebusd_csvs.sh`) so `ebusd` loads `f6` cleanly and `sensor.ebusd_missing_csv_devices` reports `OK` on `VR 921` setups without enabling an unused wireless RF thermostat device.
+  - Stored detected eBUS scan ID in device metadata and updated Device Info to label `NETX2` devices as `Communication Gateway NETX2 (VR 921)`.
+- **Additional Passive / On-Demand Telemetry Registers (`ebusd-configuration#660`):**
+  - `08.hmu*.csv`: `HwcOperatingMode` (`b5 1a 05/06 ff 34 44`, `UIN`), `EEVSteps` (`340d`), `RunDataBuildingCircuitFlow` (`ba09`), `Status07` (`b5 11 07`), `Currentstatus` (`b5 03 0003`), `StatusHistory` (`b5 03 0103`), `LpcPowerLimit` (`b5 31 01`), and `LpcNominalPowerRange` (`b5 31 02`).
+  - `08.hmux0.csv`: `HwcOperatingMode` write (`06ff3444`), live-verified `StatusHistory` (`b5 03 0103`), `LpcPowerLimit` (`b5 31 01`), and `LpcNominalPowerRange` (`b5 31 02`).
+  - All 8 `15.*.csv` controller files: passive `GatewayLpcSignal` (`b5 31 03`).
+- **UI Polish (`icons.json`):**
+  - Differentiated the `water_heater` scheduled (`eco`) mode icon (`mdi:calendar-clock`) from continuous 24h (`performance`, `mdi:water-boiler`).
+
+---
+
 ## [1.4.1-beta.1] - 2026-11-29
 
 > [!IMPORTANT]
