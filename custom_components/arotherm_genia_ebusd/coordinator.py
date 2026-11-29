@@ -33,9 +33,13 @@ from .const import (
     CALC_LIVE_COP,
     CALC_SYSTEM_TOTAL_ENERGY,
     CALC_THERMAL_POWER,
+    CIRCUIT_BASS2,
     CIRCUIT_BASS3,
+    CIRCUIT_BASV2,
     CIRCUIT_BASV3,
     CIRCUIT_BROADCAST,
+    CIRCUIT_CTLS2,
+    CIRCUIT_CTLS3,
     CIRCUIT_CTLV2,
     CIRCUIT_CTLV3,
     CIRCUIT_GLOBAL,
@@ -6561,42 +6565,26 @@ class SaunierGeniaCoordinator:
 
         # Detect active controller circuit from address 15 scan
         if addr_lower == "15":
-            if (
-                "CTLV3" in hint_upper
-                and self._active_controller_circuit != CIRCUIT_CTLV3
-            ):
-                _LOGGER.info(
-                    "Detected Vaillant sensoCOMFORT (CTLV3) on eBUS address 15; setting controller circuit to %s",
-                    CIRCUIT_CTLV3,
-                )
-                self._active_controller_circuit = CIRCUIT_CTLV3
-            elif (
-                "CTLV2" in hint_upper
-                and self._active_controller_circuit != CIRCUIT_CTLV2
-            ):
-                _LOGGER.info(
-                    "Detected Vaillant sensoCOMFORT (CTLV2) on eBUS address 15; setting controller circuit to %s",
-                    CIRCUIT_CTLV2,
-                )
-                self._active_controller_circuit = CIRCUIT_CTLV2
-            elif (
-                "BASV" in hint_upper
-                and self._active_controller_circuit != CIRCUIT_BASV3
-            ):
-                _LOGGER.info(
-                    "Detected Vaillant sensoCOMFORT (BASV3) on eBUS address 15; setting controller circuit to %s",
-                    CIRCUIT_BASV3,
-                )
-                self._active_controller_circuit = CIRCUIT_BASV3
-            elif (
-                "BASS" in hint_upper
-                and self._active_controller_circuit != CIRCUIT_BASS3
-            ):
-                _LOGGER.info(
-                    "Detected Saunier Duval MiPro Sense (BASS3) on eBUS address 15; setting controller circuit to %s",
-                    CIRCUIT_BASS3,
-                )
-                self._active_controller_circuit = CIRCUIT_BASS3
+            controller_matches: tuple[tuple[str, str, str], ...] = (
+                ("CTLV3", CIRCUIT_CTLV3, "Vaillant sensoCOMFORT (CTLV3)"),
+                ("CTLV2", CIRCUIT_CTLV2, "Vaillant sensoCOMFORT (CTLV2)"),
+                ("CTLS3", CIRCUIT_CTLS3, "Saunier Duval MiPro Sense (CTLS3)"),
+                ("CTLS2", CIRCUIT_CTLS2, "Saunier Duval MiPro Sense (CTLS2)"),
+                ("BASV2", CIRCUIT_BASV2, "Vaillant sensoCOMFORT (BASV2)"),
+                ("BASV", CIRCUIT_BASV3, "Vaillant sensoCOMFORT (BASV3)"),
+                ("BASS2", CIRCUIT_BASS2, "Saunier Duval MiPro Sense (BASS2)"),
+                ("BASS", CIRCUIT_BASS3, "Saunier Duval MiPro Sense (BASS3)"),
+            )
+            for token, target_circuit, label in controller_matches:
+                if token in hint_upper:
+                    if self._active_controller_circuit != target_circuit:
+                        _LOGGER.info(
+                            "Detected %s on eBUS address 15; setting controller circuit to %s",
+                            label,
+                            target_circuit,
+                        )
+                        self._active_controller_circuit = target_circuit
+                    break
 
         # Detect active outdoor unit circuit from address 08 scan
         if addr_lower == "08":

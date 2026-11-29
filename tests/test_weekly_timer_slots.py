@@ -33,7 +33,16 @@ from custom_components.arotherm_genia_ebusd.const import (
 from custom_components.arotherm_genia_ebusd.coordinator import SaunierGeniaCoordinator
 
 CSV_DIR = Path(__file__).parent.parent / "ebusd-configuration" / "vaillant"
-CONTROLLER_CSVS = ("15.bass3.csv", "15.basv3.csv", "15.ctlv2.csv", "15.ctlv3.csv")
+CONTROLLER_CSVS = (
+    "15.bass3.csv",
+    "15.bass2.csv",
+    "15.basv3.csv",
+    "15.basv2.csv",
+    "15.ctlv2.csv",
+    "15.ctlv3.csv",
+    "15.ctls2.csv",
+    "15.ctls3.csv",
+)
 
 
 class FakeCoordinator:
@@ -545,9 +554,9 @@ class TestWeeklyTimerSlots(unittest.TestCase):
                         )
 
     def test_controller_csvs_stay_identical(self) -> None:
-        """Verify that all 4 controller CSV variants (BASS3, BASV3, CTLV2, CTLV3) stay byte-for-byte identical."""
+        """Verify that all 8 controller CSV variants stay byte-for-byte identical."""
         bass3_bytes = (CSV_DIR / "15.bass3.csv").read_bytes()
-        for fname in ("15.basv3.csv", "15.ctlv2.csv", "15.ctlv3.csv"):
+        for fname in CONTROLLER_CSVS[1:]:
             self.assertEqual(
                 (CSV_DIR / fname).read_bytes(),
                 bass3_bytes,

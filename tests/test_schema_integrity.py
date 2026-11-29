@@ -627,10 +627,18 @@ class TestSchemaIntegrity(unittest.TestCase):
         ebusd_cfg_dir = os.path.join(self.root_dir, "ebusd-configuration")
         vaillant_dir = os.path.join(ebusd_cfg_dir, "vaillant")
 
-        # 1. Verify all 4 controller CSVs stay byte-for-byte identical
+        # 1. Verify all 8 controller CSVs stay byte-for-byte identical
         with open(os.path.join(vaillant_dir, "15.bass3.csv"), "rb") as fp:
             bass3_bytes = fp.read()
-        for fname in ("15.basv3.csv", "15.ctlv2.csv", "15.ctlv3.csv"):
+        for fname in (
+            "15.bass2.csv",
+            "15.basv3.csv",
+            "15.basv2.csv",
+            "15.ctlv2.csv",
+            "15.ctlv3.csv",
+            "15.ctls2.csv",
+            "15.ctls3.csv",
+        ):
             with open(os.path.join(vaillant_dir, fname), "rb") as fp:
                 other_bytes = fp.read()
             self.assertEqual(

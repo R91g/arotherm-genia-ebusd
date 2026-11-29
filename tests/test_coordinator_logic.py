@@ -1418,6 +1418,64 @@ class TestCoordinatorLogic(unittest.TestCase):
         dev_info_ctlv3 = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
         self.assertEqual(dev_info_ctlv3["model"], "sensoCOMFORT VRC 720 (CTLV3)")
 
+        # 3. Passive detection, DeviceInfo, mirroring, repairs, and step rules for CTLS2/CTLS3/BASS2/BASV2
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS2,
+            CIRCUIT_BASV2,
+            CIRCUIT_CTLS2,
+            CIRCUIT_CTLS3,
+            CONTROLLER_CIRCUITS,
+            ISSUE_OUTDATED_CONTROLLER_CSV,
+            TEN_MINUTE_STEP_CONTROLLER_CIRCUITS,
+        )
+
+        new_variants = (
+            ("CTLS3", CIRCUIT_CTLS3, "MiPro Sense SRC 720 (CTLS3)", False),
+            ("CTLS2", CIRCUIT_CTLS2, "MiPro Sense SRC 720 (CTLS2)", True),
+            ("BASS2", CIRCUIT_BASS2, "MiPro Sense SRC 720/2 (BASS2)", True),
+            ("BASV2", CIRCUIT_BASV2, "sensoCOMFORT VRC 720/2 (BASV2)", True),
+        )
+        for scan_id, expected_circuit, expected_model, is_ten_min in new_variants:
+            push_mqtt(
+                "ebusd/scan.15",
+                f'{{"MF": "Vaillant", "ID": "{scan_id}", "SW": "0709", "HW": "3804"}}',
+            )
+            self.assertEqual(coord.active_controller_circuit, expected_circuit)
+            # Re-sending the same scan must NOT fall through to BASS3/BASV3 prefix rules
+            push_mqtt(
+                "ebusd/scan.15",
+                f'{{"MF": "Vaillant", "ID": "{scan_id}", "SW": "0709", "HW": "3804"}}',
+            )
+            self.assertEqual(coord.active_controller_circuit, expected_circuit)
+
+            dev_info = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
+            self.assertEqual(dev_info["model"], expected_model)
+            self.assertEqual(
+                expected_circuit in TEN_MINUTE_STEP_CONTROLLER_CIRCUITS, is_ten_min
+            )
+
+            # Mirroring into CIRCUIT_BASS3 and all other CONTROLLER_CIRCUITS
+            push_mqtt(
+                f"ebusd/{expected_circuit}/Z1RoomTemp", '{"temp": {"value": 21.4}}'
+            )
+            for circ in CONTROLLER_CIRCUITS:
+                self.assertEqual(coord.get_float(circ, "Z1RoomTemp", "temp"), 21.4)
+
+            # Outdated controller CSV repair triggers and clears on each variant
+            push_mqtt(
+                f"ebusd/{expected_circuit}/PrEnergySumTotal", "ERR: element not found"
+            )
+            self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+            push_mqtt(
+                f"ebusd/{expected_circuit}/PrEnergySumTotal",
+                '{"value": {"value": 4567}}',
+            )
+            self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+
+        # Restore CTLV3 before the write-routing test below
+        push_mqtt("ebusd/scan.15", "Vaillant;CTLV3;0618;1104")
+        self.assertEqual(coord.active_controller_circuit, CIRCUIT_CTLV3)
+
         # Ingestion on ctlv3 aliases across all controller circuits
         push_mqtt("ebusd/ctlv3/Z1NightTemp", '{"temp": {"value": 18.5}}')
         self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z1NightTemp", "temp"), 18.5)

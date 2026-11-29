@@ -6,7 +6,7 @@ Las bombas aerotérmicas de Vaillant y Saunier Duval comparten las mismas placas
 
 ## Estado de Validación
 
-La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.basv3`, `15.ctlv2`, `15.ctlv3`, `08.hmu`, `08.hmu.HW5103`, `52.vr_70`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
+La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `08.hmu`, `08.hmu.HW5103`, `52.vr_70`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
 
 ## Unidades Exteriores - Bombas de Calor (`08.hmux0` / `08.hmu`)
 

@@ -1298,7 +1298,24 @@ class TestEbusdBusHardwarePreDetection(unittest.TestCase):
         self.assertFalse(hw3.has_wireless_room_unit)
         self.assertFalse(hw3.has_vr70)
 
-        # 4. No bus signal / unscanned bus -> flags remain None so defaults are preserved
+        # 4. Saunier Duval wired CTLS3 / CTLS2 / RF BASS2 & Vaillant RF BASV2 manufacturer detection
+        for ctrl_id, expected_mfg in (
+            ("CTLS3", MANUFACTURER_SAUNIER_DUVAL),
+            ("CTLS2", MANUFACTURER_SAUNIER_DUVAL),
+            ("BASS2", MANUFACTURER_SAUNIER_DUVAL),
+            ("BASV2", MANUFACTURER_VAILLANT),
+        ):
+            hw_var = parse_ebusd_info_hardware(
+                [
+                    "version: ebusd 26.1.26.1",
+                    "signal: acquired",
+                    f'address 15: slave #2, scanned "MF=Vaillant;ID={ctrl_id};SW=0709;HW=3804", loaded "vaillant/15.{ctrl_id.lower()}.csv"',
+                ],
+                ep,
+            )
+            self.assertEqual(hw_var.manufacturer, expected_mfg)
+
+        # 5. No bus signal / unscanned bus -> flags remain None so defaults are preserved
         no_signal_lines = [
             "version: ebusd 26.1.26.1",
             "signal: no signal",

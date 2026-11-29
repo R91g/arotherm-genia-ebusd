@@ -6,7 +6,7 @@ Vaillant and Saunier Duval aerothermal heat pumps share the same eBUS electronic
 
 ## Validation Status
 
-The developer's reference installation is a `15.bass3` controller with an `08.hmux0` outdoor unit; those CSV definitions are exercised daily on that live hardware. The remaining boards (`15.basv3`, `15.ctlv2`, `15.ctlv3`, `08.hmu`, `08.hmu.HW5103`, `52.vr_70`) are supported from their register maps and from community tester reports, and their definitions track the reference ones register by register. If you run any of these variants and something does not decode correctly, please open an issue with an anonymized [`dump_mqtt_values`](services.md#8-arotherm_genia_ebusddump_mqtt_values) capture.
+The developer's reference installation is a `15.bass3` controller with an `08.hmux0` outdoor unit; those CSV definitions are exercised daily on that live hardware. The remaining boards (`15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `08.hmu`, `08.hmu.HW5103`, `52.vr_70`) are supported from their register maps and from community tester reports, and their definitions track the reference ones register by register. If you run any of these variants and something does not decode correctly, please open an issue with an anonymized [`dump_mqtt_values`](services.md#8-arotherm_genia_ebusddump_mqtt_values) capture.
 
 ## Outdoor Units - Heat Pumps (`08.hmux0` / `08.hmu`)
 

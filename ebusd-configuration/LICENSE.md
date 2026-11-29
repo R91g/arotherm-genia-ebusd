@@ -33,8 +33,12 @@ The following files were developed through original protocol reverse-engineering
 - `vaillant/08.hmux0.csv`
 - `vaillant/08.hmu.csv`
 - `vaillant/08.hmu.HW5103.csv`
+- `vaillant/15.bass2.csv`
 - `vaillant/15.bass3.csv`
+- `vaillant/15.basv2.csv`
 - `vaillant/15.basv3.csv`
+- `vaillant/15.ctls2.csv`
+- `vaillant/15.ctls3.csv`
 - `vaillant/15.ctlv2.csv`
 - `vaillant/15.ctlv3.csv`
 - `vaillant/52.vr_70.csv`

@@ -495,9 +495,9 @@ def parse_ebusd_info_hardware(
 
     manufacturer: str | None = None
     ctrl_id = scanned_devices.get("15", ("", ""))[0]
-    if ctrl_id == "BASS3":
+    if ctrl_id in ("BASS3", "BASS2", "CTLS2", "CTLS3"):
         manufacturer = MANUFACTURER_SAUNIER_DUVAL
-    elif ctrl_id in ("BASV3", "CTLV2", "CTLV3"):
+    elif ctrl_id in ("BASV3", "BASV2", "CTLV2", "CTLV3"):
         manufacturer = MANUFACTURER_VAILLANT
 
     return EbusdBusHardware(
