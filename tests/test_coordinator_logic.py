@@ -816,6 +816,16 @@ class TestCoordinatorLogic(unittest.TestCase):
             msg.payload = "hmu00"
             coord._async_on_mqtt_message(msg)
 
+            # Detecting HMU00 must NOT prematurely disable b5 16 entities before probing
+            self.assertIsNone(e_cool.disabled_by)
+            self.assertIsNone(e_hc.disabled_by)
+
+            # Deterministic bus refusal on PrEnergyElectricHc proves legacy Split HMU without b5 16
+            msg_refuse = MagicMock()
+            msg_refuse.topic = "ebusd/hmu/PrEnergyElectricHc"
+            msg_refuse.payload = "ERR: invalid position"
+            coord._async_on_mqtt_message(msg_refuse)
+
             # Enabled HMUX0-only entities become disabled by INTEGRATION; USER and non-hmux0_only stay untouched
             self.assertEqual(e_cool.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
             self.assertEqual(e_hc.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
@@ -890,18 +900,64 @@ class TestCoordinatorLogic(unittest.TestCase):
                 msg.payload = payload
                 coord._async_on_mqtt_message(msg)
 
-            # 1. Scan identifies HMU00 -> auto-disables HMUX0-only entities initially
+            # 1. Scan identifies HMU00 -> must NOT speculatively disable enabled entities
+            # (disabling here and re-enabling on PrEnergyElectricHc causes HA reload loops!)
             push_mqtt("ebusd/scan.08/id", "hmu00")
-            self.assertEqual(e_hc.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
-            self.assertEqual(e_hwc.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
-            self.assertEqual(e_cool.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
+            self.assertIsNone(e_hc.disabled_by)
+            self.assertIsNone(e_hwc.disabled_by)
+            self.assertIsNone(e_cool.disabled_by)
+            self.assertEqual(mock_ent_reg.async_update_entity.call_count, 0)
 
-            # 2. Receiving b5 16 Wh counters from HMU re-enables them automatically
+            # 2. Receiving b5 16 Wh counters from HMU keeps them enabled with ZERO registry mutations
             push_mqtt("ebusd/hmu/PrEnergyElectricHc", '{"energy": {"value": 100000.0}}')
             self.assertTrue(coord._outdoor_b516_energy_detected)
             self.assertIsNone(e_hc.disabled_by)
             self.assertIsNone(e_hwc.disabled_by)
             self.assertIsNone(e_cool.disabled_by)
+            self.assertEqual(mock_ent_reg.async_update_entity.call_count, 0)
+
+            # 2b. Upgrading from v1.4.0 (where entities were disabled_by=INTEGRATION)
+            # re-enables them once upon receiving valid b5 16 energy
+            e_hc.disabled_by = er.RegistryEntryDisabler.INTEGRATION
+            e_hwc.disabled_by = er.RegistryEntryDisabler.INTEGRATION
+            e_cool.disabled_by = er.RegistryEntryDisabler.INTEGRATION
+            coord_upgrade = SaunierGeniaCoordinator(hass, entry)
+            msg_scan = MagicMock()
+            msg_scan.topic = "ebusd/scan.08/id"
+            msg_scan.payload = "hmu00"
+            coord_upgrade._async_on_mqtt_message(msg_scan)
+            self.assertEqual(mock_ent_reg.async_update_entity.call_count, 0)
+            msg_b516 = MagicMock()
+            msg_b516.topic = "ebusd/hmu/PrEnergyElectricHc"
+            msg_b516.payload = '{"energy": {"value": 100000.0}}'
+            coord_upgrade._async_on_mqtt_message(msg_b516)
+            self.assertIsNone(e_hc.disabled_by)
+            self.assertIsNone(e_hwc.disabled_by)
+            self.assertIsNone(e_cool.disabled_by)
+            self.assertEqual(mock_ent_reg.async_update_entity.call_count, 3)
+
+            # 2c. Legacy Split HMU: transient timeout / missing CSV does NOT disable,
+            # while a deterministic bus refusal (ERR: invalid position) disables once
+            mock_ent_reg.async_update_entity.reset_mock()
+            coord_legacy = SaunierGeniaCoordinator(hass, entry)
+            for topic, payload in (
+                ("ebusd/scan.08/id", "hmu00"),
+                ("ebusd/hmu/PrEnergyElectricHc", "ERR: read timeout"),
+                ("ebusd/hmu/PrEnergyElectricHc", "ERR: element not found"),
+            ):
+                m = MagicMock()
+                m.topic = topic
+                m.payload = payload
+                coord_legacy._async_on_mqtt_message(m)
+            self.assertEqual(mock_ent_reg.async_update_entity.call_count, 0)
+            m_refuse = MagicMock()
+            m_refuse.topic = "ebusd/hmu/PrEnergyElectricHc"
+            m_refuse.payload = "ERR: invalid position"
+            coord_legacy._async_on_mqtt_message(m_refuse)
+            self.assertEqual(e_hc.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
+            self.assertEqual(e_hwc.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
+            self.assertEqual(e_cool.disabled_by, er.RegistryEntryDisabler.INTEGRATION)
+            self.assertEqual(mock_ent_reg.async_update_entity.call_count, 3)
 
             # 3. Thermodynamics uses high-precision Wh counters instead of coarse kWh fallback
             push_mqtt("ebusd/hmu/PrEnergyThermalHc", '{"energy": {"value": 450000.0}}')

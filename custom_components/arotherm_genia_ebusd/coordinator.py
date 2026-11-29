@@ -1523,6 +1523,8 @@ class SaunierGeniaCoordinator:
                 self._outdoor_b516_probe_pending = False
                 if not self._outdoor_b516_energy_detected:
                     self._outdoor_b516_energy_unsupported = True
+                    if self._is_definite_b516_unsupported_err(parsed, raw_payload):
+                        self._async_sync_hmux0_only_entities(is_split_hmu=True)
                     self._async_recalculate_thermodynamics()
             for listener_msg in dict.fromkeys(
                 [msg_lower] + ([canonical_alias.lower()] if canonical_alias else [])
@@ -1614,6 +1616,8 @@ class SaunierGeniaCoordinator:
                         and not self._outdoor_b516_energy_detected
                     ):
                         self._outdoor_b516_energy_unsupported = True
+                        if self._is_definite_b516_unsupported_err(parsed, raw_payload):
+                            self._async_sync_hmux0_only_entities(is_split_hmu=True)
                         self._async_recalculate_thermodynamics()
                 elif parsed.get("energy") is not None:
                     self._outdoor_b516_energy_unsupported = False
@@ -3125,13 +3129,43 @@ class SaunierGeniaCoordinator:
                 name=f"{self.entry.domain}_hmu_b516_hydration",
             )
 
+    @staticmethod
+    def _is_definite_b516_unsupported_err(
+        parsed: dict[str, Any], raw_payload: str
+    ) -> bool:
+        """Return True only for deterministic protocol refusals proving HMU lacks b5 16.
+
+        Transient bus errors (timeout, no signal, busy, arbitration) and missing CSV
+        definitions ('element not found') must NOT disable b5 16 entities, otherwise
+        flipping disabled_by off and back on triggers Home Assistant config-entry reloads.
+        """
+        err_text = (
+            f"{raw_payload} {' '.join(str(v) for v in parsed.values())}"
+        ).lower()
+        if "err:" not in err_text:
+            return False
+        non_definitive_markers = (
+            "element not found",
+            "timeout",
+            "no signal",
+            "arbitration",
+            "busy",
+            "syn",
+        )
+        return not any(marker in err_text for marker in non_definitive_markers)
+
     @callback
     def _async_on_outdoor_circuit_changed(self, new_circuit: str) -> None:
         """Handle outdoor circuit transition (e.g. late HMU detection)."""
         is_split_hmu = new_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
-        self._async_sync_hmux0_only_entities(
-            is_split_hmu and not self._outdoor_b516_energy_detected
-        )
+        # Never speculatively disable HMUX0/b516 entities on HMU transition:
+        # HMU00 HW=5103 supports b5 16 Wh counters, and disabling them here only to
+        # re-enable them seconds later when PrEnergyElectricHc arrives causes Home
+        # Assistant to schedule an endless config-entry reload loop every 30s (issue #16).
+        # Legacy Split HMUs without b5 16 disable them once PrEnergyElectricHc returns
+        # a deterministic refusal.
+        if not is_split_hmu or self._outdoor_b516_energy_detected:
+            self._async_sync_hmux0_only_entities(is_split_hmu=False)
         if is_split_hmu:
             # 1. Purge incompatible HMUX0-exclusive (and deferred b516 until probed) messages
             excluded_hmu = HMUX0_EXCLUSIVE_MESSAGES | (
