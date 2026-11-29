@@ -48,9 +48,7 @@ class TestSchemaIntegrity(unittest.TestCase):
         self.hacs_path = os.path.join(self.root_dir, "hacs.json")
         self.strings_path = os.path.join(self.component_dir, "strings.json")
         self.icons_path = os.path.join(self.component_dir, "icons.json")
-        self.es_path = os.path.join(self.component_dir, "translations", "es.json")
-        self.en_path = os.path.join(self.component_dir, "translations", "en.json")
-        self.de_path = os.path.join(self.component_dir, "translations", "de.json")
+        self.translations_dir = os.path.join(self.component_dir, "translations")
         self.services_path = os.path.join(self.component_dir, "services.yaml")
 
     def test_manifest_schema(self) -> None:
@@ -110,51 +108,54 @@ class TestSchemaIntegrity(unittest.TestCase):
         )
 
     def test_translations_parity(self) -> None:
-        """Verify complete parity between strings.json, en.json, es.json, and de.json."""
+        """Verify complete parity between strings.json and all translations/*.json locales."""
         with open(self.strings_path, "r", encoding="utf-8") as fp:
             strings = json.load(fp)
-        with open(self.en_path, "r", encoding="utf-8") as fp:
-            en = json.load(fp)
-        with open(self.es_path, "r", encoding="utf-8") as fp:
-            es = json.load(fp)
-        with open(self.de_path, "r", encoding="utf-8") as fp:
-            de = json.load(fp)
 
-        # Check top-level sections
-        self.assertEqual(set(strings.keys()), set(en.keys()))
-        self.assertEqual(set(strings.keys()), set(es.keys()))
-        self.assertEqual(set(strings.keys()), set(de.keys()))
+        expected_locales = (
+            "en.json",
+            "es.json",
+            "de.json",
+            "fr.json",
+            "it.json",
+            "pt.json",
+        )
+        locale_files = sorted(
+            f for f in os.listdir(self.translations_dir) if f.endswith(".json")
+        )
+        for expected in expected_locales:
+            self.assertIn(
+                expected, locale_files, f"Missing translation file: {expected}"
+            )
 
-        # Check config steps parity
+        locales: dict[str, dict] = {}
+        for fname in locale_files:
+            fpath = os.path.join(self.translations_dir, fname)
+            with open(fpath, "r", encoding="utf-8") as fp:
+                locales[fname] = json.load(fp)
+
+        # Check top-level sections, config steps, entity platforms, and services parity
         strings_steps = set(strings.get("config", {}).get("step", {}).keys())
-        en_steps = set(en.get("config", {}).get("step", {}).keys())
-        es_steps = set(es.get("config", {}).get("step", {}).keys())
-        de_steps = set(de.get("config", {}).get("step", {}).keys())
-        self.assertEqual(strings_steps, en_steps)
-        self.assertEqual(strings_steps, es_steps)
-        self.assertEqual(strings_steps, de_steps)
+        strings_entities = set(strings.get("entity", {}).keys())
+        strings_services = set(strings.get("services", {}).keys())
         self.assertIn("user", strings_steps)
         self.assertIn("models", strings_steps)
-
-        # Check entity platform parity
-        strings_entities = set(strings.get("entity", {}).keys())
-        en_entities = set(en.get("entity", {}).keys())
-        es_entities = set(es.get("entity", {}).keys())
-        de_entities = set(de.get("entity", {}).keys())
-        self.assertEqual(strings_entities, en_entities)
-        self.assertEqual(strings_entities, es_entities)
-        self.assertEqual(strings_entities, de_entities)
-
-        # Check services parity
-        strings_services = set(strings.get("services", {}).keys())
-        en_services = set(en.get("services", {}).keys())
-        es_services = set(es.get("services", {}).keys())
-        de_services = set(de.get("services", {}).keys())
-        self.assertEqual(strings_services, en_services)
-        self.assertEqual(strings_services, es_services)
-        self.assertEqual(strings_services, de_services)
         self.assertIn("set_weekly_timer", strings_services)
         self.assertIn("force_dhw_boost", strings_services)
+
+        for fname, data in locales.items():
+            self.assertEqual(set(strings.keys()), set(data.keys()), fname)
+            self.assertEqual(
+                strings_steps,
+                set(data.get("config", {}).get("step", {}).keys()),
+                fname,
+            )
+            self.assertEqual(
+                strings_entities, set(data.get("entity", {}).keys()), fname
+            )
+            self.assertEqual(
+                strings_services, set(data.get("services", {}).keys()), fname
+            )
 
         # Every service declared in services.yaml must also have translations
         with open(self.services_path, "r", encoding="utf-8") as fp:
@@ -189,11 +190,10 @@ class TestSchemaIntegrity(unittest.TestCase):
                 )
 
         check_translation_strings(strings, "strings.json")
-        check_translation_strings(en, "en.json")
-        check_translation_strings(es, "es.json")
-        check_translation_strings(de, "de.json")
+        for fname, data in locales.items():
+            check_translation_strings(data, fname)
 
-        # Recursive key parity and {placeholder} parity across all 4 files
+        # Recursive key parity and {placeholder} parity across strings.json and every locale
         placeholder_re = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 
         def check_recursive_parity(
@@ -229,9 +229,8 @@ class TestSchemaIntegrity(unittest.TestCase):
                     f"Placeholder mismatch at '{path}' between strings.json ({ref_ph}) and {other_name} ({other_ph})",
                 )
 
-        check_recursive_parity(strings, en, "en.json")
-        check_recursive_parity(strings, es, "es.json")
-        check_recursive_parity(strings, de, "de.json")
+        for fname, data in locales.items():
+            check_recursive_parity(strings, data, fname)
 
     def test_services_yaml(self) -> None:
         """Verify services.yaml exposes services registered in __init__.py."""

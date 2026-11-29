@@ -28,7 +28,7 @@ Las definiciones de registros que `ebusd` incluye por defecto son anteriores a e
 - Contadores de energía por modo con resolución de Wh, potencia térmica y COP/EER calculados, listos para el Panel de Energía.
 - **Alerta de salud del sistema** agregada (`system_health_alert`) que vigila fallos de placa (`Currenterror` / `HMUStatusCode`), límites de presión de agua y pérdida sostenida del bus eBUS (debounce de `90 s`), acompañada de blueprints oficiales en un clic.
 - Diagnóstico TCP opcional de `ebusd` (`info` y verificación CSV `find`), avisos Repair automáticos de CSV ausentes o desactualizados, volcados anonimizados y acciones de lectura/escritura simbólica de registros.
-- Interfaz en inglés, español y alemán.
+- Interfaz en inglés, español, alemán, francés, italiano y portugués.
 
 ## Hardware Compatible
 

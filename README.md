@@ -28,7 +28,7 @@ ebusd's default register definitions predate these R290 heat pump boards and do 
 - Wh-resolution energy counters per mode, computed thermal power and COP/EER, ready for the Energy Dashboard.
 - Aggregated **System Health Alert** (`system_health_alert`) monitoring board faults (`Currenterror` / `HMUStatusCode`), water pressure bounds, and sustained eBUS loss (`90 s` debounce), paired with one-click automation blueprints.
 - Optional ebusd TCP diagnostics (`info` and CSV `find` verification), automatic outdated/missing-CSV Repairs, anonymized dumps and symbolic register read/write actions.
-- UI in English, Spanish and German.
+- UI in English, Spanish, German, French, Italian and Portuguese.
 
 ## Supported Hardware
 
