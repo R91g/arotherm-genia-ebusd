@@ -65,8 +65,8 @@ r9;u,,,CopCooling,cumulative cooling COP,,,b51a,05ff322d,ign,,IGN:3,,,,value,,UI
 r9;u,,,TotalEnergyUsage,total electrical energy usage,,,b51a,05ff324d,ign,,IGN:3,,,,value,,ULG,,kWh,
 
 # Power and environmental dynamics (b51a)
-r;u,,,CurrentYieldPower,current yielded energy from the environment,,,b51a,05ff3223,ign,,IGN:3,,,,value,,SCH,10,kW,
-r;u,,,CurrentConsumedPower,current power consumption,,,b51a,05ff3224,ign,,IGN:3,,,,value,,SCH,10,kW,
+r;u,,,CurrentYieldPower,current yielded energy from the environment,,,b51a,05ff3223,ign,,IGN:3,,,,value,,SLG,10,kW,,ign_2,,IGN:3,,,
+r;u,,,CurrentConsumedPower,current power consumption,,,b51a,05ff3224,ign,,IGN:3,,,,value,,SLG,10,kW,,ign_2,,IGN:3,,,
 r;u,,,CurrentCompressorUtil,current compressor utilization,,,b51a,05ff3225,ign,,IGN:3,,,,value,,D2C,,%,
 r;u,,,SupplyTempWeighted,weighted supply temperature,,,b51a,05ff321f,ign,,IGN:3,,,,value,,D2C,,°C,temperature
 r9;u,,,EnergyIntegral,current energy integral,,,b51a,05ff3221,ign,,IGN:3,,,,value,,SIN,,°min,
@@ -74,8 +74,8 @@ r;u,,,CompressorBlocktime,compressor block time,,,b51a,05ff321e,ign,,IGN:3,,,,va
 [id_sw>=902]r9;u,,,FlowPressure,water circuit pressure,,,b51a,05ff323d,ign,,IGN:3,,,,value,,D2C,4,bar,
 
 # Compressor runtime, statistics and silent mode (b51a)
-r9;u,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,05ff3428,ign,,IGN:3,,,,value,,UCH,,%,"compressor silent operation level"
-w,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,06ff3428,value,,UCH,,%,"compressor silent operation level"
+r9;u,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,05ff3428,ign,,IGN:3,,,,value,,UIN,,%,"compressor silent operation level",ign_2,,IGN:5,,,
+w,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,06ff3428,value,,UIN,,%,"compressor silent operation level"
 r9;u,,,CompressorHours,compressor operating hours,,,b51a,05ff3400,ign,,IGN:3,,,,value,,UIN,,h,hours
 r9;u,,,CompressorStarts,compressor start count,,,b51a,05ff3401,ign,,IGN:3,,,,value,,UIN,,,start count
 

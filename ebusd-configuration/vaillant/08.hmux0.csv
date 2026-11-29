@@ -102,8 +102,8 @@ r;u,,,ErrorMemorySlot,error memory slot,,,b503,00,slot,m,UCH,,,,error,,UIN,,,err
 u,,,CompressorAvailability,compressor availability status,,,b507,09,request,m,UCH,,,,status,,UIN,,,availability code
 u,,,DiagFeatureSupport,diagnostic feature support,,,b51a,05000c,feature_id,m,HEX:1,,,,status,,UIN,,,feature support status
 r;u,,,RunDataCondensationTemp,condensation temperature,,,b51a,05ff3546,ign,,IGN:3,,,,value,,SIN,16,°C,"condensation temperature",ign_2,,IGN:5,,,
-r9;u,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,05ff3428,ign,,IGN:3,,,,value,,UCH,,%,"compressor silent operation level"
-w,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,06ff3428,value,,UCH,,%,"compressor silent operation level"
+r9;u,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,05ff3428,ign,,IGN:3,,,,value,,UIN,,%,"compressor silent operation level",ign_2,,IGN:5,,,
+w,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,06ff3428,value,,UIN,,%,"compressor silent operation level"
 u,,,Heartbeat,central regulator heartbeat,,,b513,0528,value,,UCH,,,heartbeat watchdog
 u,,,RunDataReturnTempSensor,return temperature sensor (Vaillant: ReturnTemperatureSensor),,,b509,540200cc10,ign,,IGN:4,,,,value,,SIN,16,°C,
 u,,,RunDataFanAirInletTemp,fan unit air inlet temperature (Vaillant: FanUnitAirInletTemperature),,,b509,540200030b,ign,,IGN:4,,,,value,,SIN,16,°C,

@@ -539,6 +539,37 @@ class TestSchemaIntegrity(unittest.TestCase):
         self.assertEqual(hmu_msgs["SubcoolingTemp"], ("b509", "540200aa0e"))
         self.assertEqual(hmu_msgs["RunDataCondensateTemp"], ("b509", "540200b608"))
 
+        # Verify CompressorSilentOperationLevel uses 2-byte UIN (r & w) and CurrentYield/ConsumedPower use 32-bit SLG,10
+        for csv_name in ("08.hmux0.csv", "08.hmu.csv", "08.hmu.HW5103.csv"):
+            csv_path = os.path.join(ebusd_cfg_dir, csv_name)
+            silent_rows = []
+            with open(csv_path, encoding="utf-8") as fp:
+                for row in csv.reader(fp):
+                    if not row or row[0].startswith("#") or row[0].startswith("*"):
+                        continue
+                    if len(row) >= 13 and row[3] == "CompressorSilentOperationLevel":
+                        silent_rows.append(row)
+                        # Read row has ign,,IGN:3,,,,value,,UIN; write row has value,,UIN
+                        if row[0].startswith("w"):
+                            self.assertEqual(
+                                row[11], "UIN", f"{csv_name} write must use UIN"
+                            )
+                        else:
+                            self.assertEqual(
+                                row[17], "UIN", f"{csv_name} read must use UIN"
+                            )
+                    if (
+                        csv_name != "08.hmux0.csv"
+                        and len(row) >= 19
+                        and row[3] in ("CurrentYieldPower", "CurrentConsumedPower")
+                    ):
+                        self.assertEqual(
+                            (row[17], row[18]),
+                            ("SLG", "10"),
+                            f"{csv_name} {row[3]} must use 32-bit SLG,10 to avoid >12.7 kW overflow",
+                        )
+            self.assertEqual(len(silent_rows), 2, f"{csv_name} silent rows count")
+
         # Guard against Issue #13: UPSTREAM_DEFAULT_CSV_MESSAGES must never overlap with shipped CSVs
         from custom_components.arotherm_genia_ebusd.const import (
             UPSTREAM_DEFAULT_CSV_MESSAGES,
