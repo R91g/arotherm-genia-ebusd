@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.1-beta.1] - 2026-11-29
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.4.1-beta.1` CSVs (including `76.vwzio.HW0504.csv`, `15.ctls2/ctls3/bass2/basv2.csv`, `08.hmu*.csv` `b5 16` Wh & refrigerant fixes, and 32-bit `ULG` `RunStats*` counters), run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.4.1-beta.1 --reload
+> ```
+
+### Added
+- **Full `VRC 720` / `SRC 720` Controller Family Support (`15.ctls2.csv`, `15.ctls3.csv`, `15.bass2.csv`, `15.basv2.csv`):**
+  - Added bundled CSVs, automatic `scan.15` detection, manufacturer pre-detection in setup flow (`CTLS2`/`CTLS3`/`BASS2` → Saunier Duval; `BASV2` → Vaillant), Device Registry model names, 10-minute `b5 55` schedule step enforcement on all `/2` variants (`CTLV2`, `CTLS2`, `BASS2`, `BASV2`), and full Repair coverage across all 8 controller variants.
+- **French, Italian, and European Portuguese Translations (`translations/fr.json`, `it.json`, `pt.json`):**
+  - Full UI, entity, config flow, service, and Repair localization across 6 European languages (`en`, `es`, `de`, `fr`, `it`, `pt`), validated for 100% recursive key and `{placeholder}` parity against `strings.json`.
+- **Native `b5 16` Wh Energy Counters for `HMU00 HW=5103` (`08.hmu.csv`, `08.hmu.HW5103.csv`, `coordinator.py`, `sensor_descriptions.py`):**
+  - Added all 13 `b5 16` Wh counter definitions to `08.hmu*.csv` (verified against live `HMU00 HW=5103` bus captures).
+  - Probes `PrEnergyElectricHc` first on startup with a temporary kWh-fallback guard to prevent Energy Dashboard kWh→Wh restart spikes; when confirmed, automatically re-enables per-mode outdoor electrical sensors, hydrates and polls all 9 `b5 16` counters (even without a `myVAILLANT` gateway), and upgrades energy totals and COP/EER to Wh precision while keeping automatic kWh fallback for legacy `HMU` units without `b5 16`.
+- **Hardware-Scoped Hydraulic Module Profiles (`76.vwzio.HW0504.csv` & `76.vwzio.csv`):**
+  - Shipped `vaillant/76.vwzio.HW0504.csv` (aligned with upstream `ebusd-configuration#707`) alongside `vaillant/76.vwzio.csv` (aligned with `HW=5103` `b5 1a` + `b5 09 a00a` backup heater and 3-way valve registers from `ebusd-configuration#745`, verified against live `VWZIO HW=5103` captures).
+  - Marked all new CSVs as optional in `scripts/install_ebusd_csvs.sh` so older pinned tags (`-v v1.4.0` / `-v v1.3.2`) skip them cleanly.
+- **CSV Auto-Updater Blueprint Polish (`blueprints/automation/ebusd_csv_auto_update.yaml`):**
+  - Added optional `check_on_ha_start` toggle (disabled by default) to catch fast restarts right after HACS updates, formatted notification output in monospace ` ```text `, and added a quiet-tip when no CSV changes are detected.
+
+### Fixed
+- **Intermittent False `outdated_hmu_csv` Repair Warning (fixes #13):**
+  - Removed `CurrentConsumedPower` and `CurrentYieldPower` from `UPSTREAM_DEFAULT_CSV_MESSAGES` (they are defined in our own `08.hmu*.csv` and were briefly triggering `outdated_hmu_csv` until the next `Status01` cleared it), and added a schema test guarding against future overlap.
+- **`HMU00 HW=5103` Refrigerant Circuit Registers (`08.hmu.csv`, `08.hmu.HW5103.csv`):**
+  - Corrected `RunDataCondensationTemp` (`a60e`), `RunDataEvaporationTemp` (`a70e`), `RunDataSuperheat` (`a90e`), `SubcoolingTemp` (`aa0e`), and `RunDataCondensateTemp` (`b608`, `TRefriBuildHexEev`) to verified `HW=5103` `b5 09` `EXP` addresses, added `HW=5103` passive diagnostics, and updated HMU Repair checks (`PrEnergyElectricHc`, `SubcoolingTemp`).
+- **32-Bit `ULG` Runtime Counters (`08.hmux0.csv`, `08.hmu*.csv`, `76.vwzio.HW0504.csv`):**
+  - Upgraded `RunStats*` operating hours and start counters from 16-bit `UIN` to 32-bit `ULG` (verified as 4-byte payloads on both `HW=0504` and `HW=5103`) to prevent 65,535-hour wraparound overflow, and refreshed Repair descriptions across all locales.
+
+---
+
 ## [1.4.0] - 2026-11-28
 
 > [!IMPORTANT]
