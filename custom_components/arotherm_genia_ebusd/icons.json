@@ -34,7 +34,7 @@
         "default": "mdi:water-boiler",
         "state": {
           "off": "mdi:water-boiler-off",
-          "eco": "mdi:water-boiler",
+          "eco": "mdi:calendar-clock",
           "performance": "mdi:water-boiler",
           "boost": "mdi:water-boiler-alert"
         }
