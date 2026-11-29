@@ -108,6 +108,7 @@ from .const import (
     FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
     FALLBACK_SLOW_VWZIO_MESSAGES,
     HEATING_VETO_SFMODE_FRESHNESS_SECONDS,
+    HMU_DEFERRED_B516_MESSAGES,
     HMU_FLOW_PRESSURE_MIN_SW,
     HMU_HW5103_HYDRATION_MESSAGES,
     HMUX0_CUSTOM_SIGNATURE_MESSAGES,
@@ -131,6 +132,7 @@ from .const import (
     MANUFACTURER_VAILLANT,
     MESSAGE_ALIASES,
     OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
+    OUTDOOR_B516_ENERGY_MESSAGES,
     OUTDOOR_CIRCUITS,
     SCAN_ADDRESS_TO_DEVICE_KEY,
     SCAN_TOPIC_CIRCUITS,
@@ -489,6 +491,8 @@ class SaunierGeniaCoordinator:
         self._missing_hmu_registers: set[str] = set()
         self._missing_vwzio_registers: set[str] = set()
         self._outdoor_b516_energy_detected: bool = False
+        self._outdoor_b516_energy_unsupported: bool = False
+        self._outdoor_b516_probe_pending: bool = False
         self._legacy_hmu_field_circuits: set[str] = set()
         self._legacy_vwzio_active_poll: bool = False
         self._last_err_responses: dict[
@@ -1511,6 +1515,14 @@ class SaunierGeniaCoordinator:
             self._async_check_csv_compatibility_on_message(
                 circuit_key, msg_lower, parsed, raw_payload
             )
+            if (
+                circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00)
+                and msg_lower == "prenergyelectrichc"
+            ):
+                self._outdoor_b516_probe_pending = False
+                if not self._outdoor_b516_energy_detected:
+                    self._outdoor_b516_energy_unsupported = True
+                    self._async_recalculate_thermodynamics()
             for listener_msg in dict.fromkeys(
                 [msg_lower] + ([canonical_alias.lower()] if canonical_alias else [])
             ):
@@ -1588,20 +1600,26 @@ class SaunierGeniaCoordinator:
         if circuit_key in OUTDOOR_CIRCUITS:
             old_outdoor = self._active_outdoor_circuit
             self._active_outdoor_circuit = circuit_key
-            if (
-                circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00)
-                and msg_lower
-                in (
-                    "prenergyelectrichc",
-                    "prenergyelectrichwc",
-                    "prenergyelectriccool",
-                )
-                and not self._is_ebusd_err_msg(parsed)
-                and parsed.get("energy") is not None
-                and not self._outdoor_b516_energy_detected
+            if circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00) and msg_lower in (
+                "prenergyelectrichc",
+                "prenergyelectrichwc",
+                "prenergyelectriccool",
             ):
-                self._outdoor_b516_energy_detected = True
-                self._async_sync_hmux0_only_entities(is_split_hmu=False)
+                if msg_lower == "prenergyelectrichc":
+                    self._outdoor_b516_probe_pending = False
+                if self._is_ebusd_err_msg(parsed):
+                    if (
+                        msg_lower == "prenergyelectrichc"
+                        and not self._outdoor_b516_energy_detected
+                    ):
+                        self._outdoor_b516_energy_unsupported = True
+                        self._async_recalculate_thermodynamics()
+                elif parsed.get("energy") is not None:
+                    self._outdoor_b516_energy_unsupported = False
+                    if not self._outdoor_b516_energy_detected:
+                        self._outdoor_b516_energy_detected = True
+                        self._async_sync_hmux0_only_entities(is_split_hmu=False)
+                        self._async_enqueue_missing_hmu_b516_hydration()
             if old_outdoor != circuit_key:
                 self._async_on_outdoor_circuit_changed(circuit_key)
             for alt_circuit in OUTDOOR_CIRCUITS:
@@ -3088,6 +3106,25 @@ class SaunierGeniaCoordinator:
             ]
 
     @callback
+    def _async_enqueue_missing_hmu_b516_hydration(self) -> None:
+        """Queue remaining b5 16 Wh counters once an HMU unit confirms b5 16 support."""
+        missing_b516 = [
+            (CIRCUIT_HMU, msg_name)
+            for msg_name in OUTDOOR_B516_ENERGY_MESSAGES
+            if not self.has_message(CIRCUIT_HMU, msg_name)
+            and (CIRCUIT_HMU, msg_name) not in self._pending_hydration
+        ]
+        if not missing_b516:
+            return
+        if self._hydration_task is not None and not self._hydration_task.done():
+            self._pending_hydration.extend(missing_b516)
+        elif self._initial_hydration_started:
+            self._hydration_task = self.hass.async_create_background_task(
+                self._async_run_hydration_queue(missing_b516),
+                name=f"{self.entry.domain}_hmu_b516_hydration",
+            )
+
+    @callback
     def _async_on_outdoor_circuit_changed(self, new_circuit: str) -> None:
         """Handle outdoor circuit transition (e.g. late HMU detection)."""
         is_split_hmu = new_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
@@ -3095,11 +3132,17 @@ class SaunierGeniaCoordinator:
             is_split_hmu and not self._outdoor_b516_energy_detected
         )
         if is_split_hmu:
-            # 1. Purge incompatible Monobloc b516 messages from pending queue
+            # 1. Purge incompatible HMUX0-exclusive (and deferred b516 until probed) messages
+            excluded_hmu = HMUX0_EXCLUSIVE_MESSAGES | (
+                frozenset()
+                if self._outdoor_b516_energy_detected
+                else HMU_DEFERRED_B516_MESSAGES
+            )
             self._pending_hydration = [
                 (c, m)
                 for (c, m) in self._pending_hydration
-                if not (c in OUTDOOR_CIRCUITS and m in HMUX0_EXCLUSIVE_MESSAGES)
+                if not (c in OUTDOOR_CIRCUITS and m in excluded_hmu)
+                and not (c == CIRCUIT_HMUX0 and m == "PrEnergyElectricHc")
                 and not (
                     c in OUTDOOR_CIRCUITS
                     and m in _HMU_SW902_MESSAGES
@@ -3112,17 +3155,28 @@ class SaunierGeniaCoordinator:
                 for (c, m) in HMU_HW5103_HYDRATION_MESSAGES
                 if not self.has_message(c, m)
                 and (c, m) not in self._pending_hydration
+                and not (
+                    m == "PrEnergyElectricHc" and self._outdoor_b516_energy_unsupported
+                )
                 and (
                     m not in _HMU_SW902_MESSAGES
                     or self._is_hmu_flow_pressure_supported()
                 )
             ]
             if missing_hmu:
+                has_b516_probe = (
+                    CIRCUIT_HMU,
+                    "PrEnergyElectricHc",
+                ) in missing_hmu and not self._outdoor_b516_energy_detected
                 if self._hydration_task is not None and not self._hydration_task.done():
                     # Append missing HMU messages to currently running queue
+                    if has_b516_probe:
+                        self._outdoor_b516_probe_pending = True
                     self._pending_hydration.extend(missing_hmu)
                 elif self._initial_hydration_started:
                     # Initial hydration already ran and finished; start a new queue for HMU
+                    if has_b516_probe:
+                        self._outdoor_b516_probe_pending = True
                     self._hydration_task = self.hass.async_create_background_task(
                         self._async_run_hydration_queue(missing_hmu),
                         name=f"{self.entry.domain}_hmu_late_hydration",
@@ -3136,22 +3190,52 @@ class SaunierGeniaCoordinator:
         self._hydration_timer_unsub = None
         self._initial_hydration_started = True
         if self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+            excluded_hmu = HMUX0_EXCLUSIVE_MESSAGES | (
+                frozenset()
+                if self._outdoor_b516_energy_detected
+                else HMU_DEFERRED_B516_MESSAGES
+            )
             missing: list[tuple[str, str]] = [
                 (circuit, message)
                 for circuit, message in ESSENTIAL_HYDRATION_MESSAGES
-                if not (
-                    circuit in OUTDOOR_CIRCUITS and message in HMUX0_EXCLUSIVE_MESSAGES
+                if not (circuit in OUTDOOR_CIRCUITS and message in excluded_hmu)
+                and not (
+                    circuit in OUTDOOR_CIRCUITS
+                    and message == "PrEnergyElectricHc"
+                    and self._outdoor_b516_energy_unsupported
                 )
                 and not self.has_message(circuit, message)
             ]
+            # Rewrite outdoor probe circuit to CIRCUIT_HMU so HMU b516 probe runs first
+            missing = [
+                (CIRCUIT_HMU if c in OUTDOOR_CIRCUITS else c, m) for c, m in missing
+            ]
             for circuit, message in HMU_HW5103_HYDRATION_MESSAGES:
+                if (
+                    message == "PrEnergyElectricHc"
+                    and self._outdoor_b516_energy_unsupported
+                ):
+                    continue
                 if (
                     message in _HMU_SW902_MESSAGES
                     and not self._is_hmu_flow_pressure_supported()
                 ):
                     continue
-                if not self.has_message(circuit, message):
+                if (
+                    not self.has_message(circuit, message)
+                    and (
+                        circuit,
+                        message,
+                    )
+                    not in missing
+                ):
                     missing.append((circuit, message))
+            # Prioritize PrEnergyElectricHc probe first to avoid kWh->Wh jump on HA restart
+            if (CIRCUIT_HMU, "PrEnergyElectricHc") in missing:
+                missing.remove((CIRCUIT_HMU, "PrEnergyElectricHc"))
+                missing.insert(0, (CIRCUIT_HMU, "PrEnergyElectricHc"))
+                if not self._outdoor_b516_energy_detected:
+                    self._outdoor_b516_probe_pending = True
         else:
             missing = [
                 (circuit, message)
@@ -3241,7 +3325,13 @@ class SaunierGeniaCoordinator:
                 if (
                     self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
                     and circuit in OUTDOOR_CIRCUITS
-                    and message in HMUX0_EXCLUSIVE_MESSAGES
+                    and (
+                        message in HMUX0_EXCLUSIVE_MESSAGES
+                        or (
+                            message in HMU_DEFERRED_B516_MESSAGES
+                            and not self._outdoor_b516_energy_detected
+                        )
+                    )
                 ):
                     continue
                 if (
@@ -3257,6 +3347,9 @@ class SaunierGeniaCoordinator:
             raise
         finally:
             self._pending_hydration.clear()
+            if self._outdoor_b516_probe_pending:
+                self._outdoor_b516_probe_pending = False
+                self._async_recalculate_thermodynamics()
         _LOGGER.info("Completed initial staggered eBUSd hydration queue")
         self._async_verify_custom_csv_after_hydration()
 
@@ -3305,6 +3398,10 @@ class SaunierGeniaCoordinator:
                     for item in fallback_energy_messages
                     if item[1] != "FlowPressure"
                 ]
+            if self._outdoor_b516_energy_detected:
+                fallback_energy_messages.extend(
+                    (CIRCUIT_HMU, m) for m in OUTDOOR_B516_ENERGY_MESSAGES
+                )
         else:
             fallback_energy_messages = [
                 (CIRCUIT_HMUX0, "HMUStatusCode"),
@@ -4257,7 +4354,11 @@ class SaunierGeniaCoordinator:
         vwzio_therm_hwc = self.get_float(CIRCUIT_VWZIO, "PrEnergyThermalHwc", "energy")
 
         if is_split_hmu and not has_outdoor_b516:
-            # HMU / HMU00 (HW5103): 76.vwzio only meters indoor standby/immersion heater,
+            if self._outdoor_b516_probe_pending:
+                # Wait for initial PrEnergyElectricHc probe before emitting coarse kWh fallback
+                # so HMU00 HW=5103 never oscillates kWh -> Wh on Home Assistant restart.
+                return
+            # Legacy HMU / Split without b516: 76.vwzio only meters indoor standby/immersion heater,
             # while outdoor compressor metering lives in 08.hmu (b51a, kWh) and 15.* (b524, kWh).
             pr_sum_hc_kwh = self.get_float(CIRCUIT_BASS3, "PrEnergySumHc", "value")
             if pr_sum_hc_kwh is not None:

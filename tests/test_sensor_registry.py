@@ -576,7 +576,7 @@ class TestSensorRegistry(unittest.TestCase):
         """Verify newly added documented CSV sensors, binary sensors, numbers, and switches."""
         from custom_components.arotherm_genia_ebusd.const import (
             ESSENTIAL_HYDRATION_MESSAGES,
-            HMUX0_EXCLUSIVE_MESSAGES,
+            OUTDOOR_B516_ENERGY_MESSAGES,
         )
 
         sensor_keys = {d.key for d in SENSOR_DESCRIPTIONS}
@@ -589,7 +589,7 @@ class TestSensorRegistry(unittest.TestCase):
                 "multi_relay_setting",
             }.issubset(sensor_keys)
         )
-        self.assertIn("PrEnergyEnvYieldCool", HMUX0_EXCLUSIVE_MESSAGES)
+        self.assertIn("PrEnergyEnvYieldCool", OUTDOOR_B516_ENERGY_MESSAGES)
 
         binary_keys = {d.key for d in BINARY_SENSOR_DESCRIPTIONS}
         self.assertTrue({"maintenance_due", "app_session_status"}.issubset(binary_keys))

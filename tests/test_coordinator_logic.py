@@ -915,6 +915,69 @@ class TestCoordinatorLogic(unittest.TestCase):
             self.assertEqual(_get_thermal_hc_wh(coord), 450000.0)
             self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_HC_COP), 4.29)
 
+    def test_hmu_b516_probe_prevents_kwh_to_wh_restart_spike(self) -> None:
+        """HMU initial hydration probes PrEnergyElectricHc first and suppresses coarse kWh until probe resolves."""
+        from datetime import datetime
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CALC_DHW_TOTAL_ENERGY,
+            OUTDOOR_B516_ENERGY_MESSAGES,
+        )
+
+        hass = MagicMock()
+        hass.async_create_background_task.side_effect = lambda coro, name=None: (
+            coro.close()
+        )
+        entry = MagicMock()
+        entry.entry_id = "entry_hmu_probe_guard"
+        entry.data = {"mqtt_prefix": "ebusd"}
+        entry.options = {}
+
+        # Case A: HMU00 HW=5103 supports b516 -> no coarse kWh published during probe, then enqueues remaining 8 b516
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._active_outdoor_circuit = CIRCUIT_HMU
+
+        with patch.object(coord, "_async_run_hydration_queue") as mock_run:
+            coord._async_start_initial_hydration(datetime.now())
+            queue = mock_run.call_args[0][0]
+            self.assertEqual(queue[0], (CIRCUIT_HMU, "PrEnergyElectricHc"))
+            self.assertTrue(coord._outdoor_b516_probe_pending)
+
+        def _push(c: SaunierGeniaCoordinator, topic: str, payload: str) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            c._async_on_mqtt_message(msg)
+
+        # Coarse controller kWh arrives while probe is still pending -> MUST NOT publish coarse Wh
+        _push(coord, "ebusd/ctlv2/PrEnergySumHwc", '{"value": {"value": 1362}}')
+        self.assertIsNone(coord.get_float(CALC_CIRCUIT, CALC_DHW_TOTAL_ENERGY))
+
+        # Probe responds with valid b516 energy -> clears pending, sets detected, queues remaining 8 b516
+        coord._hydration_task = MagicMock()
+        coord._hydration_task.done.return_value = False
+        coord._pending_hydration = []
+        _push(coord, "ebusd/hmu/PrEnergyElectricHc", '{"energy": {"value": 3726333.2}}')
+        self.assertFalse(coord._outdoor_b516_probe_pending)
+        self.assertTrue(coord._outdoor_b516_energy_detected)
+        for msg_name in OUTDOOR_B516_ENERGY_MESSAGES[1:]:
+            self.assertIn((CIRCUIT_HMU, msg_name), coord._pending_hydration)
+
+        # Case B: Legacy Split HMU without b516 -> ERR on probe clears guard and immediately populates kWh fallback
+        coord_legacy = SaunierGeniaCoordinator(hass, entry)
+        coord_legacy._active_outdoor_circuit = CIRCUIT_HMU
+        with patch.object(coord_legacy, "_async_run_hydration_queue"):
+            coord_legacy._async_start_initial_hydration(datetime.now())
+        _push(coord_legacy, "ebusd/ctlv2/PrEnergySumHwc", '{"value": {"value": 1362}}')
+        self.assertIsNone(coord_legacy.get_float(CALC_CIRCUIT, CALC_DHW_TOTAL_ENERGY))
+
+        _push(coord_legacy, "ebusd/hmu/PrEnergyElectricHc", "ERR: element not found")
+        self.assertFalse(coord_legacy._outdoor_b516_probe_pending)
+        self.assertTrue(coord_legacy._outdoor_b516_energy_unsupported)
+        self.assertEqual(
+            coord_legacy.get_float(CALC_CIRCUIT, CALC_DHW_TOTAL_ENERGY), 1362000.0
+        )
+
     def test_deprecated_entity_registry_cleanup(self) -> None:
         """Test automatic cleanup of obsolete b5 16 unique_ids on setup."""
         import sys
@@ -1656,11 +1719,11 @@ class TestCoordinatorLogic(unittest.TestCase):
 
         self.assertEqual(coord.active_outdoor_circuit, CIRCUIT_HMU)
 
-        # Incompatible outdoor messages must be purged from pending queue
+        # Incompatible HMUX0 messages must be purged while the HMU b516 probe replaces HMUX0 PrEnergyElectricHc
         self.assertNotIn(
             (CIRCUIT_HMUX0, "PrEnergyElectricHc"), coord._pending_hydration
         )
-        self.assertNotIn((CIRCUIT_HMU, "PrEnergyElectricHc"), coord._pending_hydration)
+        self.assertIn((CIRCUIT_HMU, "PrEnergyElectricHc"), coord._pending_hydration)
         self.assertNotIn(
             (CIRCUIT_HMUX0, "RunStatsAuxHeaterSwitches"), coord._pending_hydration
         )

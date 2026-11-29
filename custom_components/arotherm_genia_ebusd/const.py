@@ -785,7 +785,22 @@ FALLBACK_SLOW_VWZIO_MESSAGES: list[tuple[str, str]] = [
 # Communication silence timeout before marking eBUS as non-operational (seconds)
 EBUSD_TRAFFIC_TIMEOUT_SECONDS: int = 600
 
-# Messages exclusive to Monobloc units (08.hmux0.csv b516 EEPROM table) that do not exist on Split (08.hmu.HW5103.csv)
+# b5 16 Wh EEPROM energy counter messages supported on HMUX0 and HMU00 (HW=5103)
+OUTDOOR_B516_ENERGY_MESSAGES: tuple[str, ...] = (
+    "PrEnergyElectricHc",
+    "PrEnergyElectricHwc",
+    "PrEnergyElectricCool",
+    "PrEnergyThermalHc",
+    "PrEnergyThermalHwc",
+    "PrEnergyThermalCool",
+    "PrEnergyEnvYieldHc",
+    "PrEnergyEnvYieldHwc",
+    "PrEnergyEnvYieldCool",
+)
+# Non-probe b5 16 messages deferred on HMU until PrEnergyElectricHc confirms b5 16 support
+HMU_DEFERRED_B516_MESSAGES: frozenset[str] = frozenset(OUTDOOR_B516_ENERGY_MESSAGES[1:])
+
+# Messages exclusive to Monobloc units (08.hmux0.csv) that do not exist on HMU (08.hmu*.csv)
 HMUX0_EXCLUSIVE_MESSAGES: frozenset[str] = frozenset(
     {
         "RunDataCondenserOutTemp",
@@ -794,19 +809,10 @@ HMUX0_EXCLUSIVE_MESSAGES: frozenset[str] = frozenset(
         "RunStatsCompressorHc",
         "RunStatsCompressorHwc",
         "RunStatsCompressorCool",
-        "PrEnergyElectricHc",
-        "PrEnergyElectricHwc",
-        "PrEnergyElectricCool",
-        "PrEnergyThermalHc",
-        "PrEnergyThermalHwc",
-        "PrEnergyThermalCool",
-        "PrEnergyEnvYieldHc",
-        "PrEnergyEnvYieldHwc",
-        "PrEnergyEnvYieldCool",
     }
 )
 
-# Unique ID suffixes of outdoor per-mode electrical sensors exclusive to HMUX0 b516 EEPROM
+# Unique ID suffixes of outdoor per-mode electrical sensors hidden on legacy HMU without b5 16
 HMUX0_ONLY_SENSOR_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
     {
         "hmux0_prenergyelectriccool_energy",
@@ -820,6 +826,7 @@ HMU_FLOW_PRESSURE_MIN_SW = 902
 
 # Additional eBUSd messages for Vaillant HMU00 (HW=5103) outdoor units
 HMU_HW5103_HYDRATION_MESSAGES: list[tuple[str, str]] = [
+    (CIRCUIT_HMU, "PrEnergyElectricHc"),
     (CIRCUIT_HMU, "FlowPressure"),
     (CIRCUIT_HMU, "YieldHc"),
     (CIRCUIT_HMU, "YieldHwc"),
