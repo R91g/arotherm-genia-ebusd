@@ -71,7 +71,9 @@ class TestManufacturerTopology(unittest.TestCase):
 
         self.assertIn("HPIM 7 230V", saunier_indoor)
         self.assertIn("VWZ MEH 97/7", vaillant_indoor)
+        self.assertIn("VWZ MEH 97/6", vaillant_indoor)
         self.assertIn("uniTOWER VIH QW 190/7", vaillant_indoor)
+        self.assertIn("uniTOWER VIH QW 190/6", vaillant_indoor)
 
     def test_all_models_have_specs(self) -> None:
         """Verify all listed outdoor and indoor models have specifications defined."""

@@ -167,6 +167,13 @@ class TestCommunityFixtures(unittest.TestCase):
                     elif fixture_name == "vaillant_arotherm_plus_ctlv3_lassal.json":
                         self.assertEqual(coord.active_controller_circuit, "ctlv3")
                         self.assertEqual(coord.active_outdoor_circuit, "hmux0")
+                    elif (
+                        fixture_name
+                        == "vaillant_arotherm_plus_55_6_meh97_6_vr70_rmalbrecht.json"
+                    ):
+                        self.assertEqual(coord.active_controller_circuit, "ctlv2")
+                        self.assertEqual(coord.active_outdoor_circuit, "hmu")
+                        self.assertEqual(climate.current_humidity, 34)
 
                     water_heater = SaunierGeniaWaterHeater(coord)
                     self.assertTrue(water_heater.available)
@@ -263,6 +270,100 @@ class TestCommunityFixtures(unittest.TestCase):
         # When active daytime slot is simulated (e.g. 21.0 °C), target_temperature reports 21.0
         coord._state[("ctlv3", "Z1ActualRoomTempDesired")] = {"value": 21.0}
         self.assertEqual(climate.target_temperature, 21.0)
+
+    def test_rmalbrecht_hw5103_meh97_6_vr70_fixture_telemetry(self) -> None:
+        """Verify HMU00 HW=5103 b516 Wh, VWZ MEH 97/6, VR 70 solar, CTLV2, and NETX2 from Issue #15."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CALC_HC_COP,
+            CALC_HEATING_TOTAL_ENERGY,
+            CONF_HAS_MIGO_LINK,
+            CONF_HAS_VR70,
+            CONF_HAS_WIRELESS_ROOM_UNIT,
+            MANUFACTURER_VAILLANT,
+        )
+        from custom_components.arotherm_genia_ebusd.ebusd_tcp import (
+            parse_ebusd_info_hardware,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_subcooling,
+        )
+
+        fixture_path = os.path.join(
+            self.fixtures_dir,
+            "vaillant_arotherm_plus_55_6_meh97_6_vr70_rmalbrecht.json",
+        )
+        self.assertTrue(os.path.isfile(fixture_path))
+        with open(fixture_path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+
+        # 1. Verify ebusctl info hardware auto-detection (HMU00 + CTLV2 + VR_70 + VWZIO + NETX2)
+        hw = parse_ebusd_info_hardware(
+            ["signal: acquired", *data["ebusd_info"]], ("127.0.0.1", 8888)
+        )
+        self.assertEqual(hw.manufacturer, MANUFACTURER_VAILLANT)
+        self.assertTrue(hw.has_vr70)
+        self.assertTrue(hw.has_migo_link)
+        self.assertFalse(hw.has_wireless_room_unit)
+
+        # 2. Hydrate coordinator with VWZ MEH 97/6 + aroTHERM plus VWL 55/6 A 230V
+        entry = MagicMock()
+        entry.entry_id = data["entry_id"]
+        entry.data = {
+            CONF_MQTT_PREFIX: data.get("mqtt_prefix", "ebusd"),
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: data["outdoor_model"],
+            CONF_INDOOR_MODEL: data["indoor_model"],
+            CONF_HAS_VR70: True,
+            CONF_HAS_MIGO_LINK: True,
+            CONF_HAS_WIRELESS_ROOM_UNIT: False,
+        }
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+        coord._active_outdoor_circuit = data["active_outdoor_circuit"]
+        coord._active_controller_circuit = data["active_controller_circuit"]
+
+        for circuit, messages in data["values"].items():
+            c_key = circuit.lower()
+            target_circuits = [c_key]
+            if c_key in CONTROLLER_CIRCUITS:
+                target_circuits = list(CONTROLLER_CIRCUITS)
+            elif c_key in OUTDOOR_CIRCUITS:
+                target_circuits = list(OUTDOOR_CIRCUITS)
+            for msg_name, payload in messages.items():
+                for circ in target_circuits:
+                    coord._canonical_names[(circ, msg_name.lower())] = msg_name
+                    coord._state[(circ, msg_name)] = payload
+
+        coord._last_telemetry_time = 1000000000.0
+        coord._async_recalculate_thermodynamics()
+
+        # 3. Verify hardware models and HMU00 HW=5103 b516 Wh precision energy + COP
+        self.assertEqual(coord.outdoor_model, "aroTHERM plus VWL 55/6 A 230V")
+        self.assertEqual(coord.indoor_model, "VWZ MEH 97/6")
+        self.assertAlmostEqual(
+            coord.get_float(CALC_CIRCUIT, CALC_HEATING_TOTAL_ENERGY) or 0.0,
+            3668790.0 + 92606.6,
+            places=1,
+        )
+        # (19,514,300.0 + 92,606.6) / (3,668,790.0 + 92,606.6) = 5.21
+        self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_HC_COP), 5.21)
+
+        # 4. Verify HW=5103 refrigerant circuit & VWZ MEH 97/6 backup heater diagnostics
+        self.assertEqual(_get_subcooling(coord), -15.55)
+        self.assertEqual(coord.get_float("vwzio", "RunStatsAuxHeaterSwitches"), 1188.0)
+        self.assertEqual(coord.get_float("vwzio", "RunStatsBackupHeaterHours"), 484.0)
+        self.assertEqual(coord.get_float("vwzio", "RunStatsHeaterEnergy"), 1241.0)
+        self.assertEqual(coord.get_float("vwzio", "RunStatsHwcValveSwitches"), 3265.0)
+        self.assertEqual(coord.get_float("vwzio", "RunDataBackupHeaterMaxPower"), 3.0)
+
+        # 5. Verify VR 70 solar thermal & DHW probes (S1, S2, S5, S6 connected; S3, S4 absent)
+        vr70_s1 = next(d for d in SENSOR_DESCRIPTIONS if d.key == "vr70_sensor_s1")
+        vr70_s3 = next(d for d in SENSOR_DESCRIPTIONS if d.key == "vr70_sensor_s3")
+        vr70_s6 = next(d for d in SENSOR_DESCRIPTIONS if d.key == "vr70_sensor_s6")
+        self.assertEqual(SaunierGeniaSensor(coord, vr70_s1).native_value, 14.69)
+        self.assertIsNone(SaunierGeniaSensor(coord, vr70_s3).native_value)
+        self.assertEqual(SaunierGeniaSensor(coord, vr70_s6).native_value, 18.62)
 
 
 if __name__ == "__main__":

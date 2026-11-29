@@ -155,7 +155,9 @@ INDOOR_MODELS_SAUNIER: list[str] = [
 
 INDOOR_MODELS_VAILLANT: list[str] = [
     "VWZ MEH 97/7",
+    "VWZ MEH 97/6",
     "uniTOWER VIH QW 190/7",
+    "uniTOWER VIH QW 190/6",
     "VWZ MH 97/7",
     "VWZ AI 7/230V",
 ]
@@ -173,7 +175,9 @@ INDOOR_MODEL_SPECS: dict[str, str] = {
     "Hydraulic Module HE 9-7 W": "Hydraulic Module HE 9-7 W (VWZIO)",
     "Módulo Hidráulico HE 9-7 W": "Hydraulic Module HE 9-7 W (VWZIO)",
     "VWZ MEH 97/7": "Wall-Hung Hydraulic Module VWZ MEH 97/7 (VWZIO)",
+    "VWZ MEH 97/6": "Wall-Hung Hydraulic Module VWZ MEH 97/6 (VWZIO)",
     "uniTOWER VIH QW 190/7": "Hydraulic Tower uniTOWER VIH QW 190/7 (VWZIO)",
+    "uniTOWER VIH QW 190/6": "Hydraulic Tower uniTOWER VIH QW 190/6 (VWZIO)",
     "VWZ MH 97/7": "Hydraulic Module VWZ MH 97/7 (VWZIO)",
     "VWZ AI 7/230V": "Heat Pump Interface VWZ AI /7 230V (VWZIO)",
 }
