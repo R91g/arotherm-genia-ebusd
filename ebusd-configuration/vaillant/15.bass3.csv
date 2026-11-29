@@ -488,3 +488,7 @@ r;u,,,CoolingTimer_Slots,Active slots Cooling,,,b555,a40001,ign,,IGN:1,,,,mon,,U
 r;u,,,HwcTimer_Slots,Active slots DHW,,,b555,a40002,ign,,IGN:1,,,,mon,,UCH,,,,tue,,UCH,,,,wed,,UCH,,,,thu,,UCH,,,,fri,,UCH,,,,sat,,UCH,,,,sun,,UCH,,,,ign_2,,IGN:1,,,
 r;u,,,SilentTimer_Slots,Active slots Silent Mode,,,b555,a40004,ign,,IGN:1,,,,mon,,UCH,,,,tue,,UCH,,,,wed,,UCH,,,,thu,,UCH,,,,fri,,UCH,,,,sat,,UCH,,,,sun,,UCH,,,,ign_2,,IGN:1,,,
 r;u,,,Z1Timer_Slots,Active slots Zone 1,,,b555,a40000,ign,,IGN:1,,,,mon,,UCH,,,,tue,,UCH,,,,wed,,UCH,,,,thu,,UCH,,,,fri,,UCH,,,,sat,,UCH,,,,sun,,UCH,,,,ign_2,,IGN:1,,,
+
+# ============================================================================== # 7. EXTERNAL LOAD POWER LIMITATION (b531 - PASSIVE GATEWAY SIGNAL)
+# ==============================================================================
+uw,,,GatewayLpcSignal,external load power limitation signal from gateway (§14a EnWG),,,b531,03,value,,UCH,1=absent;2=present,,

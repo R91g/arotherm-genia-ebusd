@@ -857,6 +857,60 @@ class TestSchemaIntegrity(unittest.TestCase):
 
         self.assertEqual(violations, [], "\n".join(violations))
 
+    def test_pr660_hw5103_and_setmode_fixes_in_csvs(self) -> None:
+        """Verify verified PR #660 fixes stay intact across HMU/VWZIO/controller CSVs."""
+        vaillant_dir = os.path.join(self.root_dir, "ebusd-configuration", "vaillant")
+
+        # 1. SetMode hwcflowtempdesired must use D1C (0.5 C steps), not UCH
+        for fname in (
+            "08.hmu.csv",
+            "08.hmu.HW5103.csv",
+            "08.hmux0.csv",
+            "76.vwzio.csv",
+            "76.vwzio.HW0504.csv",
+        ):
+            with open(os.path.join(vaillant_dir, fname), encoding="utf-8") as fp:
+                setmode_lines = [
+                    line for line in fp if ",SetMode," in line and ",b510,00," in line
+                ]
+            self.assertGreater(len(setmode_lines), 0, f"No SetMode row in {fname}")
+            for row in setmode_lines:
+                self.assertIn(
+                    "hwcflowtempdesired,,D1C,,°C",
+                    row,
+                    f"hwcflowtempdesired must be D1C in {fname}",
+                )
+
+        # 2. HMU HW=5103 superheat/subcooling target registers must not be swapped
+        for fname in ("08.hmu.csv", "08.hmu.HW5103.csv"):
+            with open(os.path.join(vaillant_dir, fname), encoding="utf-8") as fp:
+                content = fp.read()
+            self.assertIn(
+                "RunDataSuperheatTarget,",
+                content,
+            )
+            self.assertIn("540200ac0e", content)
+            self.assertIn("540200a80e", content)
+            for line in content.splitlines():
+                if ",RunDataSuperheatTarget," in line:
+                    self.assertIn(",540200ac0e,", line)
+                elif ",RunDataSubcoolingTarget," in line:
+                    self.assertIn(",540200a80e,", line)
+                elif ",HwcOperatingMode," in line:
+                    self.assertIn(",UIN,0=eco;1=normal;2=balance,", line)
+            self.assertIn(",Status07,", content)
+            self.assertIn(",StatusHistory,", content)
+            self.assertIn(",EEVSteps,", content)
+            self.assertIn(",RunDataBuildingCircuitFlow,", content)
+            self.assertIn(",LpcPowerLimit,", content)
+            self.assertIn(",LpcNominalPowerRange,", content)
+
+        # 3. Controller CSVs expose passive GatewayLpcSignal (b531 03)
+        with open(os.path.join(vaillant_dir, "15.ctlv2.csv"), encoding="utf-8") as fp:
+            ctl_content = fp.read()
+        self.assertIn(",GatewayLpcSignal,", ctl_content)
+        self.assertIn(",b531,03,", ctl_content)
+
 
 if __name__ == "__main__":
     unittest.main()

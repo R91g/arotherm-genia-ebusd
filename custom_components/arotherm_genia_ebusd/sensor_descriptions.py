@@ -342,13 +342,23 @@ def _get_live_cop_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
 def _get_compressor_modulation(coord: SaunierGeniaCoordinator) -> float | None:
     """Return true compressor modulation (%) from StateCompressor.
 
-    In b511 00 (StateCompressor), byte 3 and byte 8 (the 4th byte of state_bytes)
-    carry the compressor modulation in 0.5 % steps (0..200 raw -> 0.0..100.0 %,
-    verified against display D.037 on both aroTHERM plus and Genia Air Max ES),
-    whereas byte 4 in older CSVs was a mode bitmask (e.g. 4 in heating).
-    Reading state_bytes[3] / 2.0 first guarantees accurate modulation on both
-    old and new CSVs.
+    In b511 00 (StateCompressor), byte 3 ('modulation') is Vaillant's
+    modulationValue1 (exact match to b51a ff3225 in 0.5 % steps, 0..200 raw ->
+    0.0..100.0 %), while byte 8 (the 4th byte of state_bytes) is modulationValue2
+    (Status07 relative compressor load, which tracks modulation closely on HMUX0
+    HW=0504 but diverges during ramps on HMU00 HW=5103).
+
+    Modern CSVs expose 'mode_flags' (and lack legacy 'comp_speed'), so prefer
+    byte 3 ('modulation') there and fall back to state_bytes[3] / 2.0 for legacy
+    CSVs where 'modulation' was mistakenly mapped to byte 4 (mode bitmask).
     """
+    sc_msg = coord.get_message(CIRCUIT_HMUX0, "StateCompressor") or {}
+    if "mode_flags" in sc_msg or (
+        "comp_speed" not in sc_msg and "modulation" in sc_msg
+    ):
+        mod = coord.get_float(CIRCUIT_HMUX0, "StateCompressor", "modulation")
+        if mod is not None:
+            return mod
     state_bytes = coord.get_str(CIRCUIT_HMUX0, "StateCompressor", "state_bytes")
     if state_bytes:
         parts = state_bytes.strip().split()

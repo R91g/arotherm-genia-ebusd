@@ -12,8 +12,8 @@ type,circuit,level,name,comment,qq,zz,pbsb,id,*name,part,type,divisor/values,uni
 r;u,,,StateCompressor,compressor state and modulation,,,b511,00,flow_temp,,D2C,,°C,"flow temperature",ign,,IGN:1,,,,modulation,,UCH,2,%,"compressor modulation in 0.5 % steps",mode_flags,,UCH,,,"operating mode flags",state_bytes,,HEX:4,,,"state bytes"
 
 # Target power instruction and calculated setpoints (Controller 10 -> 08)
-uw,,,SetMode,Operation mode,,,b510,00,hcmode,,UCH,0=auto;1=off;2=heat;3=water,,boiler mode,flowtempdesired,,D1C,,°C,temperature,hwctempdesired,,D1C,,°C,temperature,hwcflowtempdesired,,UCH,,°C,temperature,ign,,IGN:1,,,,disablehc,,BI0,,,,disablehwctapping,,BI1,,,,disablehwcload,,BI2,,,,ign_1,,IGN:1,,,,remotecontrolhcpump,,BI0,,,,releasebackup,,BI1,,,,releasecooling,,BI2,,,
-w,,install,SetMode,Operation mode,,,b510,00,hcmode,,UCH,0=auto;1=off;2=heat;3=water,,boiler mode,flowtempdesired,,D1C,,°C,temperature,hwctempdesired,,D1C,,°C,temperature,hwcflowtempdesired,,UCH,,°C,temperature,ign,,IGN:1,,,,disablehc,,BI0,,,,disablehwctapping,,BI1,,,,disablehwcload,,BI2,,,,ign_1,,IGN:1,,,,remotecontrolhcpump,,BI0,,,,releasebackup,,BI1,,,,releasecooling,,BI2,,,
+uw,,,SetMode,Operation mode,,,b510,00,hcmode,,UCH,0=auto;1=off;2=heat;3=water,,boiler mode,flowtempdesired,,D1C,,°C,temperature,hwctempdesired,,D1C,,°C,temperature,hwcflowtempdesired,,D1C,,°C,temperature,ign,,IGN:1,,,,disablehc,,BI0,,,,disablehwctapping,,BI1,,,,disablehwcload,,BI2,,,,ign_1,,IGN:1,,,,remotecontrolhcpump,,BI0,,,,releasebackup,,BI1,,,,releasecooling,,BI2,,,
+w,,install,SetMode,Operation mode,,,b510,00,hcmode,,UCH,0=auto;1=off;2=heat;3=water,,boiler mode,flowtempdesired,,D1C,,°C,temperature,hwctempdesired,,D1C,,°C,temperature,hwcflowtempdesired,,D1C,,°C,temperature,ign,,IGN:1,,,,disablehc,,BI0,,,,disablehwctapping,,BI1,,,,disablehwcload,,BI2,,,,ign_1,,IGN:1,,,,remotecontrolhcpump,,BI0,,,,releasebackup,,BI1,,,,releasecooling,,BI2,,,
 
 # Core temperatures and flow (passive u, on-demand read r & slow poll r9)
 r2;u,,,RunDataFlowTemp,current flow temperature,,,b51a,05ff3220,ign,,IGN:3,,,,value,,D2C,,°C,temperature
@@ -76,6 +76,9 @@ r;u,,,CompressorBlocktime,compressor block time,,,b51a,05ff321e,ign,,IGN:3,,,,va
 # Compressor runtime, statistics and silent mode (b51a)
 r9;u,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,05ff3428,ign,,IGN:3,,,,value,,UIN,,%,"compressor silent operation level",ign_2,,IGN:5,,,
 w,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,06ff3428,value,,UIN,,%,"compressor silent operation level"
+r;u,,,HwcOperatingMode,DHW charging operating mode (D.268),,,b51a,05ff3444,ign,,IGN:3,,,,value,,UIN,0=eco;1=normal;2=balance,,DHW operating mode,ign_2,,IGN:5,,,
+w,,,HwcOperatingMode,DHW charging operating mode (D.268),,,b51a,06ff3444,value,,UIN,0=eco;1=normal;2=balance,,DHW operating mode
+r;u,,,EEVSteps,EEV cumulative step count,,,b51a,05ff340d,ign,,IGN:3,,,,value,,UIN,,,step count,ign_2,,IGN:5,,,
 r9;u,,,CompressorHours,compressor operating hours,,,b51a,05ff3400,ign,,IGN:3,,,,value,,UIN,,h,hours
 r9;u,,,CompressorStarts,compressor start count,,,b51a,05ff3401,ign,,IGN:3,,,,value,,UIN,,,start count
 
@@ -123,8 +126,9 @@ u,,,RunStatsCompressorSafetyRelaySwitches,compressor safety relay switches (Vail
 u,,,RunDataDiag000b,inverter compressor dynamic control offset,,,b509,540200000b,ign,,IGN:4,,,,value,,SLG,,,inverter compressor dynamic control offset
 u,,,RunDataDiag010b,inverter fan load diagnostic index,,,b509,540200010b,ign,,IGN:4,,,,value,,ULG,,,inverter secondary stage or fan load index
 u,,,RunDataInverterCurrentLimit,inverter input current limit (Vaillant: Inv_InputCurrentLimit),,,b509,5402007c08,ign,,IGN:4,,,,value,,EXP,,A,
-u,,,RunDataSuperheatTarget,target superheating (Vaillant: RefrigerantCircuitTargetSuperheating),,,b509,540200a80e,ign,,IGN:4,,,,value,,EXP,,K,
-u,,,RunDataSubcoolingTarget,setpoint subcooling (Vaillant: RefrigerantCircuitSetpointSubcooling),,,b509,540200ac0e,ign,,IGN:4,,,,value,,EXP,,K,
+u,,,RunDataBuildingCircuitFlow,building circuit flow rate (passive b509),,,b509,540200ba09,ign,,IGN:4,,,,value,,EXP,,l/h,
+u,,,RunDataSuperheatTarget,target superheating (T.0.87 / Vaillant: RefrigerantCircuitTargetSuperheating),,,b509,540200ac0e,ign,,IGN:4,,,,value,,EXP,,K,
+u,,,RunDataSubcoolingTarget,setpoint subcooling (T.0.89 / Vaillant: RefrigerantCircuitSetpointSubcooling),,,b509,540200a80e,ign,,IGN:4,,,,value,,EXP,,K,
 u,,,RunDataFourWayValve,4-way reversing valve status (Vaillant: FourWayValve),,,b509,540200190a,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
 u,,,RunDataHighPressureSwitch,refrigerant high pressure switch (Vaillant: RefrigerantCircuitHighPressureSwitch),,,b509,540200f709,ign,,IGN:4,,,,value,,UCH,0=no;1=yes,,
 u,,,RunDataWaterPressure,water pressure sensor (Vaillant: WaterPressureSensor),,,b509,5402007409,ign,,IGN:4,,,,value,,EXP,,bar,
@@ -140,12 +144,17 @@ u,,,RunDataNoiseReductionDemand,noise reduction demand (Vaillant: ASW1_NoiseRedu
 # 4. STATUS & ERROR REGISTERS
 # ==============================================================================
 r;u,,,DateTime,date/time,,,b504,00,dcfstate,,UCH,0=nosignal;1=ok;2=sync;3=valid,,DCF receiver state,btime,,BTI,,,time,bdate,,BDA,,,date,temp,,D2B,,°C,temperature
-r;u,,,Status16,outside temperature,,,b504,16,value,,D2C,,°C,temperature
+u,,,Status16,outside temperature (passive; unsupported on HW5103 heat pump),,,b504,16,value,,D2C,,°C,temperature
 r;u,,,Status01,flow/return/outside/hwc/storage temperature/pump status,,,b511,01,flow_temp,,D1C,,°C,flow temperature,return_temp,,D1C,,°C,return temperature,outside_temp,,D2B,,°C,outside temperature,hwc_temp,,D1C,,°C,hot water temperature,storage_temp,,D1C,,°C,storage temperature,pumpstate,,UCH,0=off;1=on;2=overrun;4=hwc;8=venting,,pump status
 u,,,Status02,operating mode/maximum temp/current temp (passive; unsupported on heat pump),,,b511,02,hwcmode,,UCH,0=disabled;1=on;2=off;3=auto,,hot water mode,max_temp,,UCH,,°C,max temperature,current_temp,,D1C,,°C,current temperature,max_temp_1,,UCH,,°C,max temperature,current_temp_1,,D1C,,°C,current temperature
 u,,,Status,Status (passive; unsupported on heat pump),,,b511,03,temp,,D2C,,°C,temperature,press,,FLT,,bar,pressure,press_1,,FLT,,bar,pressure,hcmode,,UCH,0=off;1=cooling;3=heat;4=water,,boiler mode,hex,,HEX,,,
+r;u,,,Status07,HMU display state (compressor load/daily yield/operating mode/pressure),,,b511,07,power,,UCH,,%,compressor relative load,dailyenvyield,,UIN,10,kWh,daily environmental energy yield,display_b0_heaterenabled,,BI0,0=off;1=on,,heater main enabled,display_b1,,BI1,0=off;1=on,,reserved bit 1,display_b2_backupheater,,BI2,0=off;1=on,,backup heater active,display_b3,,BI3,0=off;1=on,,reserved bit 3,display_b4,,BI4,0=off;1=on,,reserved bit 4,display_b5_noisereduction,,BI5,0=off;1=on,,noise reduction active,display_b6_dhwecomode,,BI6,0=off;1=on,,DHW eco mode,display_b7,,BI7,0=off;1=on,,reserved bit 7,heatermain_b0,,BI0,0=off;1=on,,reserved bit 0,heatermain_b1_error,,BI1,0=off;1=on,,error active,heatermain_b2,,BI2,0=off;1=on,,reserved bit 2,heatermain_b3_heating,,BI3,0=off;1=on,,heating active,heatermain_b4_cooling,,BI4,0=off;1=on,,cooling active,heatermain_b5_pressureloss,,BI5,0=off;1=on,,pressure loss,heatermain_b6,,BI6,0=off;1=on,,reserved bit 6,heatermain_b7_warmwater,,BI7,0=off;1=on,,hot water active,pressure,,UCH,30,bar,system pressure,heaterbackup_b0,,BI0,0=off;1=on,,reserved bit 0,heaterbackup_b1_error,,BI1,0=off;1=on,,backup error active,heaterbackup_b2,,BI2,0=off;1=on,,reserved bit 2,heaterbackup_b3_heating,,BI3,0=off;1=on,,backup heating active,heaterbackup_b4_cooling,,BI4,0=off;1=on,,backup cooling active,heaterbackup_b5_pressureloss,,BI5,0=off;1=on,,backup pressure loss,heaterbackup_b6,,BI6,0=off;1=on,,reserved bit 6,heaterbackup_b7_warmwater,,BI7,0=off;1=on,,backup hot water active
 uw,,,StatusCirPump,Status circulation pump,,,b512,00,value,,UCH,0=off;100=on,,
 r;u,,,Currenterror,Current errors,,,b503,0001,error,,UIN,,,error number,error_1,,UIN,,,error number,error_2,,UIN,,,error number,error_3,,UIN,,,error number,error_4,,UIN,,,error number
 r;u,,,Errorhistory,Error History,,,b503,0101,index,m,UCH,,,,status,,UCH,,,Status,time,,BTM,,,"BCD minutes, hours",date,,BDA:3,,,"BCD day, month, year",error,,UIN,,,error number
 w,,install,Clearerrorhistory,Clear error history,,,b503,0201,cleared,s,UCH,0=no;1=yes,,
+u,,,Currentstatus,currently active status codes (gateway f1; 65535 = empty),,,b503,0003,status,,UIN,,,,status_1,,UIN,,,,status_2,,UIN,,,,status_3,,UIN,,,,status_4,,UIN,,,
+r;u,,,StatusHistory,status history entry (indexes 0-9),,,b503,0103,index,m,UCH,,,,status,,UCH,1=empty;2=entry,,entry state,time,,BTM,,,"BCD minutes, hours",date,,BDA:3,,,"BCD day, month, year",status_code,,UIN,,,status code,ign,,IGN:2,,,
+uw,,,LpcPowerLimit,external load power limitation (§14a EnWG; 655350 = inactive),,,b531,01,value,,UIN,-10,W,power limit,ign,s,IGN:1,,,
+r;u,,,LpcNominalPowerRange,external load power limitation nominal power range,,,b531,02,min_power,,UIN,-10,W,minimum nominal power,max_power,,UIN,-10,W,maximum nominal power
 

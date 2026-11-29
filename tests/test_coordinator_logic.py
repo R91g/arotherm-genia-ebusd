@@ -1086,6 +1086,18 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertTrue(_check_compressor_active(coord))
         self.assertEqual(_get_compressor_modulation(coord), 51.0)
 
+        # 3b. Modern CSV (exposes 'mode_flags', lacks legacy 'comp_speed') on HMU00 HW=5103 where
+        # byte 3 (modulationValue1 = 25.0%) diverges from byte 8 (modulationValue2 / Status07 load = 0.0%):
+        # _get_compressor_modulation must prefer byte 3 ('modulation').
+        coord._state.clear()
+        coord._canonical_names.clear()
+        push_mqtt(
+            "ebusd/hmux0/StateCompressor",
+            '{"flow_temp": {"value": 34.5}, "modulation": {"value": 25.0}, "mode_flags": {"value": 4}, "state_bytes": {"value": "09 00 00 00"}}',
+        )
+        self.assertTrue(_check_compressor_active(coord))
+        self.assertEqual(_get_compressor_modulation(coord), 25.0)
+
         # 4. Fallback to HMUStatusCode when state_bytes is absent
         coord._state.clear()
         coord._canonical_names.clear()
