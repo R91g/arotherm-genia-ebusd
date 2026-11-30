@@ -51,6 +51,34 @@ class TestCsvInstallerScript(unittest.TestCase):
                 f"{csv_file.name} does not contain the 'type,circuit,' header expected by validate_csv()",
             )
 
+    def test_reload_candidates_include_multiple_ha_addons_without_hardcoding_share_slug(
+        self,
+    ) -> None:
+        content = SCRIPT_PATH.read_text(encoding="utf-8")
+        # /share/ebusd-configuration must not hardcode a single add-on slug
+        share_block = re.search(
+            r'if \[ -d "/share/ebusd-configuration" \]; then(.*?)fi',
+            content,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(share_block)
+        assert share_block is not None
+        self.assertNotIn("b4d7ad18_ebusd", share_block.group(1))
+
+        # Both known HA eBUSd add-on hostnames + generic fallbacks must be tried
+        for host in (
+            "b4d7ad18-ebusd",
+            "2ad9b828-ebusd",
+            "local-ebusd",
+            "ebusd",
+            "127.0.0.1",
+        ):
+            self.assertIn(
+                f'add_reload_candidate "{host}"',
+                content,
+                f"Expected reload fallback candidate {host!r} in install_ebusd_csvs.sh",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

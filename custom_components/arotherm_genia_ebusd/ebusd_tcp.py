@@ -23,6 +23,7 @@ _LOGGER = logging.getLogger(__name__)
 
 EBUSD_ADDON_HOST_CANDIDATES: tuple[str, ...] = (
     "b4d7ad18-ebusd",
+    "2ad9b828-ebusd",
     "local-ebusd",
     "ebusd",
     "ebusd.local",

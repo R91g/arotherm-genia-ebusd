@@ -77,7 +77,7 @@ Options:
       --no-backup         Skip creating a timestamped backup of modified files
       --dry-run           Download and compare without writing to the target directory
       --reload            Trigger eBUSd TCP 'reload' after installing/updating files
-      --ebusd-host <HOST> eBUSd TCP host for --reload (default: b4d7ad18-ebusd or 127.0.0.1)
+      --ebusd-host <HOST> eBUSd TCP host for --reload (default: auto-detect)
       --ebusd-port <PORT> eBUSd TCP port for --reload (default: 8888)
   -h, --help              Show this help and exit
 
@@ -206,7 +206,7 @@ detect_target_dir() {
     # 2. Home Assistant shared folder (/share/ebusd-configuration — accessible from both HA Core shell_command and eBUSd add-on)
     if [ -d "/share/ebusd-configuration" ]; then
         DETECTED_ENV="ha_share"
-        DETECTED_ADDON_SLUG="b4d7ad18_ebusd"
+        DETECTED_ADDON_SLUG=""
         TARGET_DIR="/share/ebusd-configuration/en"
         return 0
     fi
@@ -380,51 +380,127 @@ if [ -n "$BACKUP_DIR" ]; then
 fi
 
 # Optional live TCP reload
+RELOAD_CANDIDATES=""
+add_reload_candidate() {
+    cand="$1"
+    [ -n "$cand" ] || return 0
+    case " $RELOAD_CANDIDATES " in
+        *" $cand "*) return 0 ;;
+    esac
+    if [ -z "$RELOAD_CANDIDATES" ]; then
+        RELOAD_CANDIDATES="$cand"
+    else
+        RELOAD_CANDIDATES="${RELOAD_CANDIDATES} ${cand}"
+    fi
+}
+
+discover_supervisor_ebusd_hosts() {
+    [ -n "${SUPERVISOR_TOKEN:-}" ] || return 0
+    addons_json=""
+    if [ "$HTTP_TOOL" = "curl" ]; then
+        addons_json=$(curl -fsS --max-time 2 \
+            -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
+            "http://supervisor/addons" 2>/dev/null) || return 0
+    else
+        addons_json=$(wget -qO- -T 2 \
+            --header="Authorization: Bearer ${SUPERVISOR_TOKEN}" \
+            "http://supervisor/addons" 2>/dev/null) || return 0
+    fi
+    # Extract any installed add-on slug containing 'ebusd' (POSIX sh / BusyBox safe)
+    sup_slugs=$(printf '%s' "$addons_json" \
+        | tr '{},' '\n\n\n' \
+        | sed -n 's/.*"slug"[[:space:]]*:[[:space:]]*"\([^"]*[eE][bB][uU][sS][dD][^"]*\)".*/\1/p') || return 0
+    for sup_slug in $sup_slugs; do
+        add_reload_candidate "$(printf '%s' "$sup_slug" | tr '_' '-')"
+    done
+}
+
 RELOAD_OK=0
 if [ "$DO_RELOAD" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     if [ $((INSTALLED + UPDATED)) -eq 0 ]; then
         log "No CSV changes detected; skipping eBUSd reload."
     else
-        reload_host="$EBUSD_HOST"
-        if [ -z "$reload_host" ]; then
-            if [ "$DETECTED_ENV" = "ha_addon" ] || [ "$DETECTED_ENV" = "ha_share" ]; then
-                if [ -n "$DETECTED_ADDON_SLUG" ]; then
-                    reload_host=$(printf '%s' "$DETECTED_ADDON_SLUG" | tr '_' '-')
-                else
-                    reload_host="b4d7ad18-ebusd"
+        if [ -n "$EBUSD_HOST" ]; then
+            add_reload_candidate "$EBUSD_HOST"
+        else
+            if [ -n "$DETECTED_ADDON_SLUG" ]; then
+                add_reload_candidate "$(printf '%s' "$DETECTED_ADDON_SLUG" | tr '_' '-')"
+            fi
+            for addon_dir in /addon_configs/*_ebusd; do
+                if [ -d "$addon_dir" ]; then
+                    add_reload_candidate "$(basename "$addon_dir" | tr '_' '-')"
                 fi
+            done
+            discover_supervisor_ebusd_hosts || true
+
+            is_ha_env=0
+            if [ "$DETECTED_ENV" = "ha_addon" ] || [ "$DETECTED_ENV" = "ha_share" ]; then
+                is_ha_env=1
             else
                 case "$TARGET_DIR" in
-                    /share/*) reload_host="b4d7ad18-ebusd" ;;
-                    *) reload_host="127.0.0.1" ;;
+                    /share/*|/addon_configs/*) is_ha_env=1 ;;
                 esac
+            fi
+
+            if [ "$is_ha_env" -eq 1 ]; then
+                # Try known Home Assistant eBUSd add-on hostnames before loopback
+                add_reload_candidate "b4d7ad18-ebusd"
+                add_reload_candidate "2ad9b828-ebusd"
+                add_reload_candidate "local-ebusd"
+                add_reload_candidate "ebusd"
+                add_reload_candidate "127.0.0.1"
+            else
+                add_reload_candidate "127.0.0.1"
+                add_reload_candidate "ebusd"
             fi
         fi
-        log ""
-        log "Sending 'reload' to eBUSd (${reload_host}:${EBUSD_PORT})..."
-        reload_out=""
+
+        reload_tool=""
         if command -v ebusctl >/dev/null 2>&1; then
-            if reload_out=$(ebusctl -s "$reload_host" -p "$EBUSD_PORT" reload 2>&1); then
-                log "$reload_out"
-                case "$reload_out" in
-                    *done*) RELOAD_OK=1 ;;
-                esac
-            else
-                [ -n "$reload_out" ] && log "$reload_out"
-                log "Warning: ebusctl reload failed; please restart eBUSd manually."
-            fi
+            reload_tool="ebusctl"
         elif command -v nc >/dev/null 2>&1; then
-            if reload_out=$(printf 'reload\n' | nc -w 5 "$reload_host" "$EBUSD_PORT" 2>&1); then
-                log "$reload_out"
-                case "$reload_out" in
-                    *done*) RELOAD_OK=1 ;;
-                esac
-            else
-                [ -n "$reload_out" ] && log "$reload_out"
-                log "Warning: TCP reload failed; please restart eBUSd manually."
-            fi
-        else
+            reload_tool="nc"
+        fi
+
+        log ""
+        if [ -z "$reload_tool" ]; then
             log "Warning: neither 'ebusctl' nor 'nc' is available; please restart eBUSd manually."
+        else
+            last_reload_err=""
+            for reload_host in $RELOAD_CANDIDATES; do
+                reload_out=""
+                if [ "$reload_tool" = "ebusctl" ]; then
+                    if reload_out=$(ebusctl -s "$reload_host" -p "$EBUSD_PORT" reload 2>&1); then
+                        case "$reload_out" in
+                            *done*)
+                                log "Sending 'reload' to eBUSd (${reload_host}:${EBUSD_PORT})..."
+                                log "$reload_out"
+                                RELOAD_OK=1
+                                break
+                                ;;
+                        esac
+                    fi
+                else
+                    if reload_out=$(printf 'reload\n' | nc -w 5 "$reload_host" "$EBUSD_PORT" 2>&1); then
+                        case "$reload_out" in
+                            *done*)
+                                log "Sending 'reload' to eBUSd (${reload_host}:${EBUSD_PORT})..."
+                                log "$reload_out"
+                                RELOAD_OK=1
+                                break
+                                ;;
+                        esac
+                    fi
+                fi
+                if [ -n "$reload_out" ]; then
+                    last_reload_err="${reload_host}: ${reload_out}"
+                fi
+            done
+
+            if [ "$RELOAD_OK" -eq 0 ]; then
+                log "Warning: eBUSd reload failed across tried hosts (${RELOAD_CANDIDATES}) on port ${EBUSD_PORT}; please restart eBUSd manually (or pass --ebusd-host <HOST>)."
+                [ -n "$last_reload_err" ] && log "Last error: ${last_reload_err}"
+            fi
         fi
     fi
 fi

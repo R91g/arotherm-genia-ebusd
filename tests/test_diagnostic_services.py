@@ -687,6 +687,7 @@ class TestDiagnosticServices(unittest.TestCase):
             calls,
             [
                 ("b4d7ad18-ebusd", 8888),
+                ("2ad9b828-ebusd", 8888),
                 ("local-ebusd", 8888),
                 ("ebusd", 8888),
                 ("ebusd.local", 8888),
