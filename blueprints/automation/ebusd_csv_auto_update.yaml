@@ -30,8 +30,9 @@ blueprint:
     pass_installed_version_tag:
       name: "Pass Installed Version as tag (Beta Pre-Releases)"
       description: >
-        Enable if your shell_command includes '-v {{ tag }}' so beta pre-releases
-        pull CSVs matching the exact installed HACS version instead of latest stable.
+        Enable if your shell_command includes the optional {{ tag }} template
+        (shown in docs/installation.md Option C) so both stable releases and beta
+        pre-releases pull CSVs matching the exact installed HACS version.
       default: false
       selector:
         boolean:

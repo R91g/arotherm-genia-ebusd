@@ -22,7 +22,7 @@ Click **Configure** on the integration card to adjust runtime behavior without r
 | **Automatically open Cooling Lock 1** (`auto_cooling_lock_bypass`) | `True` | On / Off | Sets `CoolingStartDate = 01;01;26` and `CoolingEndDate = 01;01;99` when Zone 1 switches to `Cool`, and locks back to `01;01;19` in `Heat` / `Off`. |
 | **Fallback `/get` polling interval** (`fallback_poll_interval`) | `300 s` | `60` - `3600 s` | Interval for gentle active polling of core registers. Only active when the official cloud gateway (`f1`) option is disabled. |
 | **Enable eBUSd TCP Diagnostics** (`enable_ebusd_tcp`) | `False` | On / Off | Enables direct asynchronous TCP queries to `ebusd` (`ebusctl`, port `8888`) for physical bus metrics, scan status, CSV verification (`find`), missing-CSV alerts and daemon control buttons. |
-| **eBUSd TCP Host** (`ebusd_tcp_host`) | `127.0.0.1` | Hostname / IP | Host running `ebusd` (e.g. `127.0.0.1`, `b4d7ad18-ebusd`, or `ebusd`). |
+| **eBUSd TCP Host** (`ebusd_tcp_host`) | `127.0.0.1` | Hostname / IP | Host running `ebusd` (e.g. `127.0.0.1`, `b4d7ad18-ebusd`, `2ad9b828-ebusd`, or `ebusd`). |
 | **eBUSd TCP Port** (`ebusd_tcp_port`) | `8888` | `1` - `65535` | TCP port where `ebusd` accepts commands. |
 | **Enable Raw Hex Command** (`enable_send_hex`) | `False` | On / Off | Security opt-in that unblocks the `send_hex_command` diagnostic action. Off by default; see the [actions reference](services.md#10-arotherm_genia_ebusdsend_hex_command). |
 | **Enable Weekly Schedule Calendars** (`enable_schedule_calendars`) | `True` | On / Off | Exposes read-only Home Assistant `calendar` entities projecting your controller's weekly schedules (Zone 1 Heating, DHW and Cooling enabled by default; Circulation and Silent Mode hidden by default). |

@@ -173,12 +173,12 @@ Because HACS updates never overwrite files outside `custom_components/`, you can
      curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -d /share/ebusd-configuration/en
      ```
   2. In the eBUSd add-on `commandline_options`, point `--configpath` to `/share/ebusd-configuration/en` and restart the add-on once.
-  3. Add a `shell_command` to `configuration.yaml` (the script auto-detects `/share/ebusd-configuration/en` and reloads `b4d7ad18-ebusd:8888` live without restarting the add-on; pass `-v {{ tag }}` if you also test HACS beta pre-releases):
+  3. Add a `shell_command` to `configuration.yaml` (the script auto-detects `/share/ebusd-configuration/en`, probes your eBUSd add-on hostname such as `b4d7ad18-ebusd` or `2ad9b828-ebusd` to reload live without restarting, and seamlessly supports both stable releases and HACS beta pre-releases via the optional `{{ tag }}` template):
      ```yaml
      shell_command:
        update_ebusd_csvs: >-
          curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh
-         | sh -s -- -d /share/ebusd-configuration/en --reload
+         | sh -s -- -d /share/ebusd-configuration/en --reload{% if tag is defined and tag %} -v {{ tag }}{% endif %}
      ```
   4. Import the official **[Automatic eBUSd CSV Updater Blueprint](../blueprints/automation/ebusd_csv_auto_update.yaml)** in one click (no automation YAML needed — supports persistent notifications, custom mobile/Telegram notify actions, and optional `{{ tag }}` beta version tracking):
 
