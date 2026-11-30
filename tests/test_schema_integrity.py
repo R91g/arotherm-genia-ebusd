@@ -881,7 +881,8 @@ class TestSchemaIntegrity(unittest.TestCase):
                     f"hwcflowtempdesired must be D1C in {fname}",
                 )
 
-        # 2. HMU HW=5103 superheat/subcooling target registers must not be swapped
+        # 2. HMU HW=5103 superheat/subcooling target registers match Vaillant EU Data Act
+        #    (a80e = Target superheating, ac0e = Target subcooling; see upstream #690)
         for fname in ("08.hmu.csv", "08.hmu.HW5103.csv"):
             with open(os.path.join(vaillant_dir, fname), encoding="utf-8") as fp:
                 content = fp.read()
@@ -889,13 +890,13 @@ class TestSchemaIntegrity(unittest.TestCase):
                 "RunDataSuperheatTarget,",
                 content,
             )
-            self.assertIn("540200ac0e", content)
             self.assertIn("540200a80e", content)
+            self.assertIn("540200ac0e", content)
             for line in content.splitlines():
                 if ",RunDataSuperheatTarget," in line:
-                    self.assertIn(",540200ac0e,", line)
-                elif ",RunDataSubcoolingTarget," in line:
                     self.assertIn(",540200a80e,", line)
+                elif ",RunDataSubcoolingTarget," in line:
+                    self.assertIn(",540200ac0e,", line)
                 elif ",HwcOperatingMode," in line:
                     self.assertIn(",UIN,0=eco;1=normal;2=balance,", line)
             self.assertIn(",Status07,", content)

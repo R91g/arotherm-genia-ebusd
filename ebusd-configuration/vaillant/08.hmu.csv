@@ -127,8 +127,8 @@ u,,,RunDataDiag000b,inverter compressor dynamic control offset,,,b509,540200000b
 u,,,RunDataDiag010b,inverter fan load diagnostic index,,,b509,540200010b,ign,,IGN:4,,,,value,,ULG,,,inverter secondary stage or fan load index
 u,,,RunDataInverterCurrentLimit,inverter input current limit (Vaillant: Inv_InputCurrentLimit),,,b509,5402007c08,ign,,IGN:4,,,,value,,EXP,,A,
 u,,,RunDataBuildingCircuitFlow,building circuit flow rate (passive b509),,,b509,540200ba09,ign,,IGN:4,,,,value,,EXP,,l/h,
-u,,,RunDataSuperheatTarget,target superheating (T.0.87 / Vaillant: RefrigerantCircuitTargetSuperheating),,,b509,540200ac0e,ign,,IGN:4,,,,value,,EXP,,K,
-u,,,RunDataSubcoolingTarget,setpoint subcooling (T.0.89 / Vaillant: RefrigerantCircuitSetpointSubcooling),,,b509,540200a80e,ign,,IGN:4,,,,value,,EXP,,K,
+u,,,RunDataSuperheatTarget,target superheating (T.0.87 / Vaillant: RefrigerantCircuitTargetSuperheating),,,b509,540200a80e,ign,,IGN:4,,,,value,,EXP,,K,
+u,,,RunDataSubcoolingTarget,setpoint subcooling (T.0.89 / Vaillant: RefrigerantCircuitSetpointSubcooling),,,b509,540200ac0e,ign,,IGN:4,,,,value,,EXP,,K,
 u,,,RunDataFourWayValve,4-way reversing valve status (Vaillant: FourWayValve),,,b509,540200190a,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
 u,,,RunDataHighPressureSwitch,refrigerant high pressure switch (Vaillant: RefrigerantCircuitHighPressureSwitch),,,b509,540200f709,ign,,IGN:4,,,,value,,UCH,0=no;1=yes,,
 u,,,RunDataWaterPressure,water pressure sensor (Vaillant: WaterPressureSensor),,,b509,5402007409,ign,,IGN:4,,,,value,,EXP,,bar,
