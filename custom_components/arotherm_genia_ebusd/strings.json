@@ -482,6 +482,9 @@
       },
       "vr70_mc2_pump": {
         "name": "VR 70 MC2 Circulation Pump"
+      },
+      "solar_pump": {
+        "name": "Solar Pump"
       }
     },
     "sensor": {
@@ -859,6 +862,21 @@
       },
       "solar_yield_total": {
         "name": "Total Solar Thermal Yield"
+      },
+      "solar_collector_temp": {
+        "name": "Solar Collector Temperature"
+      },
+      "solar_yield_temp": {
+        "name": "Solar Yield Temperature"
+      },
+      "solar_storage_temp_bottom": {
+        "name": "Solar Storage Temperature (Bottom)"
+      },
+      "solar_storage_temp_top": {
+        "name": "Solar Storage Temperature (Top)"
+      },
+      "solar_pump_hours": {
+        "name": "Solar Pump Operating Hours"
       },
       "vwzio_secondary_circuit_status": {
         "name": "Secondary Circuit Status",

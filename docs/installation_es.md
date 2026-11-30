@@ -177,8 +177,8 @@ Como las actualizaciones de HACS nunca sobrescriben archivos fuera de `custom_co
      ```yaml
      shell_command:
        update_ebusd_csvs: >-
-         curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh
-         | sh -s -- -d /share/ebusd-configuration/en --reload{% if tag is defined and tag %} -v {{ tag }}{% endif %}
+         sh -c 'curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh
+         | sh -s -- -d /share/ebusd-configuration/en --reload ${1:+-v "$1"}' _ '{{ tag | default("", true) }}'
      ```
   4. Importa en un clic el **[Blueprint oficial de Actualización Automática de CSV](../blueprints/automation/ebusd_csv_auto_update.yaml)** (sin escribir YAML de automatización; incluye notificación persistente, acciones personalizadas para móvil/Telegram y paso opcional de `{{ tag }}` para betas):
 

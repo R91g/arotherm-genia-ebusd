@@ -30,6 +30,7 @@ from .const import (
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
     HMU_FAULT_STATUS_CODES,
+    OPTIONAL_CONTROLLER_LIVE_MESSAGES,
     OUTDOOR_CIRCUITS,
     WATER_PRESSURE_HIGH_BAR,
     WATER_PRESSURE_LOW_BAR,
@@ -236,6 +237,14 @@ def _check_vr70_mc1_pump(coord: SaunierGeniaCoordinator) -> bool | None:
 def _check_vr70_mc2_pump(coord: SaunierGeniaCoordinator) -> bool | None:
     """Return True if VR 70 mixer circuit 2 pump is running."""
     val = coord.get_str(CIRCUIT_VR70, "Mc2Operation", "pump")
+    if val is None:
+        return None
+    return val.lower() in ("on", "1", "true", "yes")
+
+
+def _check_solar_pump(coord: SaunierGeniaCoordinator) -> bool | None:
+    """Return True if the solar thermal circuit pump is running."""
+    val = coord.get_str(CIRCUIT_BASS3, "SolarPump", "value")
     if val is None:
         return None
     return val.lower() in ("on", "1", "true", "yes")
@@ -540,6 +549,17 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         is_on_fn=_check_vr70_mc2_pump,
         requires_vr70=True,
     ),
+    SaunierGeniaBinarySensorEntityDescription(
+        key="solar_pump",
+        translation_key="solar_pump",
+        device_key=DEVICE_CLIMATE_CONTROLLER,
+        circuit=CIRCUIT_BASS3,
+        message="SolarPump",
+        field="value",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        entity_registry_enabled_default=False,
+        is_on_fn=_check_solar_pump,
+    ),
 )
 
 
@@ -606,6 +626,20 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
             unique_id_suffix=unique_id_suffix,
         )
         self.entity_description = description
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to updates and register optional live solar binary sensors when enabled."""
+        await super().async_added_to_hass()
+        desc = self.entity_description
+        if (
+            desc.circuit == CIRCUIT_BASS3
+            and desc.message in OPTIONAL_CONTROLLER_LIVE_MESSAGES
+        ):
+            self.async_on_remove(
+                self.coordinator.async_register_optional_live_poll(
+                    desc.circuit, desc.message
+                )
+            )
 
     @property
     def is_on(self) -> bool | None:

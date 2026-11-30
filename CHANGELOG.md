@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.1-beta.3] - 2026-11-30
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.4.1-beta.3` CSVs (including `SolarPump` / `SolarCircuit` / `FM5Config`, `GatewayLpcSignal` clash fix on `CTLV2`, and Vaillant Data Act `a80e`/`ac0e` alignment), run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.4.1-beta.3 --reload
+> ```
+
+### Added
+- **Solar Thermal Support (`15.*.csv` + Native Entities with Passive Auto-Enable, ref #18):**
+  - Added on-demand `r;u` (zero auto-polling) solar thermal registers across all 8 controller CSVs (`15.{bass2,bass3,basv2,basv3,ctls2,ctls3,ctlv2,ctlv3}.csv`): `FM5Config`, `SolarFlowRate`, `SolarCircuit` (`SolarPump`, `SolarPumpKick`, `SolarCollectorTemp`, `SolarCollectorTempMin`, `SolarCollectorTempMax`, `SolarYieldTemp`, `SolarPumpHours`), and `SolarCylinder1` (`SolarCylinder1TempMax`, `SolarCylinder1SwitchOnDifferential`, `SolarCylinder1SwitchOffDifferential`).
+  - Added native disabled-by-default solar entities (`solar_pump` binary sensor + `solar_collector_temp`, `solar_yield_temp`, `solar_storage_temp_bottom`, `solar_storage_temp_top`, and `solar_pump_hours` sensors, translated across all 6 locales) with one-shot passive auto-enable when valid solar telemetry arrives and stale-only on-demand polling while enabled.
+- **Additional Vaillant Indoor Models & Community Fixture (ref #15):**
+  - Added `VWZ MEH 97/6` and `uniTOWER VIH QW 190/6` to the Vaillant indoor model selector and hardware spec profiles.
+  - Added community regression fixture for `aroTHERM plus VWL 55/6 + VWZ MEH 97/6 + VR 70 + CTLV2`.
+
+### Fixed
+- **eBUSd CSV Updater Add-on Host Auto-Detection & HA `shell_command` Pipe Quirk (ref #17):**
+  - `scripts/install_ebusd_csvs.sh` now auto-probes Supervisor (when available), `/addon_configs/*_ebusd`, and known HA add-on hostnames (`b4d7ad18-ebusd`, `2ad9b828-ebusd`, `local-ebusd`, `ebusd`, `127.0.0.1`) instead of hardcoding `b4d7ad18-ebusd` for `/share/*` paths.
+  - Added `2ad9b828-ebusd` to `EBUSD_ADDON_HOST_CANDIDATES` in `ebusd_tcp.py`.
+  - Updated `docs/installation.md` and `docs/installation_es.md` Option C `shell_command` to wrap the pipe in `sh -c '...'` with positional `{{ tag }}` forwarding so templated HA `shell_command` calls (`create_subprocess_exec`) work seamlessly for both stable releases and beta pre-releases.
+- **Controller `b5 31` `AppSessionStatus` / `GatewayLpcSignal` Decode Clash & `(BASS3)` Labels (ref #15):**
+  - Removed the clashing `AppSessionStatus` (`b531,0301`) row from all 8 `15.*.csv` files so `f1 → 15 b531 0301 / 00` decodes cleanly via passive `GatewayLpcSignal` (`b531,03`), while preserving the existing `binary_bass3_appsessionstatus_status` `unique_id` to prevent duplicate/orphaned entities.
+  - Removed hardcoded `(BASS3)` suffixes from the 6 controller energy entity labels across `strings.json` and all 6 locales.
+- **Vaillant Data Act Alignment for `08.hmu*.csv` `/a80e` & `/ac0e` (`ebusd-configuration#690`):**
+  - Aligned `RunDataSuperheatTarget` (`a80e`) and `RunDataSubcoolingTarget` (`ac0e`) with the official Vaillant EU Data Act export (1,674 exact Float32 matches).
+
+---
+
 ## [1.4.1-beta.2] - 2026-11-29
 
 > [!IMPORTANT]

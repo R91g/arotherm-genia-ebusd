@@ -7014,6 +7014,194 @@ class TestCoordinatorLogic(unittest.TestCase):
         push_mqtt("ebusd/bass3/VentilationBoost", '{"value": {"value": "off"}}')
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
 
+    def test_solar_entities_disabled_by_default_auto_enable_passively_and_poll_on_demand(
+        self,
+    ) -> None:
+        """Verify solar entities start disabled, auto-enable once on valid telemetry, and poll only when stale."""
+        import time as _time
+
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.arotherm_genia_ebusd.binary_sensor import (
+            BINARY_SENSOR_DESCRIPTIONS,
+            _check_solar_pump,
+        )
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            SOLAR_AUTO_ENABLE_UID_SUFFIXES,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        # 1. All solar entities are disabled by default
+        solar_bin = next(d for d in BINARY_SENSOR_DESCRIPTIONS if d.key == "solar_pump")
+        self.assertFalse(solar_bin.entity_registry_enabled_default)
+        for key in (
+            "solar_yield_total",
+            "solar_collector_temp",
+            "solar_yield_temp",
+            "solar_storage_temp_bottom",
+            "solar_storage_temp_top",
+            "solar_pump_hours",
+        ):
+            desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == key)
+            self.assertFalse(
+                desc.entity_registry_enabled_default,
+                f"Solar sensor {key} must default to disabled",
+            )
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "test_solar_auto_enable"
+        entry.data = {}
+        entry.options = {"fallback_poll_interval": 120}
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        def make_reg_entry(entity_id: str, suffix: str, disabled_by: Any) -> MagicMock:
+            re_obj = MagicMock()
+            re_obj.entity_id = entity_id
+            re_obj.unique_id = f"{entry.entry_id}_{suffix}"
+            re_obj.disabled_by = disabled_by
+            return re_obj
+
+        reg_entries = [
+            make_reg_entry(
+                "binary_sensor.solar_pump",
+                SOLAR_AUTO_ENABLE_UID_SUFFIXES["solarpump"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+            make_reg_entry(
+                "sensor.solar_collector_temp",
+                SOLAR_AUTO_ENABLE_UID_SUFFIXES["solarcollectortemp"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+            make_reg_entry(
+                "sensor.solar_yield_temp",
+                SOLAR_AUTO_ENABLE_UID_SUFFIXES["solaryieldtemp"],
+                er.RegistryEntryDisabler.USER,
+            ),
+            make_reg_entry(
+                "sensor.solar_pump_hours",
+                SOLAR_AUTO_ENABLE_UID_SUFFIXES["solarpumphours"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+            make_reg_entry(
+                "sensor.solar_yield_total",
+                SOLAR_AUTO_ENABLE_UID_SUFFIXES["solaryieldtotal"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+        ]
+        ent_reg = MagicMock()
+
+        def push_mqtt(topic: str, payload: str) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            coord._async_on_mqtt_message(msg)
+
+        with (
+            patch.object(er, "async_get", return_value=ent_reg),
+            patch.object(
+                er, "async_entries_for_config_entry", return_value=reg_entries
+            ),
+        ):
+            # Noise / zero counters / null temps / ERR must NOT auto-enable
+            push_mqtt("ebusd/ctlv2/SolarYieldTotal", '{"value": {"value": 0}}')
+            push_mqtt("ebusd/ctlv2/SolarPumpHours", '{"value": {"value": 0}}')
+            push_mqtt("ebusd/ctlv2/SolarCollectorTemp", '{"value": {"value": null}}')
+            push_mqtt("ebusd/ctlv2/SolarPump", "ERR: invalid position")
+            ent_reg.async_update_entity.assert_not_called()
+
+            # Valid SolarPump ("on") auto-enables once and reflects in _check_solar_pump
+            push_mqtt("ebusd/ctlv2/SolarPump", '{"value": {"value": "on"}}')
+            ent_reg.async_update_entity.assert_called_once_with(
+                "binary_sensor.solar_pump", disabled_by=None
+            )
+            self.assertTrue(_check_solar_pump(coord))
+
+            # Repeated SolarPump frame must NOT call async_update_entity again
+            push_mqtt("ebusd/ctlv2/SolarPump", '{"value": {"value": "off"}}')
+            self.assertEqual(ent_reg.async_update_entity.call_count, 1)
+            self.assertFalse(_check_solar_pump(coord))
+
+            # User-disabled solar entity must NOT be re-enabled
+            push_mqtt("ebusd/ctlv2/SolarYieldTemp", '{"value": {"value": 42.5}}')
+            self.assertEqual(ent_reg.async_update_entity.call_count, 1)
+
+            # Valid collector temp & positive pump hours auto-enable their entities
+            push_mqtt("ebusd/ctlv2/SolarCollectorTemp", '{"value": {"value": 63.2}}')
+            push_mqtt("ebusd/ctlv2/SolarPumpHours", '{"value": {"value": 154}}')
+            enabled_ids = [
+                c.args[0] for c in ent_reg.async_update_entity.call_args_list
+            ]
+            self.assertEqual(
+                enabled_ids,
+                [
+                    "binary_sensor.solar_pump",
+                    "sensor.solar_collector_temp",
+                    "sensor.solar_pump_hours",
+                ],
+            )
+
+        # 2. Optional live poll skips fresh messages and polls stale ones when enabled
+        coord._state[(CIRCUIT_GLOBAL, "running")] = {"value": "true"}
+        coord._state[(CIRCUIT_GLOBAL, "signal")] = {"value": "true"}
+        polled: list[list[tuple[str, str]]] = []
+
+        def fake_schedule(coro: Any, name: str = "") -> MagicMock:
+            coro.close()
+            t = MagicMock()
+            t.done.return_value = True
+            return t
+
+        def capture_force_poll(msgs: list[tuple[str, str]], **kwargs: Any) -> Any:
+            polled.append(list(msgs))
+
+            async def _noop() -> None:
+                return None
+
+            return _noop()
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_track_time_interval",
+                return_value=MagicMock(),
+            ),
+            patch.object(coord, "_schedule_background_task", side_effect=fake_schedule),
+            patch.object(coord, "_async_force_poll_queue", new=capture_force_poll),
+        ):
+            unsub_pump = coord.async_register_optional_live_poll(
+                CIRCUIT_BASS3, "SolarPump"
+            )
+            unsub_col = coord.async_register_optional_live_poll(
+                CIRCUIT_BASS3, "SolarCollectorTemp"
+            )
+            # Both were just updated via MQTT above -> fresh, so nothing polled!
+            coord._async_run_optional_live_poll(MagicMock())
+            self.assertEqual(polled, [])
+
+            # Make SolarPump stale (> 120s * 0.85 ago) across controller circuits
+            stale_ts = _time.time() - 300.0
+            for c_key in (
+                "bass3",
+                "ctlv2",
+                "ctlv3",
+                "basv3",
+                "bass2",
+                "basv2",
+                "ctls2",
+                "ctls3",
+            ):
+                coord._message_timestamps[(c_key, "solarpump")] = stale_ts
+
+            coord._async_run_optional_live_poll(MagicMock())
+            self.assertEqual(polled, [[(CIRCUIT_BASS3, "SolarPump")]])
+
+            unsub_pump()
+            unsub_col()
+            self.assertEqual(coord._optional_live_poll_counts, {})
+
 
 if __name__ == "__main__":
     unittest.main()

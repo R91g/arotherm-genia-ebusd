@@ -140,6 +140,7 @@ from .const import (
     SENTINEL_COOLING_THRESHOLD,
     SET_CONFIRMATION_DELAY_SECONDS,
     SLOW_POLLING_WARNING_THRESHOLD_SECONDS,
+    SOLAR_AUTO_ENABLE_UID_SUFFIXES,
     TCP_WRITE_MAX_ATTEMPTS,
     TCP_WRITE_RETRY_DELAYS,
     TCP_WRITE_TIMEOUT_SECONDS,
@@ -372,6 +373,10 @@ class SaunierGeniaCoordinator:
         self._optional_poll_counts: dict[tuple[str, str], int] = {}
         self._optional_energy_poll_unsub: CALLBACK_TYPE | None = None
         self._optional_energy_poll_task: asyncio.Task[None] | None = None
+        self._optional_live_poll_counts: dict[tuple[str, str], int] = {}
+        self._optional_live_poll_unsub: CALLBACK_TYPE | None = None
+        self._optional_live_poll_task: asyncio.Task[None] | None = None
+        self._auto_enabled_solar_messages: set[str] = set()
         self._ebusd_tcp_poll_unsub: CALLBACK_TYPE | None = None
         self._tcp_autodiscover_task: asyncio.Task[None] | None = None
         self._seed_check_task: asyncio.Task[None] | None = None
@@ -1380,6 +1385,11 @@ class SaunierGeniaCoordinator:
             self._optional_energy_poll_unsub = None
         self._optional_poll_counts.clear()
 
+        if self._optional_live_poll_unsub is not None:
+            self._optional_live_poll_unsub()
+            self._optional_live_poll_unsub = None
+        self._optional_live_poll_counts.clear()
+
         if self._ebusd_tcp_poll_unsub is not None:
             self._ebusd_tcp_poll_unsub()
             self._ebusd_tcp_poll_unsub = None
@@ -1652,6 +1662,11 @@ class SaunierGeniaCoordinator:
         # Dynamic aliasing for climate controller circuits (bass3 <-> basv3 <-> ctlv2 <-> ctlv3)
         if circuit_key in CONTROLLER_CIRCUITS:
             self._active_controller_circuit = circuit_key
+            if (
+                msg_lower in SOLAR_AUTO_ENABLE_UID_SUFFIXES
+                and not self._is_ebusd_err_msg(parsed)
+            ):
+                self._async_maybe_auto_enable_solar_entity(msg_lower, parsed)
             for alt_circuit in CONTROLLER_CIRCUITS:
                 if alt_circuit != circuit_key:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
@@ -3089,6 +3104,71 @@ class SaunierGeniaCoordinator:
             ):
                 ent_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
 
+    @callback
+    def _async_maybe_auto_enable_solar_entity(
+        self, msg_lower: str, parsed: dict[str, Any]
+    ) -> None:
+        """One-shot passive auto-enable for disabled-by-default solar entities.
+
+        Only promotes entities disabled by the integration (never overrides user
+        disables and never auto-disables back, preventing config-entry reload loops).
+        """
+        if msg_lower in self._auto_enabled_solar_messages:
+            return
+        uid_suffix = SOLAR_AUTO_ENABLE_UID_SUFFIXES.get(msg_lower)
+        if not uid_suffix:
+            return
+        raw_val = parsed.get("value")
+        if raw_val is None:
+            return
+
+        if msg_lower == "solarpump":
+            if str(raw_val).strip().lower() not in (
+                "on",
+                "off",
+                "0",
+                "1",
+                "true",
+                "false",
+                "yes",
+                "no",
+            ):
+                return
+        elif msg_lower in ("solarpumphours", "solaryieldtotal"):
+            try:
+                num_val = float(raw_val)
+            except (ValueError, TypeError):
+                return
+            if not math.isfinite(num_val) or num_val <= 0.0:
+                return
+        else:
+            try:
+                temp_val = float(raw_val)
+            except (ValueError, TypeError):
+                return
+            if not math.isfinite(temp_val) or not (-40.0 <= temp_val <= 250.0):
+                return
+
+        entry_id = getattr(self.entry, "entry_id", None)
+        if not isinstance(entry_id, str) or not entry_id:
+            return
+        from homeassistant.helpers import entity_registry as er
+
+        ent_reg = er.async_get(self.hass)
+        target_uid = f"{entry_id}_{uid_suffix}"
+        for reg_entry in list(er.async_entries_for_config_entry(ent_reg, entry_id)):
+            if getattr(reg_entry, "unique_id", None) != target_uid:
+                continue
+            self._auto_enabled_solar_messages.add(msg_lower)
+            if reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
+                _LOGGER.info(
+                    "Detected live solar telemetry (%s); auto-enabling %s",
+                    msg_lower,
+                    reg_entry.entity_id,
+                )
+                ent_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
+            return
+
     def _is_hmu_flow_pressure_supported(self) -> bool:
         """Return True unless outdoor SW is confirmed below 0902 ([id_sw>=902])."""
         if self._detected_outdoor_sw is None:
@@ -3292,6 +3372,10 @@ class SaunierGeniaCoordinator:
                 missing.append(item)
 
         for item in self._optional_poll_counts:
+            if item not in missing and not self.has_message(item[0], item[1]):
+                missing.append(item)
+
+        for item in self._optional_live_poll_counts:
             if item not in missing and not self.has_message(item[0], item[1]):
                 missing.append(item)
 
@@ -3585,6 +3669,79 @@ class SaunierGeniaCoordinator:
         self._optional_energy_poll_task = self._schedule_background_task(
             self._async_force_poll_queue(messages),
             name=f"{DOMAIN}_optional_energy_poll_{self.entry.entry_id}",
+        )
+
+    @callback
+    def async_register_optional_live_poll(
+        self, circuit: str, message: str
+    ) -> CALLBACK_TYPE:
+        """Register an enabled optional live solar sensor for on-demand periodic polling.
+
+        Disabled-by-default entities never call async_added_to_hass, so zero bus
+        traffic is generated until enabled manually or auto-enabled by passive telemetry.
+        """
+        key = (circuit, message)
+        self._optional_live_poll_counts[key] = (
+            self._optional_live_poll_counts.get(key, 0) + 1
+        )
+        if self._optional_live_poll_unsub is None and not self._unloaded:
+            interval = max(60, int(self.fallback_poll_interval))
+            self._optional_live_poll_unsub = async_track_time_interval(
+                self.hass,
+                self._async_run_optional_live_poll,
+                timedelta(seconds=interval),
+            )
+        if (
+            self._initial_hydration_started
+            and not self._unloaded
+            and not self.has_message(circuit, message)
+            and self.is_ebus_operational
+        ):
+            self._schedule_background_task(
+                self.async_request_get(circuit, message),
+                name=f"{DOMAIN}_optional_live_hydrate_{message}_{self.entry.entry_id}",
+            )
+
+        @callback
+        def _unsub() -> None:
+            remaining = self._optional_live_poll_counts.get(key, 0) - 1
+            if remaining > 0:
+                self._optional_live_poll_counts[key] = remaining
+                return
+            self._optional_live_poll_counts.pop(key, None)
+            if (
+                not self._optional_live_poll_counts
+                and self._optional_live_poll_unsub is not None
+            ):
+                self._optional_live_poll_unsub()
+                self._optional_live_poll_unsub = None
+
+        return _unsub
+
+    @callback
+    def _async_run_optional_live_poll(self, _now: datetime) -> None:
+        """Periodic poll for enabled optional live solar entities when stale."""
+        if self._unloaded or not self._optional_live_poll_counts:
+            return
+        if not self.is_ebus_operational:
+            return
+        if (
+            self._optional_live_poll_task is not None
+            and not self._optional_live_poll_task.done()
+        ):
+            return
+        interval = max(60, int(self.fallback_poll_interval))
+        now = time.time()
+        stale_messages: list[tuple[str, str]] = []
+        for circuit, message in self._optional_live_poll_counts:
+            last_ts = self.get_message_timestamp(circuit, message)
+            if last_ts is None or (now - last_ts) >= (interval * 0.85):
+                stale_messages.append((circuit, message))
+        if not stale_messages:
+            return
+        self._optional_live_poll_task = self._schedule_background_task(
+            self._async_force_poll_queue(stale_messages),
+            name=f"{DOMAIN}_optional_live_poll_{self.entry.entry_id}",
         )
 
     async def _async_force_poll_queue(

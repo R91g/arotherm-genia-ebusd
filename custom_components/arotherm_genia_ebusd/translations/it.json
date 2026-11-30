@@ -482,6 +482,9 @@
       },
       "vr70_mc2_pump": {
         "name": "Circolatore VR 70 MC2"
+      },
+      "solar_pump": {
+        "name": "Pompa Solare"
       }
     },
     "sensor": {
@@ -859,6 +862,21 @@
       },
       "solar_yield_total": {
         "name": "Resa solare termica totale"
+      },
+      "solar_collector_temp": {
+        "name": "Temperatura Collettore Solare"
+      },
+      "solar_yield_temp": {
+        "name": "Temperatura Resa Solare"
+      },
+      "solar_storage_temp_bottom": {
+        "name": "Temperatura Bollitore Solare (Inferiore)"
+      },
+      "solar_storage_temp_top": {
+        "name": "Temperatura Bollitore Solare (Superiore)"
+      },
+      "solar_pump_hours": {
+        "name": "Ore di Funzionamento Pompa Solare"
       },
       "vwzio_secondary_circuit_status": {
         "name": "Stato circuito secondario",

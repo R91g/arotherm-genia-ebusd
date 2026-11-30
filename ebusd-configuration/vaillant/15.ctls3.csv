@@ -67,6 +67,27 @@ w,,,AlternativePoint,alternative point heating,,,b524,020100002200,value,,EXP,,�
 r;u,,,Unknown04,unknown register 04 (uninstalled),,,b524,020000000400,data,,HEX:4,,,
 r;u,,,SolarStorageTempBottom,solar storage temperature bottom,,,b524,020000006700,ign,,IGN:4,,,,value,,EXP,,°C,"solar temperature sensor, bottom"
 r;u,,,SolarStorageTempTop,solar storage temperature top,,,b524,020000006800,ign,,IGN:4,,,,value,,EXP,,°C,"solar temperature sensor, top"
+# Solar thermal circuit & FM5 / VR 70/71 configuration (on-demand r;u / passive — zero auto-polling)
+r;u,,,FM5Config,FM5 VR71 module configuration,,,b524,020000002f00,ign,,IGN:4,,,,value,,UIN,,,
+w,,,FM5Config,FM5 VR71 module configuration,,,b524,020100002f00,value,,UIN,,,
+r;u,,,SolarFlowRate,preset flow rate solar circuit for solar yield calculation,,,b524,020000001900,ign,,IGN:4,,,,value,,EXP,,l/min,
+w,,,SolarFlowRate,preset flow rate solar circuit for solar yield calculation,,,b524,020100001900,value,,EXP,,l/min,
+r;u,,,SolarPumpKick,solar pump kick,,,b524,020004000200,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
+w,,,SolarPumpKick,solar pump kick,,,b524,020104000200,value,,UCH,0=off;1=on,,
+r;u,,,SolarCollectorTemp,solar collector temperature,,,b524,020004000300,ign,,IGN:4,,,,value,,EXP,,°C,temperature
+r;u,,,SolarCollectorTempMin,solar collector minimum temperature,,,b524,020004000400,ign,,IGN:4,,,,value,,EXP,,°C,temperature
+w,,,SolarCollectorTempMin,solar collector minimum temperature,,,b524,020104000400,value,,EXP,,°C,temperature
+r;u,,,SolarCollectorTempMax,solar collector maximum temperature,,,b524,020004000500,ign,,IGN:4,,,,value,,EXP,,°C,temperature
+w,,,SolarCollectorTempMax,solar collector maximum temperature,,,b524,020104000500,value,,EXP,,°C,temperature
+r;u,,,SolarYieldTemp,solar yield temperature,,,b524,020004000700,ign,,IGN:4,,,,value,,EXP,,°C,temperature
+r;u,,,SolarPump,solar pump status,,,b524,020004000800,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
+r;u,,,SolarPumpHours,solar pump operating hours,,,b524,020004000b00,ign,,IGN:4,,,,value,,ULG,,h,hours
+r;u,,,SolarCylinder1TempMax,solar cylinder 1 maximum charging temperature,,,b524,020005000100,ign,,IGN:4,,,,value,,EXP,,°C,temperature
+w,,,SolarCylinder1TempMax,solar cylinder 1 maximum charging temperature,,,b524,020105000100,value,,EXP,,°C,temperature
+r;u,,,SolarCylinder1SwitchOnDifferential,solar cylinder 1 switch-on temperature differential,,,b524,020005000200,ign,,IGN:4,,,,value,,EXP,,K,
+w,,,SolarCylinder1SwitchOnDifferential,solar cylinder 1 switch-on temperature differential,,,b524,020105000200,value,,EXP,,K,
+r;u,,,SolarCylinder1SwitchOffDifferential,solar cylinder 1 switch-off temperature differential,,,b524,020005000300,ign,,IGN:4,,,,value,,EXP,,K,
+w,,,SolarCylinder1SwitchOffDifferential,solar cylinder 1 switch-off temperature differential,,,b524,020105000300,value,,EXP,,K,
 r;u,,,UnknownSettingB6,unknown setting b6 (uninstalled),,,b524,02000000b600,data,,HEX:4,,,
 r;u,,,PrEnergySolarTotal,total solar energy sum,,,b516,1000ffff01000000,ign,,IGN:7,,,,energy,,EXP,,Wh,
 r;u,,,MultiInputSetting,multifunction input setting,,,b524,020000006a00,ign,,IGN:4,,,,value,,UIN,0=off;1=circulation;2=photovoltaic;3=cooling,,multifunction input setting

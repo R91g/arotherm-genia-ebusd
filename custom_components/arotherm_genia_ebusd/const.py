@@ -699,6 +699,37 @@ OPTIONAL_CONTROLLER_ENERGY_MESSAGES: frozenset[str] = frozenset(
     }
 )
 
+# Disabled-by-default slow cumulative controller counters (non-energy) polled every 6h when enabled.
+OPTIONAL_CONTROLLER_SLOW_MESSAGES: frozenset[str] = frozenset(
+    {
+        "SolarPumpHours",
+    }
+)
+
+# Disabled-by-default live controller solar registers polled on demand (at fallback interval)
+# ONLY while enabled AND not already receiving fresh passive/external telemetry.
+OPTIONAL_CONTROLLER_LIVE_MESSAGES: frozenset[str] = frozenset(
+    {
+        "SolarPump",
+        "SolarCollectorTemp",
+        "SolarYieldTemp",
+        "SolarStorageTempBottom",
+        "SolarStorageTempTop",
+    }
+)
+
+# Mapping from lowercased controller solar message name -> entity unique_id suffix
+# for one-shot passive auto-enable when valid solar telemetry arrives on the bus.
+SOLAR_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
+    "solarpump": "binary_bass3_solarpump_value",
+    "solarcollectortemp": "bass3_solarcollectortemp_value",
+    "solaryieldtemp": "bass3_solaryieldtemp_value",
+    "solarstoragetempbottom": "bass3_solarstoragetempbottom_value",
+    "solarstoragetemptop": "bass3_solarstoragetemptop_value",
+    "solarpumphours": "bass3_solarpumphours_value",
+    "solaryieldtotal": "bass3_solaryieldtotal_value",
+}
+
 FALLBACK_FAST_BASS3_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_BASS3, "Z1SFMode"),
     (CIRCUIT_BASS3, "Z1Status"),

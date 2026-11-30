@@ -482,6 +482,9 @@
       },
       "vr70_mc2_pump": {
         "name": "Circulateur VR 70 MC2"
+      },
+      "solar_pump": {
+        "name": "Pompe Solaire"
       }
     },
     "sensor": {
@@ -859,6 +862,21 @@
       },
       "solar_yield_total": {
         "name": "Apport solaire thermique total"
+      },
+      "solar_collector_temp": {
+        "name": "Température Capteur Solaire"
+      },
+      "solar_yield_temp": {
+        "name": "Température Apport Solaire"
+      },
+      "solar_storage_temp_bottom": {
+        "name": "Température Ballon Solaire (Bas)"
+      },
+      "solar_storage_temp_top": {
+        "name": "Température Ballon Solaire (Haut)"
+      },
+      "solar_pump_hours": {
+        "name": "Heures de Fonctionnement Pompe Solaire"
       },
       "vwzio_secondary_circuit_status": {
         "name": "État du circuit secondaire",

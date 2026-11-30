@@ -482,6 +482,9 @@
       },
       "vr70_mc2_pump": {
         "name": "Bomba circuladora VR 70 MC2"
+      },
+      "solar_pump": {
+        "name": "Bomba Solar"
       }
     },
     "sensor": {
@@ -859,6 +862,21 @@
       },
       "solar_yield_total": {
         "name": "Rendimento solar térmico total"
+      },
+      "solar_collector_temp": {
+        "name": "Temperatura Coletor Solar"
+      },
+      "solar_yield_temp": {
+        "name": "Temperatura Rendimento Solar"
+      },
+      "solar_storage_temp_bottom": {
+        "name": "Temperatura Acumulador Solar (Inferior)"
+      },
+      "solar_storage_temp_top": {
+        "name": "Temperatura Acumulador Solar (Superior)"
+      },
+      "solar_pump_hours": {
+        "name": "Horas de Funcionamento Bomba Solar"
       },
       "vwzio_secondary_circuit_status": {
         "name": "Estado do circuito secundário",

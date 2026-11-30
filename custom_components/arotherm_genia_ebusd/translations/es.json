@@ -482,6 +482,9 @@
       },
       "vr70_mc2_pump": {
         "name": "VR 70 Bomba Circuito Mezclador 2"
+      },
+      "solar_pump": {
+        "name": "Bomba Solar"
       }
     },
     "sensor": {
@@ -859,6 +862,21 @@
       },
       "solar_yield_total": {
         "name": "Rendimiento solar térmico acumulado"
+      },
+      "solar_collector_temp": {
+        "name": "Temperatura Colector Solar"
+      },
+      "solar_yield_temp": {
+        "name": "Temperatura Aporte Solar"
+      },
+      "solar_storage_temp_bottom": {
+        "name": "Temperatura Acumulador Solar (Inferior)"
+      },
+      "solar_storage_temp_top": {
+        "name": "Temperatura Acumulador Solar (Superior)"
+      },
+      "solar_pump_hours": {
+        "name": "Horas de Funcionamiento Bomba Solar"
       },
       "vwzio_secondary_circuit_status": {
         "name": "Estado circuito secundario",

@@ -907,11 +907,26 @@ class TestSchemaIntegrity(unittest.TestCase):
             self.assertIn(",LpcNominalPowerRange,", content)
 
         # 3. Controller CSVs expose passive GatewayLpcSignal (b531 03) without AppSessionStatus (b531 0301) clash
+        #    and include on-demand r;u solar thermal registers (ref #18)
         with open(os.path.join(vaillant_dir, "15.ctlv2.csv"), encoding="utf-8") as fp:
             ctl_content = fp.read()
         self.assertIn(",GatewayLpcSignal,", ctl_content)
         self.assertIn(",b531,03,", ctl_content)
         self.assertNotIn(",AppSessionStatus,", ctl_content)
+        for solar_row in (
+            "r;u,,,FM5Config,",
+            "r;u,,,SolarFlowRate,",
+            "r;u,,,SolarPump,",
+            "r;u,,,SolarCollectorTemp,",
+            "r;u,,,SolarYieldTemp,",
+            "r;u,,,SolarPumpHours,",
+            "r;u,,,SolarCylinder1TempMax,",
+        ):
+            self.assertIn(solar_row, ctl_content)
+        for line in ctl_content.splitlines():
+            if ",SolarPump," in line:
+                self.assertIn(",b524,020004000800,", line)
+                self.assertIn(",UCH,0=off;1=on,", line)
 
         # 4. Passive f6.netx2.csv shipped for VR 921 (NETX2) gateways
         netx2_path = os.path.join(vaillant_dir, "f6.netx2.csv")

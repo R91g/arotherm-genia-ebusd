@@ -24,6 +24,8 @@ from .const import (
     DEVICE_CLIMATE_CONTROLLER,
     DOMAIN,
     OPTIONAL_CONTROLLER_ENERGY_MESSAGES,
+    OPTIONAL_CONTROLLER_LIVE_MESSAGES,
+    OPTIONAL_CONTROLLER_SLOW_MESSAGES,
     OUTDOOR_CIRCUITS,
     WEEKDAYS_LIST,
 )
@@ -206,15 +208,22 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
         """Subscribe to updates and register optional energy counters for 6h polling."""
         await super().async_added_to_hass()
         desc = self.entity_description
-        if (
-            desc.circuit == CIRCUIT_BASS3
-            and desc.message in OPTIONAL_CONTROLLER_ENERGY_MESSAGES
-        ):
-            self.async_on_remove(
-                self.coordinator.async_register_optional_poll(
-                    desc.circuit, desc.message
+        if desc.circuit == CIRCUIT_BASS3:
+            if (
+                desc.message in OPTIONAL_CONTROLLER_ENERGY_MESSAGES
+                or desc.message in OPTIONAL_CONTROLLER_SLOW_MESSAGES
+            ):
+                self.async_on_remove(
+                    self.coordinator.async_register_optional_poll(
+                        desc.circuit, desc.message
+                    )
                 )
-            )
+            elif desc.message in OPTIONAL_CONTROLLER_LIVE_MESSAGES:
+                self.async_on_remove(
+                    self.coordinator.async_register_optional_live_poll(
+                        desc.circuit, desc.message
+                    )
+                )
 
     @property
     def native_value(self) -> Any:

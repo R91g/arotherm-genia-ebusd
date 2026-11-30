@@ -290,6 +290,13 @@
           "on": "mdi:pump",
           "off": "mdi:pump-off"
         }
+      },
+      "solar_pump": {
+        "default": "mdi:pump",
+        "state": {
+          "on": "mdi:pump",
+          "off": "mdi:pump-off"
+        }
       }
     },
     "sensor": {
@@ -505,6 +512,21 @@
       },
       "solar_yield_total": {
         "default": "mdi:solar-power"
+      },
+      "solar_collector_temp": {
+        "default": "mdi:solar-power-variant"
+      },
+      "solar_yield_temp": {
+        "default": "mdi:thermometer"
+      },
+      "solar_storage_temp_bottom": {
+        "default": "mdi:water-thermometer"
+      },
+      "solar_storage_temp_top": {
+        "default": "mdi:water-thermometer"
+      },
+      "solar_pump_hours": {
+        "default": "mdi:clock-outline"
       },
       "energy_thermal_hc": {
         "default": "mdi:fire"

@@ -482,6 +482,9 @@
       },
       "vr70_mc2_pump": {
         "name": "VR 70 Mischerkreis 2 Pumpe"
+      },
+      "solar_pump": {
+        "name": "Solarpumpe"
       }
     },
     "sensor": {
@@ -859,6 +862,21 @@
       },
       "solar_yield_total": {
         "name": "Solarer Gesamtertrag"
+      },
+      "solar_collector_temp": {
+        "name": "Solarkollektortemperatur"
+      },
+      "solar_yield_temp": {
+        "name": "Solarertragstemperatur"
+      },
+      "solar_storage_temp_bottom": {
+        "name": "Solarspeichertemperatur (Unten)"
+      },
+      "solar_storage_temp_top": {
+        "name": "Solarspeichertemperatur (Oben)"
+      },
+      "solar_pump_hours": {
+        "name": "Betriebsstunden Solarpumpe"
       },
       "vwzio_secondary_circuit_status": {
         "name": "Status Sekundärkreis",
