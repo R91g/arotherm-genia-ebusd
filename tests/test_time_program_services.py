@@ -212,6 +212,7 @@ class TestTimeProgramServices(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res["program"], "Z1Timer")
         self.assertEqual(res["circuit"], "bass3")
         self.assertIs(res["temperature"], True)
+        self.assertEqual(res["max_slots"], 12)
         self.assertNotIn("incomplete", res)
         self.assertEqual(
             res["days"]["monday"],
@@ -743,15 +744,38 @@ class TestTimeProgramServices(unittest.IsolatedAsyncioTestCase):
                     {"start": "09:30", "end": "12:00", "temperature": 21.0},
                 ],
             },
-            # > 3 slots
+            # > 3 slots on 3-slot programs (HwcTimer / CirculationTimer)
+            {
+                "program": "HwcTimer",
+                "days": ["monday"],
+                "slots": [
+                    {"start": "01:00", "end": "02:00"},
+                    {"start": "03:00", "end": "04:00"},
+                    {"start": "05:00", "end": "06:00"},
+                    {"start": "07:00", "end": "08:00"},
+                ],
+            },
+            {
+                "program": "CirculationTimer",
+                "days": ["monday"],
+                "slots": [
+                    {"start": "01:00", "end": "02:00"},
+                    {"start": "03:00", "end": "04:00"},
+                    {"start": "05:00", "end": "06:00"},
+                    {"start": "07:00", "end": "08:00"},
+                ],
+            },
+            # > 12 slots on 12-slot program (Z1Timer)
             {
                 "program": "Z1Timer",
                 "days": ["monday"],
                 "slots": [
-                    {"start": "01:00", "end": "02:00", "temperature": 20.0},
-                    {"start": "03:00", "end": "04:00", "temperature": 20.0},
-                    {"start": "05:00", "end": "06:00", "temperature": 20.0},
-                    {"start": "07:00", "end": "08:00", "temperature": 20.0},
+                    {
+                        "start": f"{h:02d}:00",
+                        "end": f"{h:02d}:30",
+                        "temperature": 20.0,
+                    }
+                    for h in range(13)
                 ],
             },
             # Out-of-range temperature for Z1Timer
@@ -892,6 +916,150 @@ class TestTimeProgramServices(unittest.IsolatedAsyncioTestCase):
             controller_circuit="ctlv2",
         )
         self.assertEqual(len(ok_slots), 2)
+
+    async def test_z1_timer_supports_5_and_12_slots_read_and_write(self) -> None:
+        """Z1Timer/CoolingTimer/SilentTimer accept up to 12 slots; HwcTimer stays at 3."""
+        hass, coord, registered = _make_hass_and_coordinator(circuit="ctlv2")
+        _async_register_services(hass)
+
+        # Reproduce real CTLV2 setup with 5 heating slots/day (citoki/ebusd-time-program#18)
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg(
+                "ebusd/ctlv2/Z1Timer_Slots",
+                {
+                    "mon": {"value": 5},
+                    "tue": {"value": 0},
+                    "wed": {"value": 0},
+                    "thu": {"value": 0},
+                    "fri": {"value": 0},
+                    "sat": {"value": 0},
+                    "sun": {"value": 0},
+                },
+            )
+        )
+        five_slots = [
+            (6, 0, 8, 0, 21.0),
+            (9, 0, 11, 0, 20.0),
+            (12, 0, 14, 0, 21.5),
+            (15, 0, 17, 0, 20.5),
+            (18, 0, 22, 0, 21.0),
+        ]
+        for idx, (fh, fm, th, tm, temp) in enumerate(five_slots, start=1):
+            suffix = "" if idx == 1 else f"_Slot{idx}"
+            coord._async_on_mqtt_message(
+                _make_mqtt_msg(
+                    f"ebusd/ctlv2/Z1Timer_Monday{suffix}",
+                    {
+                        "from_hour": {"value": fh},
+                        "from_min": {"value": fm},
+                        "to_hour": {"value": th},
+                        "to_min": {"value": tm},
+                        "temp": {"value": temp},
+                    },
+                )
+            )
+
+        read_call = MagicMock()
+        read_call.data = {"program": "Z1Timer"}
+        res = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](read_call)
+
+        self.assertNotIn("incomplete", res)
+        self.assertEqual(res["max_slots"], 12)
+        self.assertEqual(len(res["days"]["monday"]), 5)
+        self.assertEqual(
+            res["days"]["monday"][4],
+            {"start": "18:00", "end": "22:00", "temperature": 21.0},
+        )
+
+        # Write 5 slots via write_time_program and verify bus read-back
+        written: list[tuple[str, str, str]] = []
+        bus_slots: dict[str, dict[str, Any]] = {}
+
+        async def _fake_write(circuit: str, msg_name: str, payload: str) -> None:
+            written.append((circuit, msg_name, payload))
+            parts = payload.split(";")
+            bus_slots[msg_name] = {
+                "from_hour": {"value": int(parts[1])},
+                "from_min": {"value": int(parts[2])},
+                "to_hour": {"value": int(parts[3])},
+                "to_min": {"value": int(parts[4])},
+                "temp": {"value": float(parts[5])},
+            }
+
+        async def _fake_get(_circuit: str, msg_name: str) -> None:
+            if msg_name == "Z1Timer_Slots":
+                coord._async_on_mqtt_message(
+                    _make_mqtt_msg(
+                        "ebusd/ctlv2/Z1Timer_Slots",
+                        {
+                            "mon": {"value": 5},
+                            "tue": {"value": 0},
+                            "wed": {"value": 0},
+                            "thu": {"value": 0},
+                            "fri": {"value": 0},
+                            "sat": {"value": 0},
+                            "sun": {"value": 0},
+                        },
+                    )
+                )
+            elif msg_name in bus_slots:
+                coord._async_on_mqtt_message(
+                    _make_mqtt_msg(f"ebusd/ctlv2/{msg_name}", bus_slots[msg_name])
+                )
+
+        coord.async_write_parameter = AsyncMock(side_effect=_fake_write)
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)
+
+        write_call = MagicMock()
+        write_call.data = {
+            "program": "Z1Timer",
+            "days": ["monday"],
+            "slots": [
+                {"start": "06:00", "end": "08:00", "temperature": 21.0},
+                {"start": "09:00", "end": "11:00", "temperature": 20.0},
+                {"start": "12:00", "end": "14:00", "temperature": 21.5},
+                {"start": "15:00", "end": "17:00", "temperature": 20.5},
+                {"start": "18:00", "end": "22:00", "temperature": 21.0},
+            ],
+        }
+        w_res = await registered[SERVICE_WRITE_TIME_PROGRAM]["handler"](write_call)
+        self.assertEqual(len(written), 5)
+        self.assertEqual(
+            written[4], (CIRCUIT_BASS3, "Z1Timer_Monday_Slot5", "5;18;0;22;0;21.0")
+        )
+        self.assertEqual(len(w_res["days"]["monday"]), 5)
+
+        # CoolingTimer and SilentTimer accept up to 12 slots; HwcTimer stays capped at 3
+        twelve_slots = [
+            {"start": f"{h * 2:02d}:00", "end": f"{h * 2 + 1:02d}:00"}
+            for h in range(12)
+        ]
+        self.assertEqual(
+            len(
+                time_programs.validate_slots(
+                    twelve_slots,
+                    time_programs.resolve_time_program_spec("SilentTimer"),
+                    20.0,
+                )
+            ),
+            12,
+        )
+        self.assertEqual(
+            len(
+                time_programs.validate_slots(
+                    [dict(s, temperature=22.0) for s in twelve_slots],
+                    time_programs.resolve_time_program_spec("CoolingTimer"),
+                    22.0,
+                )
+            ),
+            12,
+        )
+        self.assertEqual(
+            time_programs.resolve_time_program_spec("HwcTimer").max_slots, 3
+        )
+        self.assertEqual(
+            time_programs.resolve_time_program_spec("CirculationTimer").max_slots, 3
+        )
 
 
 if __name__ == "__main__":

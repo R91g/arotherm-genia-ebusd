@@ -17,8 +17,10 @@ from .const import (
     CONF_ENABLE_SCHEDULE_CALENDARS,
     DAY_SHORT_KEYS,
     DEFAULT_ENABLE_SCHEDULE_CALENDARS,
+    DEFAULT_MAX_TIMER_SLOTS,
     DEVICE_CLIMATE_CONTROLLER,
     DOMAIN,
+    MAX_SLOTS_BY_TIMER_PREFIX,
     WEEKDAYS_LIST,
 )
 from .coordinator import SaunierGeniaCoordinator
@@ -79,9 +81,13 @@ ALL_CALENDAR_SUFFIXES: tuple[str, ...] = tuple(
 
 
 def _parse_day_slot_count(
-    slots_msg: dict[str, Any], day: str, *, default: int = 1
+    slots_msg: dict[str, Any],
+    day: str,
+    *,
+    max_slots: int = DEFAULT_MAX_TIMER_SLOTS,
+    default: int = 1,
 ) -> int:
-    """Parse active slot count (0..3) for a weekday, ignoring bools and invalid values."""
+    """Parse active slot count (0..max_slots) for a weekday, ignoring bools and invalid values."""
     short_key = DAY_SHORT_KEYS[day]
     raw_count = slots_msg.get(short_key)
     if raw_count is None or isinstance(raw_count, bool):
@@ -90,7 +96,7 @@ def _parse_day_slot_count(
         parsed = int(float(raw_count)) if isinstance(raw_count, str) else int(raw_count)
     except (ValueError, TypeError):
         return default
-    return parsed if 0 <= parsed <= 3 else default
+    return parsed if 0 <= parsed <= max_slots else default
 
 
 def _parse_day_slot_windows(
@@ -100,10 +106,11 @@ def _parse_day_slot_windows(
 ) -> list[tuple[int, int, int, int, float | None]]:
     """Return active (from_h, from_m, to_h, to_m, temp) tuples for a weekday."""
     slots_msg = coordinator.get_message(CIRCUIT_BASS3, f"{timer_prefix}_Slots") or {}
-    max_slots = _parse_day_slot_count(slots_msg, day)
+    max_allowed = MAX_SLOTS_BY_TIMER_PREFIX.get(timer_prefix, DEFAULT_MAX_TIMER_SLOTS)
+    active_slots = _parse_day_slot_count(slots_msg, day, max_slots=max_allowed)
     windows: list[tuple[int, int, int, int, float | None]] = []
 
-    for slot_num in range(1, max_slots + 1):
+    for slot_num in range(1, active_slots + 1):
         suffix = "" if slot_num == 1 else f"_Slot{slot_num}"
         msg = coordinator.get_message(CIRCUIT_BASS3, f"{timer_prefix}_{day}{suffix}")
         if not msg:
@@ -180,11 +187,14 @@ class SaunierGeniaScheduleCalendar(SaunierGeniaEntity, CalendarEntity):
         enabled_default: bool,
     ) -> None:
         """Initialize the weekly schedule calendar entity."""
+        max_slots = MAX_SLOTS_BY_TIMER_PREFIX.get(
+            spec.timer_prefix, DEFAULT_MAX_TIMER_SLOTS
+        )
         subs: list[tuple[str, str]] = [(CIRCUIT_BASS3, f"{spec.timer_prefix}_Slots")]
         for day in WEEKDAYS_LIST:
-            subs.append((CIRCUIT_BASS3, f"{spec.timer_prefix}_{day}"))
-            subs.append((CIRCUIT_BASS3, f"{spec.timer_prefix}_{day}_Slot2"))
-            subs.append((CIRCUIT_BASS3, f"{spec.timer_prefix}_{day}_Slot3"))
+            for slot_idx in range(1, max_slots + 1):
+                suffix = "" if slot_idx == 1 else f"_Slot{slot_idx}"
+                subs.append((CIRCUIT_BASS3, f"{spec.timer_prefix}_{day}{suffix}"))
 
         super().__init__(
             coordinator=coordinator,

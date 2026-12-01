@@ -141,6 +141,32 @@ class TestCalendarPlatform(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(cool_events), 1)
         self.assertEqual(cool_events[0].summary, "Zone 1 Cooling (24.0 °C)")
 
+    async def test_get_events_projects_five_z1_slots(self) -> None:
+        """Heating calendar projects slots 4..12 when Z1Timer_Slots reports > 3 slots."""
+        tz = dt_util.get_default_time_zone()
+        self.coordinator._state[(CIRCUIT_BASS3, "Z1Timer_Slots")] = {"mon": 5}
+        for idx, (fh, th) in enumerate(
+            ((6, 8), (9, 11), (12, 14), (15, 17), (18, 22)), start=1
+        ):
+            suffix = "" if idx == 1 else f"_Slot{idx}"
+            self.coordinator._state[(CIRCUIT_BASS3, f"Z1Timer_Monday{suffix}")] = {
+                "from_hour": fh,
+                "from_min": 0,
+                "to_hour": th,
+                "to_min": 0,
+                "temp": 21.0,
+            }
+
+        cal = SaunierGeniaScheduleCalendar(
+            self.coordinator, SCHEDULE_CALENDARS[0], enabled_default=True
+        )
+        start = datetime(2026, 11, 16, 0, 0, tzinfo=tz)
+        end = datetime(2026, 11, 17, 0, 0, tzinfo=tz)
+        events = await cal.async_get_events(self.hass, start, end)
+        self.assertEqual(len(events), 5)
+        self.assertEqual(events[4].start, datetime(2026, 11, 16, 18, 0, tzinfo=tz))
+        self.assertEqual(events[4].end, datetime(2026, 11, 16, 22, 0, tzinfo=tz))
+
     def test_event_property_returns_active_or_next_event(self) -> None:
         """event property returns the currently running slot or upcoming slot."""
         tz = dt_util.get_default_time_zone()

@@ -43,9 +43,11 @@ from .const import (
     DEFAULT_ENABLE_SCHEDULE_CALENDARS,
     DEFAULT_ENABLE_SEND_HEX,
     DEFAULT_HOLIDAY_TEMP,
+    DEFAULT_MAX_TIMER_SLOTS,
     DEPRECATED_UNIQUE_ID_SUFFIXES,
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
+    MAX_SLOTS_BY_TIMER_PREFIX,
     OUTDOOR_MODEL_SPECS,
     PLATFORMS,
     SERVICE_CANCEL_HOLIDAY_MODE,
@@ -155,7 +157,9 @@ SET_WEEKLY_TIMER_SCHEMA = vol.Schema(
         ),
         vol.Required("day"): cv.string,
         vol.Optional("action", default="set"): vol.In(["set", "delete", "clear"]),
-        vol.Optional("slot", default=1): vol.In([1, 2, 3]),
+        vol.Optional("slot", default=1): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=12)
+        ),
         vol.Optional("start_time"): cv.string,
         vol.Optional("end_time"): cv.string,
         vol.Optional("temp"): vol.All(vol.Coerce(float), vol.Range(min=5.0, max=80.0)),
@@ -518,13 +522,14 @@ def _get_active_slot_count(
     """Return the number of active slots for a day from <prefix>_Slots, or None."""
     slots_msg = coordinator.get_message(CIRCUIT_BASS3, f"{prefix}_Slots") or {}
     raw = slots_msg.get(DAY_SHORT_KEYS[day_name])
-    if raw is None:
+    if raw is None or isinstance(raw, bool):
         return None
     try:
         count = int(raw)
     except (TypeError, ValueError):
         return None
-    return count if 0 <= count <= 3 else None
+    max_slots = MAX_SLOTS_BY_TIMER_PREFIX.get(prefix, DEFAULT_MAX_TIMER_SLOTS)
+    return count if 0 <= count <= max_slots else None
 
 
 def _collect_upper_slots(
@@ -899,6 +904,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 from_minutes = to_minutes = 0
 
             prefix = TIMER_CIRCUIT_PREFIXES[circuit_type]
+            max_slots = MAX_SLOTS_BY_TIMER_PREFIX.get(prefix, DEFAULT_MAX_TIMER_SLOTS)
+            if action != "clear" and slot > max_slots:
+                raise HomeAssistantError(
+                    f"Slot {slot} is not supported for {prefix}: "
+                    f"at most {max_slots} slots per day are supported."
+                )
 
             if day_selection == "Weekdays":
                 target_days = WEEKDAYS_LIST[:5]

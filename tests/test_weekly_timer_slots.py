@@ -26,6 +26,7 @@ from custom_components.arotherm_genia_ebusd import (
 from custom_components.arotherm_genia_ebusd.const import (
     CIRCUIT_BASS3,
     DOMAIN,
+    MAX_SLOTS_BY_TIMER_PREFIX,
     SERVICE_SET_WEEKLY_TIMER,
     TIMER_CIRCUIT_PREFIXES,
     WEEKDAYS_LIST,
@@ -63,10 +64,18 @@ class TestWeeklyTimerSlots(unittest.TestCase):
     """Verify cascade rewrite helpers and CSV slot definitions."""
 
     def test_active_slot_count(self) -> None:
-        coord = FakeCoordinator({"Z1Timer_Slots": {"mon": 2, "tue": 9}})
+        coord = FakeCoordinator(
+            {
+                "Z1Timer_Slots": {"mon": 2, "tue": 12, "wed": 13},
+                "HwcTimer_Slots": {"mon": 3, "tue": 4},
+            }
+        )
         self.assertEqual(_get_active_slot_count(coord, "Z1Timer", "Monday"), 2)
-        self.assertIsNone(_get_active_slot_count(coord, "Z1Timer", "Tuesday"))
+        self.assertEqual(_get_active_slot_count(coord, "Z1Timer", "Tuesday"), 12)
+        self.assertIsNone(_get_active_slot_count(coord, "Z1Timer", "Wednesday"))
         self.assertIsNone(_get_active_slot_count(coord, "Z1Timer", "Sunday"))
+        self.assertEqual(_get_active_slot_count(coord, "HwcTimer", "Monday"), 3)
+        self.assertIsNone(_get_active_slot_count(coord, "HwcTimer", "Tuesday"))
 
     def test_collect_upper_slots_restores_in_ascending_order(self) -> None:
         coord = FakeCoordinator(
@@ -526,17 +535,18 @@ class TestWeeklyTimerSlots(unittest.TestCase):
         coord.async_write_parameter.assert_not_called()
 
     def test_csv_defines_all_slots(self) -> None:
-        """Every circuit/day/slot must have a read and write message with right IDs."""
+        """Every circuit/day/slot up to its hardware max must have read and write definitions."""
         for fname in CONTROLLER_CSVS:
             text = (CSV_DIR / fname).read_text(encoding="utf-8")
             for prefix in TIMER_CIRCUIT_PREFIXES.values():
+                max_slots = MAX_SLOTS_BY_TIMER_PREFIX[prefix]
                 slots_name = f"{prefix}_Slots"
                 self.assertIsNotNone(
                     re.search(rf"^r;u,,,{slots_name},", text, re.MULTILINE),
                     f"{fname}: {slots_name} must be defined as r;u",
                 )
                 for day in WEEKDAYS_LIST:
-                    for slot_num in (1, 2, 3):
+                    for slot_num in range(1, max_slots + 1):
                         suffix = "" if slot_num == 1 else f"_Slot{slot_num}"
                         name = f"{prefix}_{day}{suffix}"
                         pattern = rf"^(r;u|u|w),,,{re.escape(name)},.*$"
@@ -552,6 +562,12 @@ class TestWeeklyTimerSlots(unittest.TestCase):
                         self.assertIsNotNone(
                             w_row, f"{fname}: {name} write pattern mismatch"
                         )
+                    # Ensure out-of-range slot is not defined (e.g. Slot4 for DHW, Slot13 for Z1)
+                    over_name = f"{prefix}_{day}_Slot{max_slots + 1}"
+                    self.assertIsNone(
+                        re.search(rf",,,{re.escape(over_name)},", text, re.MULTILINE),
+                        f"{fname}: unexpected out-of-range {over_name}",
+                    )
 
     def test_controller_csvs_stay_identical(self) -> None:
         """Verify that all 8 controller CSV variants stay byte-for-byte identical."""
@@ -564,11 +580,11 @@ class TestWeeklyTimerSlots(unittest.TestCase):
             )
 
     def test_csv_defines_all_passive_migo_slots(self) -> None:
-        """Verify all 21 passive MiGo Link schedule write definitions exist in all controller CSVs."""
+        """Verify all 84 passive MiGo Link schedule write definitions exist in all controller CSVs."""
         for fname in CONTROLLER_CSVS:
             text = (CSV_DIR / fname).read_text(encoding="utf-8")
             for day_idx, day in enumerate(WEEKDAYS_LIST):
-                for slot_num in (1, 2, 3):
+                for slot_num in range(1, MAX_SLOTS_BY_TIMER_PREFIX["Z1Timer"] + 1):
                     slot_idx = slot_num - 1
                     suffix = "" if slot_num == 1 else f"_Slot{slot_num}"
                     name = f"Z1Timer_{day}{suffix}_Passive"
@@ -1414,6 +1430,99 @@ class TestWeeklyTimerSlots(unittest.TestCase):
         self.assertEqual(normalize_day_name("Werktags"), "Weekdays")
         self.assertEqual(normalize_day_name("Wochenende"), "Weekend")
         self.assertEqual(normalize_day_name("Alle"), "All")
+
+    def test_set_weekly_timer_enforces_per_program_max_slots(self) -> None:
+        """set_weekly_timer rejects slot > 3 on DHW/Circulation and allows up to 12 on Heating."""
+        hass = MagicMock()
+        services: dict[str, Any] = {}
+        hass.services.has_service.return_value = False
+        hass.services.async_register.side_effect = (
+            lambda d, s, h, schema=None, *args, **kwargs: services.update({s: h})
+        )
+
+        coord = SaunierGeniaCoordinator(hass, MagicMock(data={"mqtt_prefix": "ebusd"}))
+        coord._state[("hmux0", "status01")] = {"temp1": 35.0}
+        coord.async_write_parameter = AsyncMock(return_value=True)
+        hass.data = {DOMAIN: {"entry_id": coord}}
+        _async_register_services(hass)
+
+        # DHW rejects slot 4 immediately
+        dhw_call = MagicMock()
+        dhw_call.data = {
+            "circuit_type": "dhw",
+            "day": "Monday",
+            "slot": 4,
+            "start_time": "18:00",
+            "end_time": "19:00",
+        }
+        with self.assertRaises(HomeAssistantError) as ctx:
+            asyncio.run(services[SERVICE_SET_WEEKLY_TIMER](dhw_call))
+        self.assertIn("at most 3 slots", str(ctx.exception))
+        coord.async_write_parameter.assert_not_called()
+
+        # Heating allows writing slot 4 when 3 slots exist
+        coord._state[(CIRCUIT_BASS3, "Z1Timer_Slots")] = {"mon": 3}
+        coord._state[(CIRCUIT_BASS3, "Z1Timer_Monday")] = _slot(6, 0, 8, 0)
+        coord._state[(CIRCUIT_BASS3, "Z1Timer_Monday_Slot2")] = _slot(10, 0, 12, 0)
+        coord._state[(CIRCUIT_BASS3, "Z1Timer_Monday_Slot3")] = _slot(14, 0, 16, 0)
+        heat_call = MagicMock()
+        heat_call.data = {
+            "circuit_type": "heating",
+            "day": "Monday",
+            "slot": 4,
+            "start_time": "18:00",
+            "end_time": "20:00",
+            "temp": 21.0,
+        }
+        with patch("asyncio.sleep", new=AsyncMock()):
+            asyncio.run(services[SERVICE_SET_WEEKLY_TIMER](heat_call))
+        written_msgs = [c.args[1] for c in coord.async_write_parameter.call_args_list]
+        self.assertEqual(
+            written_msgs,
+            [
+                "Z1Timer_Monday",
+                "Z1Timer_Monday_Slot2",
+                "Z1Timer_Monday_Slot3",
+                "Z1Timer_Monday_Slot4",
+            ],
+        )
+
+    def test_schedule_summary_sensor_exposes_slots_above_three(self) -> None:
+        """Schedule summary sensor exposes Slot 4..N attributes when active_slots > 3."""
+        from custom_components.arotherm_genia_ebusd.sensor import (
+            SaunierGeniaWeeklyScheduleSensor,
+        )
+
+        hass = MagicMock()
+        entry = MagicMock(entry_id="e1", data={"mqtt_prefix": "ebusd"}, options={})
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._state[(CIRCUIT_BASS3, "Z1Timer_Slots")] = {"mon": 5}
+        for idx, (fh, th) in enumerate(
+            ((6, 8), (9, 11), (12, 14), (15, 17), (18, 22)), start=1
+        ):
+            suffix = "" if idx == 1 else f"_Slot{idx}"
+            coord._state[(CIRCUIT_BASS3, f"Z1Timer_Monday{suffix}")] = {
+                "from_hour": fh,
+                "from_min": 0,
+                "to_hour": th,
+                "to_min": 0,
+                "temp": 21.0,
+            }
+
+        sensor = SaunierGeniaWeeklyScheduleSensor(
+            coord, "z1_weekly_schedule", "Z1Timer"
+        )
+        attrs = sensor.extra_state_attributes
+        mon = attrs["weekly_schedule"]["Monday"]
+        self.assertEqual(mon["active_slots"], 5)
+        self.assertEqual(mon["Slot 4"], "15:00 - 17:00 (21.0 °C)")
+        self.assertEqual(mon["Slot 5"], "18:00 - 22:00 (21.0 °C)")
+        # Coordinator hydration helper also collects Slot4 & Slot5 when missing
+        coord._state.pop((CIRCUIT_BASS3, "Z1Timer_Monday_Slot4"))
+        coord._state.pop((CIRCUIT_BASS3, "Z1Timer_Monday_Slot5"))
+        missing = coord._collect_active_timer_slot_messages(only_if_missing=True)
+        self.assertIn((CIRCUIT_BASS3, "Z1Timer_Monday_Slot4"), missing)
+        self.assertIn((CIRCUIT_BASS3, "Z1Timer_Monday_Slot5"), missing)
 
 
 if __name__ == "__main__":

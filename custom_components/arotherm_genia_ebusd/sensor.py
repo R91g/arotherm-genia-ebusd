@@ -21,8 +21,10 @@ from .const import (
     CIRCUIT_VWZIO,
     CONTROLLER_CIRCUITS,
     DAY_SHORT_KEYS,
+    DEFAULT_MAX_TIMER_SLOTS,
     DEVICE_CLIMATE_CONTROLLER,
     DOMAIN,
+    MAX_SLOTS_BY_TIMER_PREFIX,
     OPTIONAL_CONTROLLER_ENERGY_MESSAGES,
     OPTIONAL_CONTROLLER_LIVE_MESSAGES,
     OPTIONAL_CONTROLLER_SLOW_MESSAGES,
@@ -295,11 +297,12 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
         timer_prefix: str,
     ) -> None:
         """Initialize the weekly schedule summary sensor."""
+        max_slots = MAX_SLOTS_BY_TIMER_PREFIX.get(timer_prefix, DEFAULT_MAX_TIMER_SLOTS)
         subs: list[tuple[str, str]] = [(CIRCUIT_BASS3, f"{timer_prefix}_Slots")]
         for day in WEEKDAYS_LIST:
-            subs.append((CIRCUIT_BASS3, f"{timer_prefix}_{day}"))
-            subs.append((CIRCUIT_BASS3, f"{timer_prefix}_{day}_Slot2"))
-            subs.append((CIRCUIT_BASS3, f"{timer_prefix}_{day}_Slot3"))
+            for slot_idx in range(1, max_slots + 1):
+                suffix = "" if slot_idx == 1 else f"_Slot{slot_idx}"
+                subs.append((CIRCUIT_BASS3, f"{timer_prefix}_{day}{suffix}"))
 
         super().__init__(
             coordinator=coordinator,
@@ -309,6 +312,7 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
             unique_id_suffix=f"bass3_{timer_prefix.lower()}_weekly_schedule",
         )
         self._timer_prefix = timer_prefix
+        self._max_slots = max_slots
 
     def _format_slot(self, day: str, slot_num: int) -> str | None:
         """Format a single slot (1, 2, or 3) for a given day as 'HH:MM - HH:MM'."""
@@ -348,7 +352,7 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
     def _parse_day_slot_count(
         self, slots_msg: dict[str, Any], day: str, *, default: int = 1
     ) -> int:
-        """Parse active slot count (0..3) for a day, ignoring bools and invalid values."""
+        """Parse active slot count (0..self._max_slots) for a day, ignoring bools and invalid values."""
         short_key = DAY_SHORT_KEYS[day]
         raw_count = slots_msg.get(short_key)
         if raw_count is None or isinstance(raw_count, bool):
@@ -359,7 +363,7 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
             )
         except (ValueError, TypeError):
             return default
-        return parsed if 0 <= parsed <= 3 else default
+        return parsed if 0 <= parsed <= self._max_slots else default
 
     def _get_day_slots(self, day: str) -> list[str]:
         """Return list of formatted active slots for the given day."""
@@ -390,7 +394,7 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return structured weekly schedule from Monday to Sunday with Slot 1..3 and active slot counts."""
+        """Return structured weekly schedule from Monday to Sunday with active slot counts."""
         slots_msg = (
             self.coordinator.get_message(CIRCUIT_BASS3, f"{self._timer_prefix}_Slots")
             or {}
@@ -398,12 +402,15 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
         schedule_dict: dict[str, dict[str, Any]] = {}
         for day in WEEKDAYS_LIST:
             active_count = self._parse_day_slot_count(slots_msg, day)
-            schedule_dict[day] = {
+            day_entry: dict[str, Any] = {
                 "active_slots": active_count,
                 "Slot 1": self._format_slot(day, 1) if active_count >= 1 else None,
                 "Slot 2": self._format_slot(day, 2) if active_count >= 2 else None,
                 "Slot 3": self._format_slot(day, 3) if active_count >= 3 else None,
             }
+            for s_idx in range(4, active_count + 1):
+                day_entry[f"Slot {s_idx}"] = self._format_slot(day, s_idx)
+            schedule_dict[day] = day_entry
         return {
             "timer_prefix": self._timer_prefix,
             "weekly_schedule": schedule_dict,

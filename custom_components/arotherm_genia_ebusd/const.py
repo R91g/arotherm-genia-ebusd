@@ -286,8 +286,10 @@ for _day in (
     "Sunday",
 ):
     MESSAGE_ALIASES[f"z1timer_{_day.lower()}_passive"] = f"Z1Timer_{_day}"
-    MESSAGE_ALIASES[f"z1timer_{_day.lower()}_slot2_passive"] = f"Z1Timer_{_day}_Slot2"
-    MESSAGE_ALIASES[f"z1timer_{_day.lower()}_slot3_passive"] = f"Z1Timer_{_day}_Slot3"
+    for _slot_idx in range(2, 13):
+        MESSAGE_ALIASES[f"z1timer_{_day.lower()}_slot{_slot_idx}_passive"] = (
+            f"Z1Timer_{_day}_Slot{_slot_idx}"
+        )
 
 # eBUS Scan address mapping for passive hardware & software version detection
 SCAN_ADDRESS_TO_DEVICE_KEY: dict[str, str] = {
@@ -487,6 +489,18 @@ TIMER_CIRCUIT_PREFIXES: dict[str, str] = {
     "cooling": "CoolingTimer",
     "circulation": "CirculationTimer",
     "silent": "SilentTimer",
+}
+
+# Empirically verified via b5 55 a3 timer config & a5 slot probes on BASS3/CTLV2:
+# Heating (00), Cooling (01), and Silent Mode (04) support up to 12 slots/day (0x00..0x0b);
+# DHW (02) and Circulation (03) support up to 3 slots/day (0x00..0x02).
+DEFAULT_MAX_TIMER_SLOTS = 3
+MAX_SLOTS_BY_TIMER_PREFIX: dict[str, int] = {
+    "Z1Timer": 12,
+    "CoolingTimer": 12,
+    "HwcTimer": 3,
+    "CirculationTimer": 3,
+    "SilentTimer": 12,
 }
 
 # Essential eBUSd messages for Initial Staggered Hydration and No-MiGo Fallback Polling (/get queue)

@@ -84,6 +84,7 @@ from .const import (
     DEFAULT_HOLIDAY_TEMP,
     DEFAULT_INDOOR_MODEL,
     DEFAULT_MANUFACTURER,
+    DEFAULT_MAX_TIMER_SLOTS,
     DEFAULT_MQTT_PREFIX,
     DEFAULT_OUTDOOR_MODEL,
     DEFAULT_QUICK_VETO_BOOST_DELTA,
@@ -131,6 +132,7 @@ from .const import (
     ISSUE_OUTDATED_HMUX0_CSV,
     ISSUE_OUTDATED_VWZIO_CSV,
     MANUFACTURER_VAILLANT,
+    MAX_SLOTS_BY_TIMER_PREFIX,
     MESSAGE_ALIASES,
     OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
     OUTDOOR_B516_ENERGY_MESSAGES,
@@ -3447,6 +3449,7 @@ class SaunierGeniaCoordinator:
             slots_data = self.get_message(CIRCUIT_BASS3, f"{prefix}_Slots")
             if not isinstance(slots_data, dict):
                 continue
+            max_slots = MAX_SLOTS_BY_TIMER_PREFIX.get(prefix, DEFAULT_MAX_TIMER_SLOTS)
             for day in WEEKDAYS_LIST:
                 short_key = DAY_SHORT_KEYS[day]
                 raw_count = slots_data.get(short_key)
@@ -3456,9 +3459,8 @@ class SaunierGeniaCoordinator:
                     slot_count = int(float(raw_count))
                 except (TypeError, ValueError):
                     continue
-                for slot_idx, suffix in ((1, ""), (2, "_Slot2"), (3, "_Slot3")):
-                    if slot_count < slot_idx:
-                        continue
+                for slot_idx in range(1, min(slot_count, max_slots) + 1):
+                    suffix = "" if slot_idx == 1 else f"_Slot{slot_idx}"
                     msg_name = f"{prefix}_{day}{suffix}"
                     if not only_if_missing or not self.has_message(
                         CIRCUIT_BASS3, msg_name

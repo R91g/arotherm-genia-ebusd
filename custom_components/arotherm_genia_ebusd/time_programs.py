@@ -24,7 +24,9 @@ from .const import (
     CIRCUIT_BASS3,
     CIRCUIT_GLOBAL,
     DAY_SHORT_KEYS,
+    DEFAULT_MAX_TIMER_SLOTS,
     DOMAIN,
+    MAX_SLOTS_BY_TIMER_PREFIX,
     TEN_MINUTE_STEP_CONTROLLER_CIRCUITS,
     WEEKDAYS_LIST,
 )
@@ -32,7 +34,7 @@ from .coordinator import SaunierGeniaCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-MAX_SLOTS_PER_DAY = 3
+MAX_SLOTS_PER_DAY = DEFAULT_MAX_TIMER_SLOTS
 WRITE_PACING_SECONDS = 0.6
 READBACK_SETTLE_SECONDS = 0.5
 READBACK_STEP_DELAY_SECONDS = 0.3
@@ -50,6 +52,7 @@ class TimeProgramSpec:
     program: str
     circuit_type: str
     has_temperature: bool
+    max_slots: int = DEFAULT_MAX_TIMER_SLOTS
     optional_temperature: bool = False
     shared_temperature: bool = False
     temp_field: str | None = None
@@ -64,6 +67,7 @@ TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
         program="Z1Timer",
         circuit_type="heating",
         has_temperature=True,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["Z1Timer"],
         temp_field="temp",
         min_temp=5.0,
         max_temp=30.0,
@@ -77,6 +81,7 @@ TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
         # and days. When a write omits `temperature`, we send '-' (0xFFFF) so the
         # controller updates the time windows without mutating HwcTempDesired.
         has_temperature=True,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["HwcTimer"],
         optional_temperature=True,
         shared_temperature=True,
         temp_field="temp",
@@ -89,6 +94,7 @@ TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
         program="CoolingTimer",
         circuit_type="cooling",
         has_temperature=True,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["CoolingTimer"],
         temp_field="cooling_temp",
         min_temp=15.0,
         max_temp=30.0,
@@ -99,12 +105,14 @@ TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
         program="CirculationTimer",
         circuit_type="circulation",
         has_temperature=False,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["CirculationTimer"],
         aliases=("cc", "circulation", "cctimer"),
     ),
     TimeProgramSpec(
         program="SilentTimer",
         circuit_type="silent",
         has_temperature=False,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["SilentTimer"],
         aliases=("silent",),
     ),
 )
@@ -327,9 +335,12 @@ def _parse_slot_from_message(
 
 
 def _parse_slot_count(
-    slots_msg: dict[str, Any] | None, day_canonical: str
+    slots_msg: dict[str, Any] | None,
+    day_canonical: str,
+    *,
+    max_slots: int = MAX_SLOTS_PER_DAY,
 ) -> int | None:
-    """Extract the 0..3 active slot count for a weekday from <prefix>_Slots."""
+    """Extract the 0..max_slots active slot count for a weekday from <prefix>_Slots."""
     if not slots_msg:
         return None
     raw = slots_msg.get(DAY_SHORT_KEYS[day_canonical])
@@ -339,7 +350,7 @@ def _parse_slot_count(
         count = int(float(raw)) if isinstance(raw, str) else int(raw)
     except (TypeError, ValueError):
         return None
-    return count if 0 <= count <= MAX_SLOTS_PER_DAY else None
+    return count if 0 <= count <= max_slots else None
 
 
 def _slot_message_name(prefix: str, day_canonical: str, slot_index: int) -> str:
@@ -451,10 +462,11 @@ def validate_slots(
     minute_step: int = 1,
     controller_circuit: str | None = None,
 ) -> list[ParsedTimeSlot]:
-    """Validate 0..3 slots in HH:MM format with no overlaps and valid temperatures."""
-    if len(raw_slots) > MAX_SLOTS_PER_DAY:
+    """Validate 0..spec.max_slots slots in HH:MM format with no overlaps and valid temperatures."""
+    if len(raw_slots) > spec.max_slots:
         raise HomeAssistantError(
-            f"Too many slots ({len(raw_slots)}): at most {MAX_SLOTS_PER_DAY} slots per day are supported."
+            f"Too many slots ({len(raw_slots)}) for {spec.program}: "
+            f"at most {spec.max_slots} slots per day are supported."
         )
 
     parsed: list[ParsedTimeSlot] = []
@@ -574,7 +586,7 @@ async def async_handle_read_time_program(
 
     for day_canonical in WEEKDAYS_LIST:
         day_lower = day_canonical.lower()
-        count = _parse_slot_count(slots_msg, day_canonical)
+        count = _parse_slot_count(slots_msg, day_canonical, max_slots=spec.max_slots)
         if count is None:
             days_result[day_lower] = []
             incomplete_days.append(day_lower)
@@ -617,6 +629,7 @@ async def async_handle_read_time_program(
         "program": spec.program,
         "circuit": coordinator.active_controller_circuit,
         "temperature": spec.has_temperature,
+        "max_slots": spec.max_slots,
         "days": days_result,
     }
     if incomplete_days:
@@ -740,7 +753,9 @@ async def async_handle_write_time_program(
 
         for day_canonical in target_days:
             day_lower = day_canonical.lower()
-            actual_count = _parse_slot_count(readback_slots_msg, day_canonical)
+            actual_count = _parse_slot_count(
+                readback_slots_msg, day_canonical, max_slots=spec.max_slots
+            )
             if actual_count != total_slots:
                 coordinator.async_invalidate_active_slots(spec.program, day_canonical)
                 raise HomeAssistantError(
