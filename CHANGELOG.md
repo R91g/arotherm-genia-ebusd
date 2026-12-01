@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.1-beta.4] - 2026-12-01
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.4.1-beta.4` CSVs (including `Slot4`–`Slot12` for Heating/Cooling/Silent weekly schedules on all 8 controller CSVs and `HMUStatusCode` `272 = building_circuit_head_limit_active` on `08.hmux0.csv` / `08.hmu*.csv`), run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.4.1-beta.4 --reload
+> ```
+
+### Added
+- **Up to 12 Daily Weekly Schedule Slots for Heating, Cooling, and Silent Mode (`citoki/ebusd-time-program#18`):**
+  - Empirically verified exact `b5 55` hardware slot limits via live `b5 55 a3` timer configuration and `b5 55 a5` slot reads: **12 slots/day** (`0x00`..`0x0b`) for `Z1Timer`, `CoolingTimer`, and `SilentTimer`, and **3 slots/day** (`0x00`..`0x02`) for `HwcTimer` and `CirculationTimer`.
+  - Added on-demand `r;u` and `w` definitions for `_Slot4`..`_Slot12` on `Z1Timer`, `CoolingTimer`, and `SilentTimer` (plus passive `Z1Timer_*_Slot4..12_Passive` eavesdropping rows) across all 8 controller CSVs (`15.{bass2,bass3,basv2,basv3,ctls2,ctls3,ctlv2,ctlv3}.csv`), with zero extra bus polling for setups using ≤ 3 slots.
+  - Updated `read_time_program`, `write_time_program`, `set_weekly_timer`, coordinator timer hydration, schedule calendars, and weekly schedule summary sensors (`Slot 4`..`Slot N` attributes when active) to enforce per-program hardware limits (12 vs 3), fixing controllers with > 3 heating slots/day getting stuck in `incomplete` state.
+  - Added an additive `"max_slots"` field (`12` or `3`) to the `read_time_program` service response so frontend cards can discover per-program limits dynamically.
+- **Outdoor Unit Status Code `S.272` (`building_circuit_head_limit_active`, ref #19):**
+  - Added `272=building_circuit_head_limit_active` (*Building circuit: Remaining feed head limit active*) to `08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `HMU_STATUS_CODES` (non-fault), `icons.json` (`mdi:gauge-full`), and all 6 locales (`en`, `de`, `es`, `fr`, `it`, `pt`).
+
+### Fixed
+- **Multi-Signal Defrost Detection When `S.272` Displaces `S.516` into Slot 2 (ref #19):**
+  - On `HMUX0` units where `S.272` is active concurrently during a defrost cycle, `b5 03 0003` sorts status codes numerically so `272` (`10 01`) occupies Slot 1 and `516` (`04 02`, `deicing_active`) shifts to Slot 2 in the trailing `data` bytes.
+  - Hardened `coordinator.is_defrost_active` (shared by `binary_sensor.defrost_active` and `climate` `hvac_action: defrosting`) to detect defrost from any of: `HMUStatusCode` slot 1 (`516` / `deicing_active`), `HMUStatusCode` slots 2–5 (`0402` LE UIN16 in `data`), `PowerStatus` (`defrost` / `4`), or `StateCompressor.mode_flags == 110`.
+
+---
+
 ## [1.4.1-beta.3] - 2026-11-30
 
 > [!IMPORTANT]
