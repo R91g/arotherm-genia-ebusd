@@ -3934,71 +3934,21 @@ class TestCoordinatorLogic(unittest.TestCase):
         entry.options = {CONF_ENABLE_EBUSD_TCP: True}
         coord = SaunierGeniaCoordinator(MagicMock(), entry)
 
-        # 1. Missing definitions in controller & outdoor CSVs -> ERR: element not found
+        # 1. Missing v1.4.1 signatures in controller & outdoor CSVs -> repairs raised
         tcp_responses_outdated = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 15: slave #12, scanned "MF=Vaillant;ID=BASS3;SW=0708;HW=4304", loaded "vaillant/15.bass3.csv"\n',
             b"\n",
-            # find HwcLegionellaDay -> missing
+            # find Z1Timer_Monday_Slot12 -> missing (pre-v1.4.1)
             b"ERR: element not found\n",
             b"\n",
-            # find SilentTimer_Slots -> missing
+            # find HwcOperatingMode -> missing (pre-v1.4.1)
             b"ERR: element not found\n",
             b"\n",
-            # find VentilationBoost -> missing
-            b"ERR: element not found\n",
-            b"\n",
-            # find Z1QuickVetoEndTime -> missing
-            b"ERR: element not found\n",
-            b"\n",
-            # find Hc1CoolingEnabled -> missing
-            b"ERR: element not found\n",
-            b"\n",
-            # find PrEnergySumTotal -> missing (v1.4.0)
-            b"ERR: element not found\n",
-            b"\n",
-            # find SolarPump / Z1Timer_Monday_Slot12 / GatewayLpcSignal -> missing (v1.4.1)
-            b"ERR: element not found\n",
-            b"\n",
-            b"ERR: element not found\n",
-            b"\n",
-            b"ERR: element not found\n",
-            b"\n",
-            # find -f CirculationTimer_Monday -> legacy IGN:2 without ffff
-            b"w,bass3,CirculationTimer_Monday,Timer,,15,b555,a600030000,ign_end,m,IGN:2,,,\n",
-            b"\n",
-            # find CompressorSilentOperationLevel -> missing
-            b"ERR: element not found\n",
-            b"\n",
-            # find RunDataElectricPowerConsumption -> present
-            b"hmux0 RunDataElectricPowerConsumption = 450\n",
-            b"\n",
-            # find RunStatsAuxHeaterSwitches -> missing
-            b"ERR: element not found\n",
-            b"\n",
-            # find SubcoolingTemp -> missing
-            b"ERR: element not found\n",
-            b"\n",
-            # find RunStatsCondensateTrayHeaterHours -> missing (v1.4.0)
-            b"ERR: element not found\n",
-            b"\n",
-            # find RunStatsHwcValveSwitches -> missing (v1.4.0)
-            b"ERR: element not found\n",
-            b"\n",
-            # find HwcOperatingMode / StatusHistory / BuildingPumpModulation -> missing (v1.4.1)
-            b"ERR: element not found\n",
-            b"\n",
-            b"ERR: element not found\n",
-            b"\n",
-            b"ERR: element not found\n",
-            b"\n",
-            # find -f HMUStatusCode -> missing 272=building_circuit_head_limit_active (v1.4.1)
+            # find -f HMUStatusCode -> missing 272=building_circuit_head_limit_active
             b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active,,\n",
-            b"\n",
-            # find -F type,circuit,name Status02 -> passive u
-            b"u,hmux0,Status02\n",
             b"\n",
         ]
         mock_reader = AsyncMock()
@@ -4013,25 +3963,8 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertEqual(coord.get_str(CIRCUIT_GLOBAL, "scan", "value"), "finished")
         self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
-        mock_writer.write.assert_any_call(b"find HwcLegionellaDay\n")
-        mock_writer.write.assert_any_call(b"find SilentTimer_Slots\n")
-        mock_writer.write.assert_any_call(b"find VentilationBoost\n")
-        mock_writer.write.assert_any_call(b"find Z1QuickVetoEndTime\n")
-        mock_writer.write.assert_any_call(b"find Hc1CoolingEnabled\n")
-        mock_writer.write.assert_any_call(b"find PrEnergySumTotal\n")
-        mock_writer.write.assert_any_call(b"find SolarPump\n")
         mock_writer.write.assert_any_call(b"find Z1Timer_Monday_Slot12\n")
-        mock_writer.write.assert_any_call(b"find GatewayLpcSignal\n")
-        mock_writer.write.assert_any_call(b"find -f CirculationTimer_Monday\n")
-        mock_writer.write.assert_any_call(b"find CompressorSilentOperationLevel\n")
-        mock_writer.write.assert_any_call(b"find RunDataElectricPowerConsumption\n")
-        mock_writer.write.assert_any_call(b"find RunStatsAuxHeaterSwitches\n")
-        mock_writer.write.assert_any_call(b"find SubcoolingTemp\n")
-        mock_writer.write.assert_any_call(b"find RunStatsCondensateTrayHeaterHours\n")
-        mock_writer.write.assert_any_call(b"find RunStatsHwcValveSwitches\n")
         mock_writer.write.assert_any_call(b"find HwcOperatingMode\n")
-        mock_writer.write.assert_any_call(b"find StatusHistory\n")
-        mock_writer.write.assert_any_call(b"find BuildingPumpModulation\n")
         mock_writer.write.assert_any_call(b"find -f HMUStatusCode\n")
         mock_writer.write.assert_any_call(b"quit\n")
 
@@ -4042,47 +3975,11 @@ class TestCoordinatorLogic(unittest.TestCase):
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 15: slave #12, scanned "MF=Vaillant;ID=BASS3;SW=0708;HW=4304", loaded "vaillant/15.bass3.csv"\n',
             b"\n",
-            b"bass3 HwcLegionellaDay = off\n",
-            b"\n",
-            b"bass3 SilentTimer_Slots = 0\n",
-            b"\n",
-            b"bass3 VentilationBoost = off\n",
-            b"\n",
-            b"bass3 Z1QuickVetoEndTime = 00:00:00\n",
-            b"\n",
-            b"bass3 Hc1CoolingEnabled = on\n",
-            b"\n",
-            b"bass3 PrEnergySumTotal = 1234\n",
-            b"\n",
-            b"bass3 SolarPump = off\n",
-            b"\n",
             b"bass3 Z1Timer_Monday_Slot12 = 0;0;0;0;0\n",
-            b"\n",
-            b"bass3 GatewayLpcSignal = absent\n",
-            b"\n",
-            b"w,bass3,CirculationTimer_Monday,Timer,,15,b555,a600030000,ign_end,m,HEX:2,=ffff,,\n",
-            b"\n",
-            b"hmux0 CompressorSilentOperationLevel = 0\n",
-            b"\n",
-            b"hmux0 RunDataElectricPowerConsumption = 450\n",
-            b"\n",
-            b"hmux0 RunStatsAuxHeaterSwitches = 8\n",
-            b"\n",
-            b"hmux0 SubcoolingTemp = 3.5\n",
-            b"\n",
-            b"hmux0 RunStatsCondensateTrayHeaterHours = 12\n",
-            b"\n",
-            b"hmux0 RunStatsHwcValveSwitches = 189\n",
             b"\n",
             b"hmux0 HwcOperatingMode = eco\n",
             b"\n",
-            b"hmux0 StatusHistory = 0\n",
-            b"\n",
-            b"hmux0 BuildingPumpModulation = 70.0\n",
-            b"\n",
             b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
-            b"\n",
-            b"u,hmux0,Status02\n",
             b"\n",
         ]
         mock_reader2 = AsyncMock()
@@ -4099,58 +3996,22 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
 
-        # 3. Only CirculationTimer_Monday missing =ffff padding -> outdated_controller_csv raised
-        tcp_responses_only_ffff_missing = [
+        # 3. Only HMUStatusCode missing S.272 (e.g. v1.4.1-beta.3) -> outdated_hmux0_csv raised, controller stays clear
+        tcp_responses_only_s272_missing = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 15: slave #12, scanned "MF=Vaillant;ID=BASS3;SW=0708;HW=4304", loaded "vaillant/15.bass3.csv"\n',
             b"\n",
-            b"bass3 HwcLegionellaDay = off\n",
-            b"\n",
-            b"bass3 SilentTimer_Slots = 0\n",
-            b"\n",
-            b"bass3 VentilationBoost = off\n",
-            b"\n",
-            b"bass3 Z1QuickVetoEndTime = 00:00:00\n",
-            b"\n",
-            b"bass3 Hc1CoolingEnabled = on\n",
-            b"\n",
-            b"bass3 PrEnergySumTotal = 1234\n",
-            b"\n",
-            b"bass3 SolarPump = off\n",
-            b"\n",
             b"bass3 Z1Timer_Monday_Slot12 = 0;0;0;0;0\n",
-            b"\n",
-            b"bass3 GatewayLpcSignal = absent\n",
-            b"\n",
-            b"w,bass3,CirculationTimer_Monday,Timer,,15,b555,a600030000,ign_end,m,IGN:2,,,\n",
-            b"\n",
-            b"hmux0 CompressorSilentOperationLevel = 0\n",
-            b"\n",
-            b"hmux0 RunDataElectricPowerConsumption = 450\n",
-            b"\n",
-            b"hmux0 RunStatsAuxHeaterSwitches = 8\n",
-            b"\n",
-            b"hmux0 SubcoolingTemp = 3.5\n",
-            b"\n",
-            b"hmux0 RunStatsCondensateTrayHeaterHours = 12\n",
-            b"\n",
-            b"hmux0 RunStatsHwcValveSwitches = 189\n",
             b"\n",
             b"hmux0 HwcOperatingMode = eco\n",
             b"\n",
-            b"hmux0 StatusHistory = 0\n",
-            b"\n",
-            b"hmux0 BuildingPumpModulation = 70.0\n",
-            b"\n",
-            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
-            b"\n",
-            b"u,hmux0,Status02\n",
+            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active;516=deicing_active,,\n",
             b"\n",
         ]
         mock_reader3 = AsyncMock()
-        mock_reader3.readline = AsyncMock(side_effect=tcp_responses_only_ffff_missing)
+        mock_reader3.readline = AsyncMock(side_effect=tcp_responses_only_s272_missing)
         mock_writer3 = MagicMock()
         mock_writer3.drain = AsyncMock()
         mock_writer3.wait_closed = AsyncMock()
@@ -4160,7 +4021,8 @@ class TestCoordinatorLogic(unittest.TestCase):
         ):
             asyncio.run(coord._async_fetch_ebusd_tcp_info())
 
-        self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+        self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+        self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
 
     def test_real_coordinator_dhw_boost_persistence_across_restart(self) -> None:
         """Verify forced DHW boost elevation persists across restarts, updates on manual override, and restores offline expiry."""

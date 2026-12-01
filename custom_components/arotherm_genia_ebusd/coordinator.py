@@ -4001,7 +4001,7 @@ class SaunierGeniaCoordinator:
         writer: asyncio.StreamWriter,
         loaded_csv_devices: list[dict[str, str]],
     ) -> None:
-        """Verify loaded CSV definitions using eBUSd TCP `find` (zero bus traffic)."""
+        """Verify loaded CSV definitions against the latest v1.4.1 signatures via eBUSd TCP `find` (zero bus traffic)."""
         has_ctrl_csv = any("15." in d["csv"] for d in loaded_csv_devices)
         has_outdoor_csv = any("08." in d["csv"] for d in loaded_csv_devices)
         has_vwzio_csv = any("76." in d["csv"] for d in loaded_csv_devices)
@@ -4016,19 +4016,6 @@ class SaunierGeniaCoordinator:
                 return None
             return resp[0]
 
-        async def _tcp_find_types(msg_name: str) -> list[tuple[str, str, str]]:
-            writer.write(f"find -F type,circuit,name {msg_name}\n".encode("ascii"))
-            await writer.drain()
-            resp = await self._async_read_tcp_block(reader, timeout=2.0)
-            rows: list[tuple[str, str, str]] = []
-            for line in resp:
-                if not line or line.upper().startswith("ERR:") or "," not in line:
-                    continue
-                parts = [p.strip().lower() for p in line.split(",", 2)]
-                if len(parts) == 3 and parts[0]:
-                    rows.append((parts[0], parts[1], parts[2]))
-            return rows
-
         async def _tcp_find_defs(msg_name: str) -> list[str]:
             writer.write(f"find -f {msg_name}\n".encode("ascii"))
             await writer.drain()
@@ -4039,48 +4026,14 @@ class SaunierGeniaCoordinator:
                 if line and not line.upper().startswith("ERR:") and "," in line
             ]
 
+        # 1. Controller CSVs (15.*.csv) — latest v1.4.1 signature: 12-slot Z1Timer_Monday_Slot12
         if has_ctrl_csv:
-            ctrl_probe_names = (
-                ("HwcLegionellaDay", "hwclegionelladay"),
-                ("SilentTimer_Slots", "silenttimer_slots"),
-                ("VentilationBoost", "ventilationboost"),
-                ("Z1QuickVetoEndTime", "z1quickvetoendtime"),
-                ("Hc1CoolingEnabled", "hc1coolingenabled"),
-                ("PrEnergySumTotal", "prenergysumtotal"),
-                ("SolarPump", "solarpump"),
-                ("Z1Timer_Monday_Slot12", "z1timer_monday_slot12"),
-                ("GatewayLpcSignal", "gatewaylpcsignal"),
-            )
-            ctrl_results = [
-                (key, await _tcp_find(name)) for name, key in ctrl_probe_names
-            ]
-            has_ctrl_err = False
-            for key, resp in ctrl_results:
-                if self._is_missing_element_err(resp):
-                    self._missing_controller_registers.add(key)
-                    has_ctrl_err = True
-                elif resp is not None and not resp.startswith("ERR:"):
-                    self._missing_controller_registers.discard(key)
-
-            # Verify v1.3.2+ 0xFFFF trailing padding on CirculationTimer/SilentTimer writes
-            circ_write_defs = [
-                line
-                for line in await _tcp_find_defs("CirculationTimer_Monday")
-                if len(line.split(",", 3)) >= 4
-                and line.split(",", 3)[0].strip().lower().startswith("w")
-                and line.split(",", 3)[1].strip().lower() in CONTROLLER_CIRCUITS
-                and line.split(",", 3)[2].strip().lower() == "circulationtimer_monday"
-            ]
-            if circ_write_defs:
-                if any("ffff" in row.lower() for row in circ_write_defs):
-                    self._missing_controller_registers.discard("circulationtimer_ffff")
-                else:
-                    self._missing_controller_registers.add("circulationtimer_ffff")
-                    has_ctrl_err = True
-
-            if has_ctrl_err:
+            ctrl_resp = await _tcp_find("Z1Timer_Monday_Slot12")
+            if self._is_missing_element_err(ctrl_resp):
+                self._missing_controller_registers.add("z1timer_monday_slot12")
                 self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
-            elif all(resp is not None for _key, resp in ctrl_results):
+            elif ctrl_resp is not None and not ctrl_resp.startswith("ERR:"):
+                self._missing_controller_registers.clear()
                 for c in CONTROLLER_CIRCUITS:
                     self._state.pop((c, "Z1HolidayTemp"), None)
                     self._state.pop((c, "z1holidaytemp"), None)
@@ -4088,11 +4041,12 @@ class SaunierGeniaCoordinator:
                     self._state.pop((c, "z1daytemp"), None)
                     self._canonical_names.pop((c, "z1holidaytemp"), None)
                     self._canonical_names.pop((c, "z1daytemp"), None)
-                if not self._missing_controller_registers:
-                    self._async_set_repair_issue(
-                        ISSUE_OUTDATED_CONTROLLER_CSV, active=False
-                    )
+                self._async_set_repair_issue(
+                    ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                )
 
+        # 2. Outdoor CSVs (08.hmux0.csv / 08.hmu*.csv) — latest v1.4.1 signatures:
+        #    HwcOperatingMode + HMUStatusCode 272=building_circuit_head_limit_active
         if has_outdoor_csv:
             is_hmux0_csv = any(
                 "hmux0" in d["csv"].lower() or d["id"].lower() == "hmux0"
@@ -4101,61 +4055,23 @@ class SaunierGeniaCoordinator:
             outdoor_issue = (
                 ISSUE_OUTDATED_HMUX0_CSV if is_hmux0_csv else ISSUE_OUTDATED_HMU_CSV
             )
-            out_probes = [
-                await _tcp_find("CompressorSilentOperationLevel"),
-                await _tcp_find("RunDataElectricPowerConsumption"),
-            ]
-            silent_resp = out_probes[0]
             active_out_circuits = (
                 (CIRCUIT_HMUX0,) if is_hmux0_csv else (CIRCUIT_HMU, CIRCUIT_HMU00)
             )
-            if self._is_missing_element_err(silent_resp):
-                self._missing_outdoor_silent_circuits.update(active_out_circuits)
-            elif silent_resp is not None and not silent_resp.startswith("ERR:"):
-                for c_out in active_out_circuits:
-                    self._missing_outdoor_silent_circuits.discard(c_out)
+            target_missing_set = (
+                self._missing_hmux0_registers
+                if is_hmux0_csv
+                else self._missing_hmu_registers
+            )
 
-            # Verify v1.3.2+ / v1.4.0+ / v1.4.1+ registers on 08.hmux0.csv and 08.hmu*.csv
-            has_hmux0_reg_err = False
-            has_hmu_reg_err = False
-            if is_hmux0_csv:
-                for name, key in (
-                    ("RunStatsAuxHeaterSwitches", "runstatsauxheaterswitches"),
-                    ("SubcoolingTemp", "subcoolingtemp"),
-                    (
-                        "RunStatsCondensateTrayHeaterHours",
-                        "runstatscondensatetrayheaterhours",
-                    ),
-                    ("RunStatsHwcValveSwitches", "runstatshwcvalveswitches"),
-                    ("HwcOperatingMode", "hwcoperatingmode"),
-                    ("StatusHistory", "statushistory"),
-                    ("BuildingPumpModulation", "buildingpumpmodulation"),
-                ):
-                    probe_resp = await _tcp_find(name)
-                    if self._is_missing_element_err(probe_resp):
-                        self._missing_hmux0_registers.add(key)
-                        has_hmux0_reg_err = True
-                    elif probe_resp is not None and not probe_resp.startswith("ERR:"):
-                        self._missing_hmux0_registers.discard(key)
-            else:
-                for name, key in (
-                    (
-                        "RunStatsCondensateTrayHeaterHours",
-                        "runstatscondensatetrayheaterhours",
-                    ),
-                    ("PrEnergyElectricHc", "prenergyelectrichc"),
-                    ("SubcoolingTemp", "subcoolingtemp"),
-                    ("HwcOperatingMode", "hwcoperatingmode"),
-                    ("StatusHistory", "statushistory"),
-                ):
-                    probe_resp = await _tcp_find(name)
-                    if self._is_missing_element_err(probe_resp):
-                        self._missing_hmu_registers.add(key)
-                        has_hmu_reg_err = True
-                    elif probe_resp is not None and not probe_resp.startswith("ERR:"):
-                        self._missing_hmu_registers.discard(key)
+            hwc_mode_resp = await _tcp_find("HwcOperatingMode")
+            has_outdoor_err = False
+            if self._is_missing_element_err(hwc_mode_resp):
+                target_missing_set.add("hwcoperatingmode")
+                has_outdoor_err = True
+            elif hwc_mode_resp is not None and not hwc_mode_resp.startswith("ERR:"):
+                target_missing_set.discard("hwcoperatingmode")
 
-            # Verify v1.4.1+ HMUStatusCode 272=building_circuit_head_limit_active
             status_code_defs = [
                 line
                 for line in await _tcp_find_defs("HMUStatusCode")
@@ -4163,99 +4079,43 @@ class SaunierGeniaCoordinator:
                 and line.split(",", 3)[1].strip().lower() in active_out_circuits
                 and line.split(",", 3)[2].strip().lower() == "hmustatuscode"
             ]
+            has_s272_checked = False
             if status_code_defs:
-                has_s272 = any(
+                has_s272_checked = True
+                if any(
                     "building_circuit_head_limit_active" in row.lower()
                     for row in status_code_defs
-                )
-                target_missing_set = (
-                    self._missing_hmux0_registers
-                    if is_hmux0_csv
-                    else self._missing_hmu_registers
-                )
-                if has_s272:
+                ):
                     target_missing_set.discard("hmustatuscode_s272")
                 else:
                     target_missing_set.add("hmustatuscode_s272")
-                    if is_hmux0_csv:
-                        has_hmux0_reg_err = True
-                    else:
-                        has_hmu_reg_err = True
+                    has_outdoor_err = True
 
-            # Verify passive-only (u) v1.3.1+ definitions on diagnostic/status frames
-            outdoor_diag_msg = "Status02" if is_hmux0_csv else "RunDataDiag000b"
-            diag_rows = [
-                row
-                for row in await _tcp_find_types(outdoor_diag_msg)
-                if row[1] in active_out_circuits and row[2] == outdoor_diag_msg.lower()
-            ]
-            has_active_diag_poll = any(row[0].startswith("r") for row in diag_rows)
-            if has_active_diag_poll:
-                self._active_poll_legacy_outdoor_circuits.update(active_out_circuits)
-            elif diag_rows:
-                for c_out in active_out_circuits:
-                    self._active_poll_legacy_outdoor_circuits.discard(c_out)
-
-            # Verify v1.3.2+ field updates (8=venting / UCH,2) on 08.hmu*.csv
-            has_legacy_hmu_fields = False
-            if not is_hmux0_csv:
-                hmu_status_defs = [
-                    line
-                    for line in await _tcp_find_defs("Status01")
-                    if len(line.split(",", 3)) >= 4
-                    and line.split(",", 3)[1].strip().lower() in active_out_circuits
-                    and line.split(",", 3)[2].strip().lower() == "status01"
-                ]
-                if hmu_status_defs:
-                    if any("venting" in row.lower() for row in hmu_status_defs):
-                        for c_out in active_out_circuits:
-                            self._legacy_hmu_field_circuits.discard(c_out)
-                    else:
-                        self._legacy_hmu_field_circuits.update(active_out_circuits)
-                        has_legacy_hmu_fields = True
-
-            if (
-                any(self._is_missing_element_err(r) for r in out_probes)
-                or has_active_diag_poll
-                or has_hmux0_reg_err
-                or has_hmu_reg_err
-                or has_legacy_hmu_fields
-            ):
+            if has_outdoor_err:
                 self._async_set_repair_issue(outdoor_issue, active=True)
-            elif all(r is not None and not r.startswith("ERR:") for r in out_probes):
-                if is_hmux0_csv:
-                    has_legacy = self._has_hmux0_csv_incompatibility()
-                else:
-                    has_legacy = any(
-                        self._has_hmu_csv_incompatibility(c_out)
-                        for c_out in (CIRCUIT_HMU, CIRCUIT_HMU00)
-                    )
-                if not has_legacy:
-                    self._async_set_repair_issue(outdoor_issue, active=False)
-
-        if has_vwzio_csv:
-            vwzio_rows = [
-                row
-                for row in await _tcp_find_types("SecondaryCircuitStatus")
-                if row[1] == CIRCUIT_VWZIO and row[2] == "secondarycircuitstatus"
-            ]
-            if vwzio_rows:
-                self._legacy_vwzio_active_poll = any(
-                    row[0].startswith("r") for row in vwzio_rows
-                )
-            vwzio_probe_ok = False
-            for name, key in (
-                ("ImmersionHeaterPower", "immersionheaterpower"),
-                ("RunStatsHwcValveSwitches", "runstatshwcvalveswitches"),
-                ("RunDataBackupHeaterPower", "rundatabackupheaterpower"),
+            elif (
+                hwc_mode_resp is not None
+                and not hwc_mode_resp.startswith("ERR:")
+                and has_s272_checked
             ):
-                vwz_resp = await _tcp_find(name)
-                if self._is_missing_element_err(vwz_resp):
-                    self._missing_vwzio_registers.add(key)
-                elif vwz_resp is not None and not vwz_resp.startswith("ERR:"):
-                    self._missing_vwzio_registers.discard(key)
-                    vwzio_probe_ok = True
-            # Verify v1.4.1+ SetMode hwcflowtempdesired D1C fix on 76.vwzio*.csv
+                target_missing_set.clear()
+                for c_out in active_out_circuits:
+                    self._missing_outdoor_silent_circuits.discard(c_out)
+                    self._active_poll_legacy_outdoor_circuits.discard(c_out)
+                    self._legacy_hmu_field_circuits.discard(c_out)
+                self._async_set_repair_issue(outdoor_issue, active=False)
+
+        # 3. Hydraulic interface CSVs (76.vwzio.csv / 76.vwzio.HW0504.csv) — latest v1.4.1 signatures:
+        #    RunDataBackupHeaterPower + SetMode hwcflowtempdesired D1C
+        if has_vwzio_csv:
+            vwz_power_resp = await _tcp_find("RunDataBackupHeaterPower")
+            has_vwz_err = False
+            if self._is_missing_element_err(vwz_power_resp):
+                self._missing_vwzio_registers.add("rundatabackupheaterpower")
+                has_vwz_err = True
+            elif vwz_power_resp is not None and not vwz_power_resp.startswith("ERR:"):
+                self._missing_vwzio_registers.discard("rundatabackupheaterpower")
+
             vwz_setmode_defs = [
                 line
                 for line in await _tcp_find_defs("SetMode")
@@ -4263,7 +4123,9 @@ class SaunierGeniaCoordinator:
                 and line.split(",", 3)[1].strip().lower() == CIRCUIT_VWZIO
                 and line.split(",", 3)[2].strip().lower() == "setmode"
             ]
+            has_setmode_checked = False
             if vwz_setmode_defs:
+                has_setmode_checked = True
                 if any(
                     re.search(r"hwcflowtempdesired,[^,]*,d1c", row.lower())
                     for row in vwz_setmode_defs
@@ -4271,9 +4133,17 @@ class SaunierGeniaCoordinator:
                     self._missing_vwzio_registers.discard("setmode_d1c")
                 else:
                     self._missing_vwzio_registers.add("setmode_d1c")
-            if self._has_vwzio_csv_incompatibility():
+                    has_vwz_err = True
+
+            if has_vwz_err:
                 self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
-            elif vwzio_rows or vwzio_probe_ok:
+            elif (
+                vwz_power_resp is not None
+                and not vwz_power_resp.startswith("ERR:")
+                and has_setmode_checked
+            ):
+                self._missing_vwzio_registers.clear()
+                self._legacy_vwzio_active_poll = False
                 self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
 
     async def _async_fetch_ebusd_tcp_info(self) -> None:
