@@ -905,6 +905,10 @@ class TestSchemaIntegrity(unittest.TestCase):
             self.assertIn(",RunDataBuildingCircuitFlow,", content)
             self.assertIn(",LpcPowerLimit,", content)
             self.assertIn(",LpcNominalPowerRange,", content)
+            self.assertIn("272=building_circuit_head_limit_active;", content)
+
+        with open(os.path.join(vaillant_dir, "08.hmux0.csv"), encoding="utf-8") as fp:
+            self.assertIn("272=building_circuit_head_limit_active;", fp.read())
 
         # 3. Controller CSVs expose passive GatewayLpcSignal (b531 03) without AppSessionStatus (b531 0301) clash
         #    and include on-demand r;u solar thermal registers (ref #18)

@@ -521,6 +521,7 @@
           "fan1_airinlet_too_high": "Temperatura aria in ingresso troppo alta (S.255)",
           "fan1_airinlet_too_low": "Temperatura aria in ingresso troppo bassa (S.256)",
           "fan2_blocked": "Ventilatore 2 bloccato (S.260)",
+          "building_circuit_head_limit_active": "Limite prevalenza residua circuito edificio attivo (S.272)",
           "building_circuit_flow_too_low": "Portata circuito impianto troppo bassa (S.275)",
           "building_circuit_pump_fault": "Anomalia circolatore impianto (S.277)",
           "frequency_converter_fault_compressor": "Anomalia inverter compressore (S.280)",

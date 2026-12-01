@@ -7202,6 +7202,81 @@ class TestCoordinatorLogic(unittest.TestCase):
             unsub_col()
             self.assertEqual(coord._optional_live_poll_counts, {})
 
+    def test_defrost_multi_signal_detection_and_s272_non_fault(self) -> None:
+        """Verify S.272 is non-fault and defrost is detected even when S.272 pushes S.516 to slot 2 (ref #19)."""
+        from custom_components.arotherm_genia_ebusd.binary_sensor import (
+            _check_active_fault,
+            _check_defrost_active,
+        )
+        from custom_components.arotherm_genia_ebusd.const import (
+            HMU_FAULT_STATUS_CODES,
+            HMU_STATUS_CODES,
+        )
+
+        self.assertIn("building_circuit_head_limit_active", HMU_STATUS_CODES)
+        self.assertNotIn("building_circuit_head_limit_active", HMU_FAULT_STATUS_CODES)
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "test_defrost_s272"
+        entry.data = {}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        def push_mqtt(topic: str, payload: str) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            coord._async_on_mqtt_message(msg)
+
+        # Unhydrated -> None
+        self.assertIsNone(_check_defrost_active(coord))
+
+        # Normal heating with S.272 (10 01) in slot 2 -> not defrost, not fault
+        push_mqtt(
+            "ebusd/hmux0/HMUStatusCode",
+            '{"status": {"value": "heat_compressor_active"}, "data": {"value": "10 01 ff ff ff ff ff ff"}}',
+        )
+        self.assertFalse(_check_defrost_active(coord))
+        self.assertFalse(_check_active_fault(coord))
+
+        # Defrost with S.272 in slot 1 pushing S.516 (04 02) into slot 2 -> True!
+        push_mqtt(
+            "ebusd/hmux0/HMUStatusCode",
+            '{"status": {"value": "building_circuit_head_limit_active"}, "data": {"value": "04 02 ff ff ff ff ff ff"}}',
+        )
+        self.assertTrue(_check_defrost_active(coord))
+        self.assertFalse(_check_active_fault(coord))
+
+        # Clear HMUStatusCode back to heating, then verify PowerStatus == defrost (4) triggers defrost
+        push_mqtt(
+            "ebusd/hmux0/HMUStatusCode",
+            '{"status": {"value": "heat_compressor_active"}, "data": {"value": "ff ff ff ff ff ff ff ff"}}',
+        )
+        self.assertFalse(_check_defrost_active(coord))
+        push_mqtt(
+            "ebusd/hmux0/PowerStatus",
+            '{"status": {"value": "defrost"}, "power": {"value": 1200.0}}',
+        )
+        self.assertTrue(_check_defrost_active(coord))
+
+        # PowerStatus back to heating, verify StateCompressor mode_flags == 110 triggers defrost
+        push_mqtt(
+            "ebusd/hmux0/PowerStatus",
+            '{"status": {"value": "heating"}, "power": {"value": 1400.0}}',
+        )
+        self.assertFalse(_check_defrost_active(coord))
+        push_mqtt(
+            "ebusd/hmux0/StateCompressor",
+            '{"mode_flags": {"value": 110}, "modulation": {"value": 45.0}}',
+        )
+        self.assertTrue(_check_defrost_active(coord))
+        push_mqtt(
+            "ebusd/hmux0/StateCompressor",
+            '{"mode_flags": {"value": 4}, "modulation": {"value": 45.0}}',
+        )
+        self.assertFalse(_check_defrost_active(coord))
+
 
 if __name__ == "__main__":
     unittest.main()

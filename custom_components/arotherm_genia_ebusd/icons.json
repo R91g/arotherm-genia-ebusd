@@ -344,6 +344,7 @@
           "fan1_airinlet_too_low": "mdi:snowflake-alert",
           "fan1_wind": "mdi:weather-windy",
           "fan2_wind": "mdi:weather-windy",
+          "building_circuit_head_limit_active": "mdi:gauge-full",
           "building_circuit_flow_too_low": "mdi:water-alert",
           "building_circuit_pump_fault": "mdi:pump-off",
           "building_circuit_return_temp_too_low": "mdi:snowflake-alert",

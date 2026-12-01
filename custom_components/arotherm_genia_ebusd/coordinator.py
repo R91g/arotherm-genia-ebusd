@@ -592,6 +592,48 @@ class SaunierGeniaCoordinator:
         )
 
     @property
+    def is_defrost_active(self) -> bool | None:
+        """Return True if outdoor unit defrost/deicing is active, False if not, None if unhydrated.
+
+        Combines four independent signals so simultaneous lower-numbered HMUStatusCode entries
+        (e.g. S.272 pushing S.516 '04 02' into slot 2 of b5 03 00 03) never mask an active defrost:
+        1. HMUStatusCode slot 1 ('deicing', 'deicing_active', '516')
+        2. HMUStatusCode slots 2..5 hex payload containing little-endian UIN 516 ('0402')
+        3. PowerStatus (b5 16 /14) mode 'defrost' / '4'
+        4. StateCompressor (b5 11 00) mode_flags == 110 (0x6e)
+        """
+        status = self.get_str(CIRCUIT_HMUX0, "HMUStatusCode", "status")
+        if status is not None and status.strip().lower() in (
+            "deicing",
+            "deicing_active",
+            "516",
+        ):
+            return True
+
+        raw_slots = self.get_str(CIRCUIT_HMUX0, "HMUStatusCode", "data")
+        if raw_slots:
+            compact = "".join(raw_slots.split()).lower()
+            if len(compact) >= 4:
+                for idx in range(0, len(compact) - 3, 4):
+                    if compact[idx : idx + 4] == "0402":
+                        return True
+
+        power_status = self.get_str(CIRCUIT_HMUX0, "PowerStatus", "status")
+        if power_status is not None and power_status.strip().lower() in (
+            "defrost",
+            "4",
+        ):
+            return True
+
+        comp_mode = self.get_int(CIRCUIT_HMUX0, "StateCompressor", "mode_flags")
+        if comp_mode == 110:
+            return True
+
+        if status is not None or power_status is not None or comp_mode is not None:
+            return False
+        return None
+
+    @property
     def is_ebus_operational(self) -> bool:
         """Return True if eBUS communication is operational.
 

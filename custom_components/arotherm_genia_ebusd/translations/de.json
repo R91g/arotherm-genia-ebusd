@@ -521,6 +521,7 @@
           "fan1_airinlet_too_high": "Lufteinlasstemperatur zu hoch (S.255)",
           "fan1_airinlet_too_low": "Lufteinlasstemperatur zu niedrig (S.256)",
           "fan2_blocked": "Lüfter 2 blockiert (S.260)",
+          "building_circuit_head_limit_active": "Gebäudekreis: Restförderhöhenbegrenzung aktiv (S.272)",
           "building_circuit_flow_too_low": "Gebäudekreis-Durchfluss zu gering (S.275)",
           "building_circuit_pump_fault": "Fehler Gebäudekreispumpe (S.277)",
           "frequency_converter_fault_compressor": "Inverter: Verdichterfehler (S.280)",

@@ -521,6 +521,7 @@
           "fan1_airinlet_too_high": "Air inlet temperature too high (S.255)",
           "fan1_airinlet_too_low": "Air inlet temperature too low (S.256)",
           "fan2_blocked": "Fan 2 blocked (S.260)",
+          "building_circuit_head_limit_active": "Building circuit residual head limit active (S.272)",
           "building_circuit_flow_too_low": "Building circuit flow rate too low (S.275)",
           "building_circuit_pump_fault": "Building circuit pump fault (S.277)",
           "frequency_converter_fault_compressor": "Inverter compressor fault (S.280)",

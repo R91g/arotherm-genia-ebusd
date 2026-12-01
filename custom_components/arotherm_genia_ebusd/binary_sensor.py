@@ -114,10 +114,7 @@ def _check_primary_pump(coord: SaunierGeniaCoordinator) -> bool | None:
 
 
 def _check_defrost_active(coord: SaunierGeniaCoordinator) -> bool | None:
-    status = coord.get_str(CIRCUIT_HMUX0, "HMUStatusCode", "status")
-    if status is None:
-        return None
-    return status.lower() in ("deicing", "deicing_active", "516")
+    return coord.is_defrost_active
 
 
 def _check_energy_integration(coord: SaunierGeniaCoordinator) -> bool | None:
@@ -594,6 +591,9 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
         if description.key == "compressor_active":
             subs.append((CIRCUIT_HMUX0, "RunDataCompressorSpeed"))
             subs.append((CIRCUIT_HMUX0, "HMUStatusCode"))
+        elif description.key == "defrost_active":
+            subs.append((CIRCUIT_HMUX0, "PowerStatus"))
+            subs.append((CIRCUIT_HMUX0, "StateCompressor"))
         elif description.key == "app_session_status":
             subs.append((CIRCUIT_BASS3, "AppSessionStatus"))
         elif description.key == "active_fault":

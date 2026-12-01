@@ -128,6 +128,8 @@ class SaunierGeniaZone1Climate(SaunierGeniaEntity, ClimateEntity, RestoreEntity)
             (CIRCUIT_BASS3, "SystemOperatingState"),
             (CIRCUIT_BASS3, "DisplayedOutsideTemp"),
             (CIRCUIT_HMUX0, "HMUStatusCode"),
+            (CIRCUIT_HMUX0, "PowerStatus"),
+            (CIRCUIT_HMUX0, "StateCompressor"),
             (CIRCUIT_NETX3, "RoomTempDial"),
             (CIRCUIT_NETX3_ALT, "RoomTempDial"),
             (CIRCUIT_BROADCAST, "Outsidetemp"),
@@ -485,7 +487,10 @@ class SaunierGeniaZone1Climate(SaunierGeniaEntity, ClimateEntity, RestoreEntity)
             or ""
         ).lower()
 
-        if hmu_status in ("deicing", "deicing_active"):
+        is_defrost = getattr(self.coordinator, "is_defrost_active", None)
+        if is_defrost is True or (
+            is_defrost is None and hmu_status in ("deicing", "deicing_active")
+        ):
             return HVACAction.PREHEATING
 
         if sys_state == "heating" or hmu_status in (
@@ -506,9 +511,6 @@ class SaunierGeniaZone1Climate(SaunierGeniaEntity, ClimateEntity, RestoreEntity)
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extended diagnostic attributes for Zone 1 climate."""
-        hmu_status = (
-            self.coordinator.get_str(CIRCUIT_HMUX0, "HMUStatusCode", "status") or ""
-        ).lower()
         cooling_release = self.coordinator.get_str(
             CIRCUIT_BASS3, "CoolingReleaseStatus", "value"
         )
@@ -560,7 +562,9 @@ class SaunierGeniaZone1Climate(SaunierGeniaEntity, ClimateEntity, RestoreEntity)
             "active_preset_remaining": active_preset_remaining,
             "saved_heating_target": self._saved_heating_target,
             "saved_cooling_target": self._saved_cooling_target,
-            "defrost_active": hmu_status in ("deicing", "deicing_active"),
+            "defrost_active": bool(
+                getattr(self.coordinator, "is_defrost_active", False)
+            ),
             "cooling_lock_released": cooling_release == "on",
             "z1_heating_demand": z1_demand == "on",
             "cooling_quick_veto_active": self.coordinator.cooling_quick_veto_active,

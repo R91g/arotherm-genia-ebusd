@@ -521,6 +521,7 @@
           "fan1_airinlet_too_high": "Température d'entrée d'air trop élevée (S.255)",
           "fan1_airinlet_too_low": "Température d'entrée d'air trop basse (S.256)",
           "fan2_blocked": "Ventilateur 2 bloqué (S.260)",
+          "building_circuit_head_limit_active": "Limitation de hauteur manométrique résiduelle active (S.272)",
           "building_circuit_flow_too_low": "Débit du circuit bâtiment trop faible (S.275)",
           "building_circuit_pump_fault": "Défaut circulateur du circuit bâtiment (S.277)",
           "frequency_converter_fault_compressor": "Défaut compresseur du convertisseur de fréquence (S.280)",

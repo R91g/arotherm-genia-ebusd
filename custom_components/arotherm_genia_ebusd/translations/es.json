@@ -521,6 +521,7 @@
           "fan1_airinlet_too_high": "Temperatura entrada aire excesiva (S.255)",
           "fan1_airinlet_too_low": "Temperatura entrada aire demasiado baja (S.256)",
           "fan2_blocked": "Ventilador 2 bloqueado (S.260)",
+          "building_circuit_head_limit_active": "Límite de altura manométrica residual activo (S.272)",
           "building_circuit_flow_too_low": "Caudal primario demasiado bajo (S.275)",
           "building_circuit_pump_fault": "Fallo en bomba circuito edificio (S.277)",
           "frequency_converter_fault_compressor": "Fallo variador de frecuencia compresor (S.280)",

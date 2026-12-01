@@ -910,6 +910,7 @@ HMU_STATUS_CODES: list[str] = [
     "fan1_airinlet_too_high",
     "fan1_airinlet_too_low",
     "fan2_blocked",
+    "building_circuit_head_limit_active",
     "building_circuit_flow_too_low",
     "building_circuit_pump_fault",
     "frequency_converter_fault_compressor",
