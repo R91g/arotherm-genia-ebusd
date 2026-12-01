@@ -10,6 +10,9 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   unit-tests:
     name: Tests (Python ${{ matrix.python-version }})
@@ -45,8 +48,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Ruff & Pyright
-        run: pip install ruff pyright
+      - name: Install Ruff, Pyright & Bandit
+        run: pip install ruff pyright bandit
 
       - name: Run Ruff Linter
         run: ruff check custom_components tests
@@ -56,4 +59,7 @@ jobs:
 
       - name: Run Pyright Type Checker
         run: pyright
+
+      - name: Run Bandit Security Scanner
+        run: bandit -r custom_components/arotherm_genia_ebusd -ll
 

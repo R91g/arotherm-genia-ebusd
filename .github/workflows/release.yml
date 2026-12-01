@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test-and-lint:
@@ -24,8 +24,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install test dependencies (Ruff & Pyright)
-        run: pip install ruff pyright
+      - name: Install test dependencies (Ruff, Pyright & Bandit)
+        run: pip install ruff pyright bandit
 
       - name: Run Unit Tests
         run: python -m unittest discover tests
@@ -47,6 +47,9 @@ jobs:
 
       - name: Run Pyright Type Checker
         run: pyright
+
+      - name: Run Bandit Security Scanner
+        run: bandit -r custom_components/arotherm_genia_ebusd -ll
 
   hassfest:
     name: Home Assistant Hassfest
@@ -74,6 +77,10 @@ jobs:
     name: Build & Attach HACS Release ZIP
     runs-on: ubuntu-latest
     needs: [test-and-lint, hassfest, hacs]
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -83,6 +90,12 @@ jobs:
           cd custom_components/arotherm_genia_ebusd
           zip -r ../../arotherm_genia_ebusd.zip . -x "*/__pycache__/*" "__pycache__/*" "*.pyc" "*.pyo" "*/.DS_Store"
           cd ../..
+
+      - name: Attest Build Provenance (SLSA)
+        if: github.event_name == 'release'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: arotherm_genia_ebusd.zip
 
       - name: Upload ZIP to GitHub Release
         if: github.event_name == 'release'
