@@ -364,6 +364,14 @@
           "saturday": "Samedi",
           "sunday": "Dimanche"
         }
+      },
+      "hwc_operating_mode": {
+        "name": "Mode de charge ECS",
+        "state": {
+          "eco": "Éco",
+          "normal": "Normal",
+          "balance": "Équilibré"
+        }
       }
     },
     "switch": {
@@ -1087,6 +1095,24 @@
       },
       "vr70_current_error": {
         "name": "Erreur active VR 70"
+      },
+      "building_pump_modulation": {
+        "name": "Modulation pompe primaire"
+      },
+      "hw_scop_hc_month": {
+        "name": "SCOP chauffage (mois, PAC)"
+      },
+      "hw_scop_hc_total": {
+        "name": "SCOP chauffage (total, PAC)"
+      },
+      "hw_scop_hwc_month": {
+        "name": "SCOP ECS (mois, PAC)"
+      },
+      "hw_scop_hwc_total": {
+        "name": "SCOP ECS (total, PAC)"
+      },
+      "backup_heater_power": {
+        "name": "Puissance résistance d'appoint"
       }
     },
     "button": {

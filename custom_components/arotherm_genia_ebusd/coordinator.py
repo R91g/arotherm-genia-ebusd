@@ -135,6 +135,7 @@ from .const import (
     MAX_SLOTS_BY_TIMER_PREFIX,
     MESSAGE_ALIASES,
     OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
+    OPTIONAL_OUTDOOR_LIVE_MESSAGES,
     OUTDOOR_B516_ENERGY_MESSAGES,
     OUTDOOR_CIRCUITS,
     SCAN_ADDRESS_TO_DEVICE_KEY,
@@ -3670,9 +3671,18 @@ class SaunierGeniaCoordinator:
                 self._async_run_optional_energy_poll,
                 timedelta(seconds=OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS),
             )
+        is_unsupported_hmux0_msg = (
+            circuit in OUTDOOR_CIRCUITS
+            and (
+                message in HMUX0_EXCLUSIVE_MESSAGES
+                or message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
+            )
+            and self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
+        )
         if (
             self._initial_hydration_started
             and not self._unloaded
+            and not is_unsupported_hmux0_msg
             and not self.has_message(circuit, message)
             and self.is_ebus_operational
         ):
@@ -3735,9 +3745,18 @@ class SaunierGeniaCoordinator:
                 self._async_run_optional_live_poll,
                 timedelta(seconds=interval),
             )
+        is_unsupported_hmux0_msg = (
+            circuit in OUTDOOR_CIRCUITS
+            and (
+                message in HMUX0_EXCLUSIVE_MESSAGES
+                or message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
+            )
+            and self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
+        )
         if (
             self._initial_hydration_started
             and not self._unloaded
+            and not is_unsupported_hmux0_msg
             and not self.has_message(circuit, message)
             and self.is_ebus_operational
         ):
@@ -3778,6 +3797,15 @@ class SaunierGeniaCoordinator:
         now = time.time()
         stale_messages: list[tuple[str, str]] = []
         for circuit, message in self._optional_live_poll_counts:
+            if (
+                circuit in OUTDOOR_CIRCUITS
+                and (
+                    message in HMUX0_EXCLUSIVE_MESSAGES
+                    or message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
+                )
+                and self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
+            ):
+                continue
             last_ts = self.get_message_timestamp(circuit, message)
             if last_ts is None or (now - last_ts) >= (interval * 0.85):
                 stale_messages.append((circuit, message))

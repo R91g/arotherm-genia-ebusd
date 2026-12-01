@@ -85,6 +85,14 @@
       },
       "hwc_legionella_day": {
         "default": "mdi:bacteria-outline"
+      },
+      "hwc_operating_mode": {
+        "default": "mdi:water-boiler-auto",
+        "state": {
+          "eco": "mdi:leaf",
+          "normal": "mdi:speedometer",
+          "balance": "mdi:scale-balance"
+        }
       }
     },
     "switch": {
@@ -885,6 +893,24 @@
       },
       "vr70_current_error": {
         "default": "mdi:alert-circle-outline"
+      },
+      "building_pump_modulation": {
+        "default": "mdi:pump"
+      },
+      "hw_scop_hc_month": {
+        "default": "mdi:chart-line"
+      },
+      "hw_scop_hc_total": {
+        "default": "mdi:chart-line"
+      },
+      "hw_scop_hwc_month": {
+        "default": "mdi:chart-line"
+      },
+      "hw_scop_hwc_total": {
+        "default": "mdi:chart-line"
+      },
+      "backup_heater_power": {
+        "default": "mdi:heating-coil"
       }
     },
     "number": {

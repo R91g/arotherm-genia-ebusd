@@ -364,6 +364,14 @@
           "saturday": "Saturday",
           "sunday": "Sunday"
         }
+      },
+      "hwc_operating_mode": {
+        "name": "DHW Charging Mode",
+        "state": {
+          "eco": "Eco",
+          "normal": "Normal",
+          "balance": "Balance"
+        }
       }
     },
     "switch": {
@@ -1087,6 +1095,24 @@
       },
       "vr70_current_error": {
         "name": "VR 70 Active Error"
+      },
+      "building_pump_modulation": {
+        "name": "Building Pump Modulation"
+      },
+      "hw_scop_hc_month": {
+        "name": "Heating SCOP (Month, Hardware)"
+      },
+      "hw_scop_hc_total": {
+        "name": "Heating SCOP (Total, Hardware)"
+      },
+      "hw_scop_hwc_month": {
+        "name": "DHW SCOP (Month, Hardware)"
+      },
+      "hw_scop_hwc_total": {
+        "name": "DHW SCOP (Total, Hardware)"
+      },
+      "backup_heater_power": {
+        "name": "Backup Heater Power"
       }
     },
     "button": {

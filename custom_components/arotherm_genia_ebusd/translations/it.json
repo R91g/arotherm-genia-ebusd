@@ -364,6 +364,14 @@
           "saturday": "Sabato",
           "sunday": "Domenica"
         }
+      },
+      "hwc_operating_mode": {
+        "name": "Modalità di carica ACS",
+        "state": {
+          "eco": "Eco",
+          "normal": "Normale",
+          "balance": "Bilanciato"
+        }
       }
     },
     "switch": {
@@ -1087,6 +1095,24 @@
       },
       "vr70_current_error": {
         "name": "Errore attivo VR 70"
+      },
+      "building_pump_modulation": {
+        "name": "Modulazione pompa primaria"
+      },
+      "hw_scop_hc_month": {
+        "name": "SCOP riscaldamento (mese, PdC)"
+      },
+      "hw_scop_hc_total": {
+        "name": "SCOP riscaldamento (totale, PdC)"
+      },
+      "hw_scop_hwc_month": {
+        "name": "SCOP ACS (mese, PdC)"
+      },
+      "hw_scop_hwc_total": {
+        "name": "SCOP ACS (totale, PdC)"
+      },
+      "backup_heater_power": {
+        "name": "Potenza resistenza ausiliaria"
       }
     },
     "button": {

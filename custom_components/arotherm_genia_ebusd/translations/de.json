@@ -364,6 +364,14 @@
           "saturday": "Samstag",
           "sunday": "Sonntag"
         }
+      },
+      "hwc_operating_mode": {
+        "name": "Warmwasser-Betriebsmodus",
+        "state": {
+          "eco": "Eco",
+          "normal": "Normal",
+          "balance": "Balance"
+        }
       }
     },
     "switch": {
@@ -1087,6 +1095,24 @@
       },
       "vr70_current_error": {
         "name": "VR 70 Aktiver Fehler"
+      },
+      "building_pump_modulation": {
+        "name": "Gebäudepumpen-Modulation"
+      },
+      "hw_scop_hc_month": {
+        "name": "Heizen SCOP (Monat, Wärmepumpe)"
+      },
+      "hw_scop_hc_total": {
+        "name": "Heizen SCOP (Gesamt, Wärmepumpe)"
+      },
+      "hw_scop_hwc_month": {
+        "name": "Warmwasser SCOP (Monat, Wärmepumpe)"
+      },
+      "hw_scop_hwc_total": {
+        "name": "Warmwasser SCOP (Gesamt, Wärmepumpe)"
+      },
+      "backup_heater_power": {
+        "name": "Heizstab Leistung"
       }
     },
     "button": {

@@ -7277,6 +7277,115 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
         self.assertFalse(_check_defrost_active(coord))
 
+    def test_hwc_operating_mode_select_reads_writes_and_decodes_aliases(self) -> None:
+        """HwcOperatingMode select attaches to outdoor unit, decodes text & numeric aliases, and writes."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMUX0,
+            DEVICE_OUTDOOR_UNIT,
+        )
+        from custom_components.arotherm_genia_ebusd.select import (
+            SELECT_DESCRIPTIONS,
+            SaunierGeniaSelect,
+        )
+
+        desc = next(d for d in SELECT_DESCRIPTIONS if d.key == "hwc_operating_mode")
+        self.assertEqual(desc.circuit, CIRCUIT_HMUX0)
+        self.assertEqual(desc.device_key, DEVICE_OUTDOOR_UNIT)
+        self.assertEqual(desc.options, ["eco", "normal", "balance"])
+
+        hass = MagicMock()
+        entry = MagicMock(entry_id="test_hwc_opmode", data={}, options={})
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord.async_write_parameter = AsyncMock(return_value=True)
+        ent = SaunierGeniaSelect(coord, desc)
+
+        self.assertIsNone(ent.current_option)
+
+        # Symbolic string reply
+        coord._state[(CIRCUIT_HMUX0, "HwcOperatingMode")] = {"value": "balance"}
+        self.assertEqual(ent.current_option, "balance")
+
+        # Raw numeric fallback (0=eco, 1=normal, 2=balance)
+        coord._state[(CIRCUIT_HMUX0, "HwcOperatingMode")] = {"value": "1"}
+        self.assertEqual(ent.current_option, "normal")
+
+        # Write sends symbolic enum label to outdoor unit
+        asyncio.run(ent.async_select_option("eco"))
+        coord.async_write_parameter.assert_awaited_once_with(
+            CIRCUIT_HMUX0, "HwcOperatingMode", "eco"
+        )
+
+    def test_optional_data_act_sensors_disabled_by_default_and_hmux0_guarded(
+        self,
+    ) -> None:
+        """Optional EU Data Act sensors default to disabled and BuildingPumpModulation guards legacy HMU."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMU,
+            CIRCUIT_HMUX0,
+            CIRCUIT_VWZIO,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        expected_keys = (
+            "building_pump_modulation",
+            "hw_scop_hc_month",
+            "hw_scop_hc_total",
+            "hw_scop_hwc_month",
+            "hw_scop_hwc_total",
+            "backup_heater_power",
+        )
+        descs = {
+            k: next(d for d in SENSOR_DESCRIPTIONS if d.key == k) for k in expected_keys
+        }
+        for k, d in descs.items():
+            self.assertFalse(
+                d.entity_registry_enabled_default,
+                f"Optional sensor {k} must be disabled by default",
+            )
+
+        hass = MagicMock()
+        entry = MagicMock(
+            entry_id="test_data_act", data={}, options={"fallback_poll_interval": 120}
+        )
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._initial_hydration_started = True
+        coord._state[(CIRCUIT_HMUX0, "BuildingPumpModulation")] = {"value": 77.8}
+        coord._state[(CIRCUIT_HMUX0, "RunDataScopHcMonth")] = {"value": 4.3}
+        coord._state[(CIRCUIT_HMUX0, "RunDataScopHcTotal")] = {"value": 4.1}
+        coord._state[(CIRCUIT_HMUX0, "RunDataScopHwcMonth")] = {"value": 3.4}
+        coord._state[(CIRCUIT_HMUX0, "RunDataScopHwcTotal")] = {"value": 3.2}
+        coord._state[(CIRCUIT_VWZIO, "RunDataBackupHeaterPower")] = {"value": 2000.0}
+
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["building_pump_modulation"]).native_value,
+            77.8,
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hw_scop_hc_month"]).native_value, 4.3
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hw_scop_hc_total"]).native_value, 4.1
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hw_scop_hwc_month"]).native_value, 3.4
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hw_scop_hwc_total"]).native_value, 3.2
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["backup_heater_power"]).native_value, 2000.0
+        )
+
+        # On legacy HMU circuit, optional live poll must skip HMUX0-exclusive BuildingPumpModulation
+        coord._active_outdoor_circuit = CIRCUIT_HMU
+        coord._schedule_background_task = MagicMock()
+        coord._optional_live_poll_counts[(CIRCUIT_HMUX0, "BuildingPumpModulation")] = 1
+        coord._async_run_optional_live_poll(MagicMock())
+        coord._schedule_background_task.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

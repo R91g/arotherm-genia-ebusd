@@ -364,6 +364,14 @@
           "saturday": "Sábado",
           "sunday": "Domingo"
         }
+      },
+      "hwc_operating_mode": {
+        "name": "Modo de carga AQS",
+        "state": {
+          "eco": "Eco",
+          "normal": "Normal",
+          "balance": "Equilibrado"
+        }
       }
     },
     "switch": {
@@ -1087,6 +1095,24 @@
       },
       "vr70_current_error": {
         "name": "VR 70 Erro ativo"
+      },
+      "building_pump_modulation": {
+        "name": "Modulação bomba primária"
+      },
+      "hw_scop_hc_month": {
+        "name": "SCOP aquecimento (mês, bomba)"
+      },
+      "hw_scop_hc_total": {
+        "name": "SCOP aquecimento (total, bomba)"
+      },
+      "hw_scop_hwc_month": {
+        "name": "SCOP AQS (mês, bomba)"
+      },
+      "hw_scop_hwc_total": {
+        "name": "SCOP AQS (total, bomba)"
+      },
+      "backup_heater_power": {
+        "name": "Potência resistência de apoio"
       }
     },
     "button": {

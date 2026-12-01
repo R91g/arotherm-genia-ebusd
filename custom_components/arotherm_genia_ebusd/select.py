@@ -10,7 +10,13 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CIRCUIT_BASS3, DEVICE_CLIMATE_CONTROLLER, DOMAIN
+from .const import (
+    CIRCUIT_BASS3,
+    CIRCUIT_HMUX0,
+    DEVICE_CLIMATE_CONTROLLER,
+    DEVICE_OUTDOOR_UNIT,
+    DOMAIN,
+)
 from .coordinator import SaunierGeniaCoordinator
 from .entity import SaunierGeniaEntity
 
@@ -21,8 +27,10 @@ class SaunierGeniaSelectEntityDescription(SelectEntityDescription):
 
     message: str
     circuit: str = CIRCUIT_BASS3
+    device_key: str = DEVICE_CLIMATE_CONTROLLER
     field: str = "value"
     options_map: dict[str, str] | None = None
+    read_aliases: dict[str, str] | None = None
 
 
 SELECT_DESCRIPTIONS: tuple[SaunierGeniaSelectEntityDescription, ...] = (
@@ -90,6 +98,17 @@ SELECT_DESCRIPTIONS: tuple[SaunierGeniaSelectEntityDescription, ...] = (
         },
         entity_category=EntityCategory.CONFIG,
     ),
+    SaunierGeniaSelectEntityDescription(
+        key="hwc_operating_mode",
+        translation_key="hwc_operating_mode",
+        circuit=CIRCUIT_HMUX0,
+        device_key=DEVICE_OUTDOOR_UNIT,
+        message="HwcOperatingMode",
+        field="value",
+        options=["eco", "normal", "balance"],
+        read_aliases={"0": "eco", "1": "normal", "2": "balance"},
+        entity_category=EntityCategory.CONFIG,
+    ),
 )
 
 
@@ -127,7 +146,7 @@ class SaunierGeniaSelect(SaunierGeniaEntity, SelectEntity):
 
         super().__init__(
             coordinator=coordinator,
-            device_key=DEVICE_CLIMATE_CONTROLLER,
+            device_key=description.device_key,
             translation_key=description.translation_key or description.key,
             subscriptions=[(description.circuit, description.message)],
             unique_id_suffix=unique_id_suffix,
@@ -148,6 +167,13 @@ class SaunierGeniaSelect(SaunierGeniaEntity, SelectEntity):
         options = self.entity_description.options or getattr(self, "options", [])
         if options and val_lower in options:
             return val_lower
+        if (
+            self.entity_description.read_aliases
+            and val_lower in self.entity_description.read_aliases
+        ):
+            mapped = self.entity_description.read_aliases[val_lower]
+            if not options or mapped in options:
+                return mapped
         if self.entity_description.options_map:
             rev_map = {
                 str(v).lower(): k

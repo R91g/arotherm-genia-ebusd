@@ -28,6 +28,7 @@ from .const import (
     OPTIONAL_CONTROLLER_ENERGY_MESSAGES,
     OPTIONAL_CONTROLLER_LIVE_MESSAGES,
     OPTIONAL_CONTROLLER_SLOW_MESSAGES,
+    OPTIONAL_OUTDOOR_LIVE_MESSAGES,
     OUTDOOR_CIRCUITS,
     WEEKDAYS_LIST,
 )
@@ -226,6 +227,15 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                         desc.circuit, desc.message
                     )
                 )
+        elif (
+            desc.circuit == CIRCUIT_HMUX0
+            and desc.message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
+        ):
+            self.async_on_remove(
+                self.coordinator.async_register_optional_live_poll(
+                    desc.circuit, desc.message
+                )
+            )
 
     @property
     def native_value(self) -> Any:

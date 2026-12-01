@@ -58,8 +58,10 @@ OUTDOOR_MODELS_VAILLANT: list[str] = [
     "aroTHERM plus ES VWL 125/7.1 A 400V",
     "aroTHERM plus ES VWL 155/7.1 A 230V",
     "aroTHERM plus ES VWL 155/7.1 A 400V",
-    # aroTHERM pro (UK /7.1 A)
+    # aroTHERM pro (UK / Europe /7.1 A)
+    "aroTHERM pro VWL 35/7.1 A 230V",
     "aroTHERM pro VWL 55/7.1 A 230V",
+    "aroTHERM pro VWL 75/7.1 A 230V",
     "aroTHERM pro VWL 85/7.1 A 230V",
     "aroTHERM pro VWL 125/7.1 A 230V",
     "aroTHERM pro VWL 125/7.1 A 400V",
@@ -113,7 +115,9 @@ OUTDOOR_MODEL_SPECS: dict[str, str] = {
     "aroTHERM plus ES VWL 155/7.1 A 230V": "aroTHERM plus ES VWL 155/7.1 A 230V S3 (R290)",
     "aroTHERM plus ES VWL 155/7.1 A 400V": "aroTHERM plus ES VWL 155/7.1 A 400V S3 (R290)",
     # aroTHERM pro /7.1 A
+    "aroTHERM pro VWL 35/7.1 A 230V": "aroTHERM pro VWL 35/7.1 A 230V S3 (R290)",
     "aroTHERM pro VWL 55/7.1 A 230V": "aroTHERM pro VWL 55/7.1 A 230V S3 (R290)",
+    "aroTHERM pro VWL 75/7.1 A 230V": "aroTHERM pro VWL 75/7.1 A 230V S3 (R290)",
     "aroTHERM pro VWL 85/7.1 A 230V": "aroTHERM pro VWL 85/7.1 A 230V S3 (R290)",
     "aroTHERM pro VWL 125/7.1 A 230V": "aroTHERM pro VWL 125/7.1 A 230V S3 (R290)",
     "aroTHERM pro VWL 125/7.1 A 400V": "aroTHERM pro VWL 125/7.1 A 400V S3 (R290)",
@@ -619,6 +623,7 @@ ESSENTIAL_HYDRATION_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_HMUX0, "PowerStatus"),
     (CIRCUIT_HMUX0, "RunDataElectricPowerConsumption"),
     (CIRCUIT_HMUX0, "CompressorSilentOperationLevel"),
+    (CIRCUIT_HMUX0, "HwcOperatingMode"),
     (CIRCUIT_HMUX0, "RunDataCompressorSpeed"),
     (CIRCUIT_HMUX0, "RunDataFan1Speed"),
     (CIRCUIT_HMUX0, "RunDataFan2Speed"),
@@ -732,6 +737,14 @@ OPTIONAL_CONTROLLER_LIVE_MESSAGES: frozenset[str] = frozenset(
     }
 )
 
+# Disabled-by-default live outdoor registers polled on demand (at fallback interval)
+# ONLY while enabled AND not already receiving fresh passive/external telemetry.
+OPTIONAL_OUTDOOR_LIVE_MESSAGES: frozenset[str] = frozenset(
+    {
+        "BuildingPumpModulation",
+    }
+)
+
 # Mapping from lowercased controller solar message name -> entity unique_id suffix
 # for one-shot passive auto-enable when valid solar telemetry arrives on the bus.
 SOLAR_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
@@ -795,6 +808,7 @@ FALLBACK_SLOW_BASS3_MESSAGES: list[tuple[str, str]] = [
 FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES: tuple[str, ...] = (
     "Currenterror",
     "CompressorSilentOperationLevel",
+    "HwcOperatingMode",
     "RunDataFan2Speed",
     "RunDataEEVPositionAbs",
     "RunDataCondenserOutTemp",
