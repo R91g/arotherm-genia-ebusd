@@ -2189,6 +2189,9 @@ class SaunierGeniaCoordinator:
             or self._is_missing_element_err(
                 self.get_message(CIRCUIT_HMUX0, "RunStatsHwcValveSwitches")
             )
+            or self._is_missing_element_err(
+                self.get_message(CIRCUIT_HMUX0, "HwcOperatingMode")
+            )
         )
         has_active_diag_legacy = (
             CIRCUIT_HMUX0 in self._active_poll_legacy_outdoor_circuits
@@ -2224,6 +2227,9 @@ class SaunierGeniaCoordinator:
             )
             or self._is_missing_element_err(
                 self.get_message(circuit_key, "SubcoolingTemp")
+            )
+            or self._is_missing_element_err(
+                self.get_message(circuit_key, "HwcOperatingMode")
             )
         )
         has_active_diag_legacy = (
@@ -2320,6 +2326,8 @@ class SaunierGeniaCoordinator:
                 "runstatsauxheaterswitches",
                 "runstatscondensatetrayheaterhours",
                 "runstatshwcvalveswitches",
+                "hwcoperatingmode",
+                "buildingpumpmodulation",
             ):
                 if is_missing_err:
                     self._missing_hmux0_registers.add(msg_lower)
@@ -2365,6 +2373,7 @@ class SaunierGeniaCoordinator:
                 "runstatscondensatetrayheaterhours",
                 "prenergyelectrichc",
                 "subcoolingtemp",
+                "hwcoperatingmode",
             ):
                 if is_missing_err:
                     self._missing_hmu_registers.add(msg_lower)
@@ -2376,7 +2385,7 @@ class SaunierGeniaCoordinator:
                             ISSUE_OUTDATED_HMU_CSV, active=False
                         )
 
-        # 2b. Detect legacy vs modern controller CSVs (v1.4.0+: PrEnergySumTotal/Hc1CoolingEnabled/etc.)
+        # 2b. Detect legacy vs modern controller CSVs (v1.4.1+: SolarPump/Slot12/GatewayLpcSignal/etc.)
         if circuit_key in CONTROLLER_CIRCUITS:
             probe_registers = (
                 "hwclegionelladay",
@@ -2387,6 +2396,9 @@ class SaunierGeniaCoordinator:
                 "z1timeslotactive",
                 "hc1coolingenabled",
                 "prenergysumtotal",
+                "solarpump",
+                "z1timer_monday_slot12",
+                "gatewaylpcsignal",
             )
             if not is_any_err and msg_lower in ("z1holidaytemp", "z1daytemp"):
                 self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
@@ -4035,6 +4047,9 @@ class SaunierGeniaCoordinator:
                 ("Z1QuickVetoEndTime", "z1quickvetoendtime"),
                 ("Hc1CoolingEnabled", "hc1coolingenabled"),
                 ("PrEnergySumTotal", "prenergysumtotal"),
+                ("SolarPump", "solarpump"),
+                ("Z1Timer_Monday_Slot12", "z1timer_monday_slot12"),
+                ("GatewayLpcSignal", "gatewaylpcsignal"),
             )
             ctrl_results = [
                 (key, await _tcp_find(name)) for name, key in ctrl_probe_names
@@ -4100,7 +4115,7 @@ class SaunierGeniaCoordinator:
                 for c_out in active_out_circuits:
                     self._missing_outdoor_silent_circuits.discard(c_out)
 
-            # Verify v1.3.2+ / v1.4.0+ registers on 08.hmux0.csv and 08.hmu*.csv
+            # Verify v1.3.2+ / v1.4.0+ / v1.4.1+ registers on 08.hmux0.csv and 08.hmu*.csv
             has_hmux0_reg_err = False
             has_hmu_reg_err = False
             if is_hmux0_csv:
@@ -4112,6 +4127,9 @@ class SaunierGeniaCoordinator:
                         "runstatscondensatetrayheaterhours",
                     ),
                     ("RunStatsHwcValveSwitches", "runstatshwcvalveswitches"),
+                    ("HwcOperatingMode", "hwcoperatingmode"),
+                    ("StatusHistory", "statushistory"),
+                    ("BuildingPumpModulation", "buildingpumpmodulation"),
                 ):
                     probe_resp = await _tcp_find(name)
                     if self._is_missing_element_err(probe_resp):
@@ -4127,6 +4145,8 @@ class SaunierGeniaCoordinator:
                     ),
                     ("PrEnergyElectricHc", "prenergyelectrichc"),
                     ("SubcoolingTemp", "subcoolingtemp"),
+                    ("HwcOperatingMode", "hwcoperatingmode"),
+                    ("StatusHistory", "statushistory"),
                 ):
                     probe_resp = await _tcp_find(name)
                     if self._is_missing_element_err(probe_resp):
@@ -4134,6 +4154,33 @@ class SaunierGeniaCoordinator:
                         has_hmu_reg_err = True
                     elif probe_resp is not None and not probe_resp.startswith("ERR:"):
                         self._missing_hmu_registers.discard(key)
+
+            # Verify v1.4.1+ HMUStatusCode 272=building_circuit_head_limit_active
+            status_code_defs = [
+                line
+                for line in await _tcp_find_defs("HMUStatusCode")
+                if len(line.split(",", 3)) >= 4
+                and line.split(",", 3)[1].strip().lower() in active_out_circuits
+                and line.split(",", 3)[2].strip().lower() == "hmustatuscode"
+            ]
+            if status_code_defs:
+                has_s272 = any(
+                    "building_circuit_head_limit_active" in row.lower()
+                    for row in status_code_defs
+                )
+                target_missing_set = (
+                    self._missing_hmux0_registers
+                    if is_hmux0_csv
+                    else self._missing_hmu_registers
+                )
+                if has_s272:
+                    target_missing_set.discard("hmustatuscode_s272")
+                else:
+                    target_missing_set.add("hmustatuscode_s272")
+                    if is_hmux0_csv:
+                        has_hmux0_reg_err = True
+                    else:
+                        has_hmu_reg_err = True
 
             # Verify passive-only (u) v1.3.1+ definitions on diagnostic/status frames
             outdoor_diag_msg = "Status02" if is_hmux0_csv else "RunDataDiag000b"
@@ -4200,6 +4247,7 @@ class SaunierGeniaCoordinator:
             for name, key in (
                 ("ImmersionHeaterPower", "immersionheaterpower"),
                 ("RunStatsHwcValveSwitches", "runstatshwcvalveswitches"),
+                ("RunDataBackupHeaterPower", "rundatabackupheaterpower"),
             ):
                 vwz_resp = await _tcp_find(name)
                 if self._is_missing_element_err(vwz_resp):
@@ -4207,6 +4255,22 @@ class SaunierGeniaCoordinator:
                 elif vwz_resp is not None and not vwz_resp.startswith("ERR:"):
                     self._missing_vwzio_registers.discard(key)
                     vwzio_probe_ok = True
+            # Verify v1.4.1+ SetMode hwcflowtempdesired D1C fix on 76.vwzio*.csv
+            vwz_setmode_defs = [
+                line
+                for line in await _tcp_find_defs("SetMode")
+                if len(line.split(",", 3)) >= 4
+                and line.split(",", 3)[1].strip().lower() == CIRCUIT_VWZIO
+                and line.split(",", 3)[2].strip().lower() == "setmode"
+            ]
+            if vwz_setmode_defs:
+                if any(
+                    re.search(r"hwcflowtempdesired,[^,]*,d1c", row.lower())
+                    for row in vwz_setmode_defs
+                ):
+                    self._missing_vwzio_registers.discard("setmode_d1c")
+                else:
+                    self._missing_vwzio_registers.add("setmode_d1c")
             if self._has_vwzio_csv_incompatibility():
                 self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
             elif vwzio_rows or vwzio_probe_ok:

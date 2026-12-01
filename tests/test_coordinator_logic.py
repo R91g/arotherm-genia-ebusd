@@ -3959,6 +3959,13 @@ class TestCoordinatorLogic(unittest.TestCase):
             # find PrEnergySumTotal -> missing (v1.4.0)
             b"ERR: element not found\n",
             b"\n",
+            # find SolarPump / Z1Timer_Monday_Slot12 / GatewayLpcSignal -> missing (v1.4.1)
+            b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
             # find -f CirculationTimer_Monday -> legacy IGN:2 without ffff
             b"w,bass3,CirculationTimer_Monday,Timer,,15,b555,a600030000,ign_end,m,IGN:2,,,\n",
             b"\n",
@@ -3979,6 +3986,16 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             # find RunStatsHwcValveSwitches -> missing (v1.4.0)
             b"ERR: element not found\n",
+            b"\n",
+            # find HwcOperatingMode / StatusHistory / BuildingPumpModulation -> missing (v1.4.1)
+            b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            # find -f HMUStatusCode -> missing 272=building_circuit_head_limit_active (v1.4.1)
+            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active,,\n",
             b"\n",
             # find -F type,circuit,name Status02 -> passive u
             b"u,hmux0,Status02\n",
@@ -4002,6 +4019,9 @@ class TestCoordinatorLogic(unittest.TestCase):
         mock_writer.write.assert_any_call(b"find Z1QuickVetoEndTime\n")
         mock_writer.write.assert_any_call(b"find Hc1CoolingEnabled\n")
         mock_writer.write.assert_any_call(b"find PrEnergySumTotal\n")
+        mock_writer.write.assert_any_call(b"find SolarPump\n")
+        mock_writer.write.assert_any_call(b"find Z1Timer_Monday_Slot12\n")
+        mock_writer.write.assert_any_call(b"find GatewayLpcSignal\n")
         mock_writer.write.assert_any_call(b"find -f CirculationTimer_Monday\n")
         mock_writer.write.assert_any_call(b"find CompressorSilentOperationLevel\n")
         mock_writer.write.assert_any_call(b"find RunDataElectricPowerConsumption\n")
@@ -4009,9 +4029,13 @@ class TestCoordinatorLogic(unittest.TestCase):
         mock_writer.write.assert_any_call(b"find SubcoolingTemp\n")
         mock_writer.write.assert_any_call(b"find RunStatsCondensateTrayHeaterHours\n")
         mock_writer.write.assert_any_call(b"find RunStatsHwcValveSwitches\n")
+        mock_writer.write.assert_any_call(b"find HwcOperatingMode\n")
+        mock_writer.write.assert_any_call(b"find StatusHistory\n")
+        mock_writer.write.assert_any_call(b"find BuildingPumpModulation\n")
+        mock_writer.write.assert_any_call(b"find -f HMUStatusCode\n")
         mock_writer.write.assert_any_call(b"quit\n")
 
-        # 2. After user updates CSVs -> TCP find returns valid messages -> repairs auto-cleared
+        # 2. After user updates CSVs to v1.4.1 -> TCP find returns valid messages -> repairs auto-cleared
         tcp_responses_updated = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
@@ -4030,6 +4054,12 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"bass3 PrEnergySumTotal = 1234\n",
             b"\n",
+            b"bass3 SolarPump = off\n",
+            b"\n",
+            b"bass3 Z1Timer_Monday_Slot12 = 0;0;0;0;0\n",
+            b"\n",
+            b"bass3 GatewayLpcSignal = absent\n",
+            b"\n",
             b"w,bass3,CirculationTimer_Monday,Timer,,15,b555,a600030000,ign_end,m,HEX:2,=ffff,,\n",
             b"\n",
             b"hmux0 CompressorSilentOperationLevel = 0\n",
@@ -4043,6 +4073,14 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"hmux0 RunStatsCondensateTrayHeaterHours = 12\n",
             b"\n",
             b"hmux0 RunStatsHwcValveSwitches = 189\n",
+            b"\n",
+            b"hmux0 HwcOperatingMode = eco\n",
+            b"\n",
+            b"hmux0 StatusHistory = 0\n",
+            b"\n",
+            b"hmux0 BuildingPumpModulation = 70.0\n",
+            b"\n",
+            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
             b"\n",
             b"u,hmux0,Status02\n",
             b"\n",
@@ -4080,6 +4118,12 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"bass3 PrEnergySumTotal = 1234\n",
             b"\n",
+            b"bass3 SolarPump = off\n",
+            b"\n",
+            b"bass3 Z1Timer_Monday_Slot12 = 0;0;0;0;0\n",
+            b"\n",
+            b"bass3 GatewayLpcSignal = absent\n",
+            b"\n",
             b"w,bass3,CirculationTimer_Monday,Timer,,15,b555,a600030000,ign_end,m,IGN:2,,,\n",
             b"\n",
             b"hmux0 CompressorSilentOperationLevel = 0\n",
@@ -4093,6 +4137,14 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"hmux0 RunStatsCondensateTrayHeaterHours = 12\n",
             b"\n",
             b"hmux0 RunStatsHwcValveSwitches = 189\n",
+            b"\n",
+            b"hmux0 HwcOperatingMode = eco\n",
+            b"\n",
+            b"hmux0 StatusHistory = 0\n",
+            b"\n",
+            b"hmux0 BuildingPumpModulation = 70.0\n",
+            b"\n",
+            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
             b"\n",
             b"u,hmux0,Status02\n",
             b"\n",

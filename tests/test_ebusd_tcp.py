@@ -825,15 +825,27 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"\n",
             b"hmux0 RunStatsHwcValveSwitches = 189\n",
             b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active;516=deicing_active,,\n",
+            b"\n",
             b"r,hmux0,Status02\n",
             b"u,hmux0,Status02\n",
             b"\n",
-            # SecondaryCircuitStatus still has active `r` (pre-v1.3.1), ImmersionHeaterPower & RunStatsHwcValveSwitches missing
+            # SecondaryCircuitStatus still has active `r` (pre-v1.3.1), ImmersionHeaterPower / RunStatsHwcValveSwitches / RunDataBackupHeaterPower missing, SetMode still UCH
             b"r,vwzio,SecondaryCircuitStatus\n",
             b"\n",
             b"ERR: element not found\n",
             b"\n",
             b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            b"uw,vwzio,SetMode,target,,76,b510,00,hwcflowtempdesired,,UCH,,\n",
             b"\n",
         ]
         r1 = AsyncMock()
@@ -854,7 +866,7 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # Updating CSVs to v1.4.0 definitions clears both repairs cleanly
+        # Updating CSVs to v1.4.1 definitions clears both repairs cleanly
         tcp_updated = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
@@ -872,6 +884,14 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"\n",
             b"hmux0 RunStatsHwcValveSwitches = 189\n",
             b"\n",
+            b"hmux0 HwcOperatingMode = eco\n",
+            b"\n",
+            b"hmux0 StatusHistory = 0\n",
+            b"\n",
+            b"hmux0 BuildingPumpModulation = 65.0\n",
+            b"\n",
+            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
+            b"\n",
             b"u,hmux0,Status02\n",
             b"\n",
             b"u,vwzio,SecondaryCircuitStatus\n",
@@ -879,6 +899,10 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"vwzio ImmersionHeaterPower = 0.0\n",
             b"\n",
             b"vwzio RunStatsHwcValveSwitches = 189\n",
+            b"\n",
+            b"vwzio RunDataBackupHeaterPower = 0\n",
+            b"\n",
+            b"uw,vwzio,SetMode,target,,76,b510,00,hwcflowtempdesired,,D1C,,\n",
             b"\n",
         ]
         r2 = AsyncMock()
@@ -899,7 +923,7 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # Verify HMU00 Status01 missing 8=venting / missing v1.4.0 RunStatsCondensateTrayHeaterHours triggers ISSUE_OUTDATED_HMU_CSV and clears on v1.4.0
+        # Verify HMU00 missing v1.4.1 HwcOperatingMode / S.272 / Status01 8=venting triggers ISSUE_OUTDATED_HMU_CSV and clears on v1.4.1
         coord_hmu = self._make_coord()
         tcp_hmu_v131 = [
             b"version: ebusd 26.1\n",
@@ -914,6 +938,12 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"ERR: element not found\n",
             b"\n",
             b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            b"ERR: element not found\n",
+            b"\n",
+            b"r9,hmu,HMUStatusCode,status,,08,b509,540200530d,status,,UIN,104=heat_compressor_active,,\n",
             b"\n",
             b"u,hmu,RunDataDiag000b\n",
             b"\n",
@@ -937,7 +967,7 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
 
         self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord_hmu._active_repair_issues)
 
-        tcp_hmu_v140 = [
+        tcp_hmu_v141 = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
@@ -951,13 +981,19 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"\n",
             b"hmu SubcoolingTemp = 5.2\n",
             b"\n",
+            b"hmu HwcOperatingMode = balance\n",
+            b"\n",
+            b"hmu StatusHistory = 0\n",
+            b"\n",
+            b"r9,hmu,HMUStatusCode,status,,08,b509,540200530d,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
+            b"\n",
             b"u,hmu,RunDataDiag000b\n",
             b"\n",
             b"r,hmu,Status01,temps,,08,b511,01,pumpstate,s,UCH,0=off;1=on;2=overrun;4=hwc;8=venting,,\n",
             b"\n",
         ]
         r4 = AsyncMock()
-        r4.readline = AsyncMock(side_effect=tcp_hmu_v140)
+        r4.readline = AsyncMock(side_effect=tcp_hmu_v141)
         w4 = MagicMock()
         w4.drain = AsyncMock()
         w4.wait_closed = AsyncMock()
@@ -1043,6 +1079,24 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
 
         _pub("ebusd/hmu/SubcoolingTemp", '{"value": {"value": 5.4}}')
         self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+
+        # 5. Missing v1.4.1 registers (HwcOperatingMode, Z1Timer_Monday_Slot12) trigger & clear repairs over MQTT
+        _pub("ebusd/hmux0/HwcOperatingMode", "ERR: element not found")
+        _pub("ebusd/hmu/HwcOperatingMode", "ERR: element not found")
+        _pub("ebusd/bass3/Z1Timer_Monday_Slot12", "ERR: element not found")
+        self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
+        self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+        self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+
+        _pub("ebusd/hmux0/HwcOperatingMode", '{"value": {"value": "eco"}}')
+        _pub("ebusd/hmu/HwcOperatingMode", '{"value": {"value": "balance"}}')
+        _pub(
+            "ebusd/bass3/Z1Timer_Monday_Slot12",
+            '{"from_hour": {"value": 0}, "from_min": {"value": 0}, "to_hour": {"value": 0}, "to_min": {"value": 0}}',
+        )
+        self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
+        self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+        self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
 
     def test_tcp_write_confirmed_and_retries_on_transient_errors(self) -> None:
         """TCP write succeeds on retry after transient bus errors without MQTT /set fallback."""
