@@ -46,7 +46,7 @@ eBUS is a 2-wire, 24 V differential serial bus that connects all heating devices
 ## 2. Deploy the ebusd CSV Configuration
 
 > **Why are the bundled CSV files required?**
-> The default CSV definitions distributed with `ebusd` predate these R290 heat pump boards and do not include most of their messages. The CSV files in [`ebusd-configuration/`](../ebusd-configuration/) define the registers of the `08.hmux0`, `08.hmu`, `15.bass3`/`basv3`/`ctlv2`/`ctlv3`, `76.vwzio` and `04.netx3` boards, and rely primarily on passive frame capture to keep bus traffic low: the eBUS medium runs at 2400 baud and is shared with the wall controller, so every actively polled register competes with normal system traffic.
+> The default CSV definitions distributed with `ebusd` predate these R290 heat pump boards and do not include most of their messages. The CSV files in [`ebusd-configuration/`](../ebusd-configuration/) define the registers of the `08.hmux0`, `08.hmu`, `15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`, `76.vwzio`, `52.vr_70` and `04.netx3` boards, and rely primarily on passive frame capture to keep bus traffic low: the eBUS medium runs at 2400 baud and is shared with the wall controller, so every actively polled register competes with normal system traffic.
 
 Copy the CSV files into your `ebusd` configuration directory preserving this exact structure:
 
@@ -142,7 +142,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
      sqlite_retention_days: 10
      ```
      > When using Home Assistant's local Mosquitto add-on, `--mqtthost`, `--mqttport`, `--mqttuser` and `--mqttpass` are sourced automatically from the Supervisor MQTT service and can be omitted. If you specify them manually (for example for an external broker), **never put spaces after `=`**.
-4. Restart the `eBUSd` add-on and check its log: circuits `08.hmux0` (or `08.hmu`), `15.bass3` (or `15.basv3` / `15.ctlv2` / `15.ctlv3`) and `76.vwzio` should load after the bus scan.
+4. Restart the `eBUSd` add-on and check its log: circuits `08.hmux0` (or `08.hmu`), `15.bass3` (or your controller variant `15.bass2` / `15.basv2` / `15.basv3` / `15.ctls2` / `15.ctls3` / `15.ctlv2` / `15.ctlv3`) and `76.vwzio` should load after the bus scan.
 
 ### Option B: Standalone Linux / Docker ebusd
 

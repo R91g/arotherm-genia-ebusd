@@ -3,7 +3,7 @@
 
 [🇬🇧 Read in English](technical_reference.md) | **🇪🇸 Español**
 
-Este documento recoge el desglose técnico del protocolo de comunicación **eBUS** obtenido mediante ingeniería inversa para las **bombas de calor aire-agua con refrigerante R290** del **Grupo Vaillant** (comercializadas indistintamente como **Saunier Duval GeniaAir Max**, **Vaillant aroTHERM plus** y variantes equipadas con reguladores **MiPro Sense / sensoCOMFORT / sensoHOME** y pasarelas **MiGo Link / sensoNET / myVAILLANT connect**).
+Este documento recoge el desglose técnico del protocolo de comunicación **eBUS** obtenido mediante ingeniería inversa para las **bombas de calor aire-agua con refrigerante R290** del **Grupo Vaillant** (comercializadas indistintamente como **Saunier Duval GeniaAir Max**, **Vaillant aroTHERM plus** / **aroTHERM pro** y variantes equipadas con reguladores **MiPro Sense / sensoCOMFORT / sensoHOME** y pasarelas **MiGo Link / sensoNET / myVAILLANT connect**).
 
 ---
 
@@ -26,8 +26,8 @@ Una instalación estándar consta de los siguientes participantes en el bus:
 | Dirección Master | Dirección Slave | Dispositivo Físico | Identificador de Firmware | Archivo CSV Activo | Función en la Instalación |
 | :---: | :---: | :--- | :--- | :--- | :--- |
 | **`03`** | **`08`** | Unidad Exterior (Bomba de Calor) | `MF=Vaillant;ID=HMUX0`<br>`MF=Vaillant;ID=HMU00` | `08.hmux0.csv`<br>`08.hmu.csv`<br>`08.hmu.HW5103.csv` | Compresor inverter de velocidad variable, ventilador modulante ECM, válvula de expansión electrónica (EEV), válvula de 4 vías de inversión de ciclo, presostato/sensor de presión de agua, sondas frigoríficas de refrigerante R290, calorímetro de agua y acumulador de integral de energía. |
-| **`10`** | **`15`** | Regulador Climático de Pared | `MF=Vaillant;ID=BASS3`<br>`MF=Vaillant;ID=BASV3`<br>`MF=Vaillant;ID=CTLV2`<br>`MF=Vaillant;ID=CTLV3`<br>*(MiPro Sense / sensoCOMFORT)* | `15.bass3.csv`<br>`15.basv3.csv`<br>`15.ctlv2.csv`<br>`15.ctlv3.csv` | Regulador maestro del sistema, cálculo de curva de calefacción, sonda de temperatura y humedad ambiente de sala, matriz de programación horaria semanal (`b5 55` con 3 franjas diarias), consignas de ACS y antilegionela, cerrojos de refrigeración y modo vacaciones. |
-| **`71`** | **`76`** | Módulo Hidráulico Interior / Torre | `MF=Vaillant;ID=VWZIO`<br>*(HPIM 7 / MEH 97/7 / uniTOWER / GeniaSet)* | `76.vwzio.csv` | Válvula de 3 vías de derivación a ACS, bomba circuladora secundaria de impulsión, etapas de apoyo eléctrico (si existen), telemetría hidráulica (`StationState`) y relé multifunción (recirculación de ACS). |
+| **`10`** | **`15`** | Regulador Climático de Pared | `MF=Vaillant;ID=BASS2` / `BASS3`<br>`MF=Vaillant;ID=BASV2` / `BASV3`<br>`MF=Vaillant;ID=CTLS2` / `CTLS3`<br>`MF=Vaillant;ID=CTLV2` / `CTLV3`<br>*(MiPro Sense / sensoCOMFORT)* | `15.bass2.csv` / `15.bass3.csv`<br>`15.basv2.csv` / `15.basv3.csv`<br>`15.ctls2.csv` / `15.ctls3.csv`<br>`15.ctlv2.csv` / `15.ctlv3.csv` | Regulador maestro del sistema, cálculo de curva de calefacción, sonda de temperatura y humedad ambiente de sala, matriz de programación horaria semanal (`b5 55`: hasta 12 franjas diarias en calefacción/refrigeración/silencioso y 3 en ACS/recirculación), soporte solar térmico, consignas de ACS y antilegionela, cerrojos de refrigeración y modo vacaciones. |
+| **`71`** | **`76`** | Módulo Hidráulico Interior / Torre | `MF=Vaillant;ID=VWZIO`<br>*(HPIM 7 / MEH 97/6 / MEH 97/7 / uniTOWER / GeniaSet)* | `76.vwzio.csv` | Válvula de 3 vías de derivación a ACS, bomba circuladora secundaria de impulsión, etapas y potencia instantánea de apoyo eléctrico (`RunDataBackupHeaterPower`), telemetría hidráulica (`StationState`), relé de salida multifunción (`MA`) y entrada multifunción (`ME` / PV SG Ready). |
 | — | **`52`** | Módulo Mezclador / Expansión Solar *(Opcional)* | `MF=Vaillant;ID=VR_70`<br>*(VR 70 / RED-3)* | `52.vr_70.csv` | Hasta 6 sondas NTC de temperatura (`S1`–`S6`), consignas de impulsión de circuitos mezclados 1 y 2 (`MC1` / `MC2`), posición de válvulas mezcladoras, bombas circuladoras y registro de avería activa (`Currenterror`). |
 | **`f1`** | **`f6`** | Pasarela de Comunicaciones Wi-Fi | `MF=Vaillant;ID=NETX3`<br>`MF=Vaillant;ID=NETX2`<br>*(MiGo Link / sensoNET)* | `f6.netx3.csv` | Conexión con los servidores en la nube del fabricante, sincronización horaria NTP y motor de sondeo de la aplicación móvil oficial. |
 | **`ff`** | **`04`** | Interfaz de Aplicación / Receptor RF | `MF=Vaillant;ID=NETX3` | `04.netx3.csv` | Telemetría del dial inalámbrico y canal broadcast/diagnóstico usado por termostatos RF opcionales y pasarelas oficiales. |
@@ -71,7 +71,7 @@ sequenceDiagram
     EBUS->>HMU: Nivel 1 (r1;u): RunDataElectricPowerConsumption
     EBUS->>HMU: Nivel 2 (r2;u): RunDataFlowTemp, RunDataReturnTemp, RunDataFlowRate
     EBUS->>BASS: Nivel 9 (r9;u): Modos, consignas, acumuladores y presiones
-    EBUS--)HMU: Captura Pasiva (u / r;u): 140+ registros horarios, StateCompressor y PowerStatus
+    EBUS--)HMU: Captura Pasiva (u / r;u): 350+ registros horarios, StateCompressor, PowerStatus y GatewayLpcSignal
 ```
 
 ### 2.1 El Motor de la Pasarela (`f1` / `NETX3`)
@@ -80,11 +80,12 @@ Cuando existe una pasarela oficial en el bus, actúa como maestro de sondeo:
 2. **El Barrido Horario de Energía:** Alrededor del minuto 58 a 00 de cada hora, `f1` realiza un barrido de los contadores IEEE 754 bajo `b5 16 1000ffff`, recolectando los Wh eléctricos y térmicos para alimentar los cubos horarios de la nube.
 3. **El Barrido de Programaciones Horarias:** Periódicamente (y siempre que el usuario abre la aplicación móvil oficial), `f1` consulta `b5 55 a4` (conteo de franjas) seguido de `b5 55 a5` en los circuitos horarios (`00`..`04`) para sincronizar los calendarios semanales.
 4. **Sincronización Horaria Broadcast:** Transmite tramas de sincronización horaria para mantener en hora todos los relojes esclavos del bus.
+5. **Limitación Externa de Potencia (`b5 31`, §14a EnWG / EEBUS LPC):** Transmite periódicamente `b5 31 03` (`GatewayLpcSignal`, `1=absent;2=present`) al regulador (`15.*`, catalogado erróneamente como `AppSessionStatus` en CSVs antiguos; usado en Home Assistant como indicador de *Conexión del gateway de internet* con atributo `lpc_signal`) y gestiona `b5 31 01` (`LpcPowerLimit`, `UIN,-10,W`, `655350 = inactive`) y `b5 31 02` (`LpcNominalPowerRange`) en `08.hmux0`.
 
-### 2.2 El Regulador Climático Maestro (`10` / `BASS3` / `BASV3` / `CTLV2` / `CTLV3`)
+### 2.2 El Regulador Climático Maestro (`10` / `BASS2` / `BASS3` / `BASV2` / `BASV3` / `CTLS2` / `CTLS3` / `CTLV2` / `CTLV3`)
 La centralita de pared gobierna la termodinámica, las curvas de calefacción y el cierre diario:
-1. **El Bucle de Modulación Continuo (10–30 s):** Envía el comando `uw_10 00` (`SetMode`) al módulo hidráulico (`76`) y a la unidad exterior (`08`). Este telegrama fija el modo del sistema (`0=auto`, `1=off`, `2=heat`, `3=water`), la consigna de impulsión calculada (`flowtempdesired`, en formato `D1C`), la consigna de ACS (`hwctempdesired`) y los estados de bomba.
-2. **Lectura Hidráulica Continua (10–15 s) y Estado de Compresor (60 s):** Consulta `b5 11 01` (`Status01`) a `76` y `08` cada 10–15 s, recopilando temperaturas de impulsión, retorno, interacumulador, exterior y estado de bombas (`0=off`, `1=on`, `2=overrun`, `4=hwc`), y consulta `b5 11 00` (`StateCompressor`) a `08` cada 60 s para conocer el estado operativo del compresor y su modulación.
+1. **El Bucle de Modulación Continuo (10–30 s):** Envía el comando `uw_10 00` (`SetMode`) al módulo hidráulico (`76`) y a la unidad exterior (`08`). Este telegrama fija el modo del sistema (`0=auto`, `1=off`, `2=heat`, `3=water`), la consigna de impulsión calculada (`flowtempdesired`, en formato `D1C`), la consigna de ACS (`hwctempdesired`), `hwcflowtempdesired` (`D1C`, `°C` en `76.vwzio`) y los estados de bomba.
+2. **Lectura Hidráulica Continua (10–15 s) y Estado de Compresor (60 s):** Consulta `b5 11 01` (`Status01`) a `76` y `08` cada 10–15 s, recopilando temperaturas de impulsión, retorno, interacumulador, exterior y estado de bombas (`0=off`, `1=on`, `2=overrun`, `4=hwc`, `8=venting`), y consulta `b5 11 00` (`StateCompressor`) a `08` cada 60 s para conocer el estado operativo del compresor y su modulación.
 3. **El Cierre de Medianoche en EEPROM (`00:00:01` Diario):** A un segundo de la medianoche, `10` emite el comando descriptor `b5 16 11`, rota los cubos diarios de energía en la EEPROM de `08` y `76`, fija el balance del día anterior y avanza la fecha empaquetada de 16 bits.
 
 ### 2.3 La Unidad Exterior (`03` / `HMUX0` / `HMU00`)
@@ -97,7 +98,7 @@ Dado que `10` (y `f1`, si está presente) ya generan tráfico continuo, los arch
 - **Nivel 1 (`r1;u`):** Exclusivo para la **Potencia Eléctrica Instantánea** (`RunDataElectricPowerConsumption` en `08.hmux0.csv`, `08.hmu.csv` y `08.hmu.HW5103.csv`). Garantiza actualizaciones cada ~9–18 segundos sin depender de ninguna pasarela cloud.
 - **Nivel 2 (`r2;u`):** Reservado estrictamente para el **Salto Térmico ΔT y Potencia Térmica en Vivo** (`RunDataFlowTemp`, `RunDataReturnTemp` y `RunDataFlowRate` en todos los CSV exteriores), actualizando cada ~18–36 segundos para obtener ΔT, W y COP/EER ágiles.
 - **Nivel 9 (`r9;u`):** Sondeo de baja frecuencia para acumuladores lentos, presiones y temperaturas del circuito frigorífico, nivel silencioso (`CompressorSilentOperationLevel`), integral de energía (`EnergyIntegral`), registros de Quick Veto (`Z1QuickVetoTemp`, `Z1QuickVetoDuration`) y totales energéticos del regulador / HMU.
-- **Escucha Pasiva (`u` y `r;u`):** Más de 140 registros de franjas horarias semanales (`*_Timer*`), `StateCompressor` (`b5 11 00`), `StationState` (`b5 12 0f0613`), contadores EEPROM `b5 16` y `PowerStatus` (`b5 16 14`) no añaden sondeos periódicos cuando están en reposo, aprovechando el tráfico ya existente de `10` y `f1`. Cuando no hay pasarela oficial (`f1` desactivado), Home Assistant activa un bucle de respaldo escalonado (`/get`) para los registros principales (`fallback_poll_interval`, por defecto `300 s`).
+- **Escucha Pasiva (`u` y `r;u`):** Más de 350 registros de franjas horarias semanales (`*_Timer*`), `StateCompressor` (`b5 11 00`), `StationState` (`b5 12 0f0613`), `GatewayLpcSignal` (`b5 31 03`), contadores EEPROM `b5 16` y `PowerStatus` (`b5 16 14`) no añaden sondeos periódicos cuando están en reposo, aprovechando el tráfico ya existente de `10` y `f1`. Cuando no hay pasarela oficial (`f1` desactivado), Home Assistant activa un bucle de respaldo escalonado (`/get`) para los registros principales (`fallback_poll_interval`, por defecto `300 s`).
 
 ---
 
@@ -209,8 +210,14 @@ Sub-registros clave decodificados en las tres placas principales:
 - **`0B68` (`08`, `540200680b`):** Caudal nominal/de diseño parametrizado en placa (`RunDataNominalFlowRate`, `UIN`, `l/h`, constante típica `900 l/h`).
 - **`10D1` / `10D7` / `10DB` (`08`):** Temperatura de saturación del evaporador ($1/16\ ^\circ\text{C}$), recalentamiento útil en aspiración ($1/16\text{ K}$) y líquido a la salida del condensador ($1/16\ ^\circ\text{C}$).
 - **`StationState` (`76.vwzio`, `b5 12 0f0613`, `u`):** Trama pasiva que reporta presión del sistema (`UCH`, `0,1 bar`), caudal volumétrico (`UIN`, `l/h`) y byte de estado operativo secundario.
-- **Humedad Relativa de Sala (`15.*`, `b5 24 020003002800`):** El registro `2800` en `15.bass3` / `15.ctlv2` / `15.ctlv3` (catalogado erróneamente en plantillas heredadas como `Z1MaxFlowTempDesired` escribible) corresponde en realidad a solo lectura **Humedad Relativa Zona 1 (`Z1RoomHumidity`, `EXP`, `%`)**.
-- **Registros Auxiliares del Regulador (`15.*`):** `MultiInputSetting` (`6a00`), `CoolingOutsideTempThreshold` (`3800`), `DewPointMonitoring` (`0400`), `DewPointOffset` (`3a00`) y `OffsetOutsideTemp` (`2d00`).
+- **`RunDataBackupHeaterPower` (`76.vwzio`, `b5 09 540200a00a`, `r;u`):** Potencia eléctrica instantánea de la resistencia de apoyo interior (`UIN`, `W`, sensor de diagnóstico opcional deshabilitado por defecto).
+- **`HwcOperatingMode` (`08.hmux0` / `08.hmu`, `D.268`, `b5 1a 05ff3444` / `w` `b5 1a 06ff3444`):** Perfil escribible de carga de ACS (`UIN`: `0=eco`, `1=normal`, `2=balance`).
+- **`BuildingPumpModulation` (`08.hmux0`, `D.367`, `b5 1a 05ff3543`, `r;u`):** Modulación de la bomba del circuito de edificio (`SIN,16,%`, sensor opcional deshabilitado por defecto que solo se sondea cuando se habilita).
+- **`HMUStatusCode` `S.272` (`08.hmux0`):** El valor `272` decodifica como `building_circuit_head_limit_active` (límite de altura manométrica / presión del circuito de edificio activo; estado informativo, no es avería).
+- **Contadores SCOP Hardware (`08.hmux0`, `b5 09 540200`, `u`, `UCH,10`):** Registros pasivos del EU Data Act `RunDataScopHcMonth` (`f40a`), `RunDataScopHcTotal` (`f60a`), `RunDataScopHwcMonth` (`f80a`) y `RunDataScopHwcTotal` (`fa0a`), expuestos como sensores de diagnóstico opcionales deshabilitados por defecto.
+- **Humedad Relativa de Sala (`15.*`, `b5 24 020003002800`):** El registro `2800` en `15.*` (catalogado erróneamente en plantillas heredadas como `Z1MaxFlowTempDesired` escribible) corresponde en realidad a solo lectura **Humedad Relativa Zona 1 (`Z1RoomHumidity`, `EXP`, `%`)**.
+- **Registros Solares Térmicos (`15.*`, `b5 24` circuito `04`):** `SolarPump` (`0800`), `SolarPumpKick` (`0200`), `SolarPumpHours` (`0b00`), sondas de colector/acumulador y rendimiento solar acumulado (expuestos como entidades opcionales deshabilitadas por defecto).
+- **Salida Multifunción (`MA`) frente a Entrada Multifunción (`ME` / SG Ready) y Auxiliares (`15.*`):** `MultiRelaySetting` (`4d00`, `0=circulation;1=dryer;2=zone;3=legiopump`) configura el **relé de salida (`MA`)** del módulo hidráulico, mientras que `MultiInputSetting` (`6a00`, `0=off;1=circulation;2=photovoltaic;3=cooling`) configura la **entrada multifunción (`ME`)** usada para fotovoltaica / SG Ready junto a la entrada de bloqueo `EVU`. Otros registros auxiliares incluyen `CoolingOutsideTempThreshold` (`3800`), `DewPointMonitoring` (`0400`), `Hc1DewPointOffset` (`3a00`) y `OffsetOutsideTemp` (`2d00`).
 
 ### 4.5 La Integral de Energía de Calefacción (`EnergyIntegral`, `°min`)
 En los sistemas modernos aroTHERM plus / GeniaAir, el encendido y apagado del compresor en calefacción no se rige por un termostato de histéresis simple sobre la temperatura de impulsión, sino por un **acumulador integral de grado-minuto**:
@@ -232,19 +239,20 @@ La reducción de ruido nocturna o modo silencioso del compresor en la unidad ext
 
 ---
 
-## 5. Programación Horaria Semanal (`b5 55` / `a4`, `a5`, `a6`)
+## 5. Programación Horaria Semanal (`b5 55` / `a3`, `a4`, `a5`, `a6`)
 
-La centralita `15.bass3` / `15.basv3` / `15.ctlv2` / `15.ctlv3` gobierna cinco circuitos de temporización independientes:
-- **Circuito `00`:** Calefacción Zona 1 (`Z1Timer`)
-- **Circuito `01`:** Refrigeración Activa (`CoolingTimer`)
-- **Circuito `02`:** Agua Caliente Sanitaria (`HwcTimer`)
-- **Circuito `03`:** Bomba de Recirculación de ACS (`CirculationTimer`)
-- **Circuito `04`:** Calendario de Modo Silencioso de la Unidad Exterior (`SilentTimer`)
+La centralita (`15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`) gobierna cinco circuitos de temporización independientes con límites diarios específicos por circuito (verificados mediante `b5 55 a3 00 <circuito>` en `BASS3` real y hardware `CTLV2` con 5 franjas):
+- **Circuito `00`:** Calefacción Zona 1 (`Z1Timer`) — **hasta 12 franjas/día** (`0x00`..`0x0b`)
+- **Circuito `01`:** Refrigeración Activa (`CoolingTimer`) — **hasta 12 franjas/día** (`0x00`..`0x0b`)
+- **Circuito `02`:** Agua Caliente Sanitaria (`HwcTimer`) — **hasta 3 franjas/día** (`0x00`..`0x02`)
+- **Circuito `03`:** Bomba de Recirculación de ACS (`CirculationTimer`) — **hasta 3 franjas/día** (`0x00`..`0x02`)
+- **Circuito `04`:** Calendario de Modo Silencioso de la Unidad Exterior (`SilentTimer`) — **hasta 12 franjas/día** (`0x00`..`0x0b`)
 
-### 5.1 Conteo de Ranuras Activas (`b5 55 a4 00`)
-- **Telegrama de Consulta:** `10 15 b5 55 03 a4 00 <circuito>` (o iniciado por MiGo Link / pasarela `f1`).
+### 5.1 Capacidad de Ranuras (`b5 55 a3 00`) y Conteo de Ranuras Activas (`b5 55 a4 00`)
+- **Consulta de Capacidad (`a3 00`):** `10 15 b5 55 03 a3 00 <circuito>` devuelve el máximo de franjas diarias que soporta el hardware para ese circuito (`0x0c` = `12` en circuitos `00`, `01`, `04`; `0x03` = `3` en circuitos `02`, `03`).
+- **Consulta de Conteo Activo (`a4 00`):** `10 15 b5 55 03 a4 00 <circuito>` (o iniciado por MiGo Link / pasarela `f1`).
 - **Respuesta:** `09 00 <ranuras_L> <ranuras_M> <ranuras_X> <ranuras_J> <ranuras_V> <ranuras_S> <ranuras_D> 00`
-- Cada byte de día indica cuántas franjas horarias ($0$ a $3$) están activas en ese día de la semana.
+- Cada byte de día indica cuántas franjas horarias están activas en ese día de la semana (`0` a `12` en Calefacción/Refrigeración/Silencioso; `0` a `3` en ACS/Recirculación).
 - En las definiciones CSV de `ebusd`, estas entradas están configuradas como `r;u` (`Z1Timer_Slots`, `HwcTimer_Slots`, `CoolingTimer_Slots`, `CirculationTimer_Slots`, `SilentTimer_Slots`) para permitir lecturas bajo demanda (`/get`) y actualizar estado ante difusiones pasivas.
 
 ### 5.2 Protocolo de Lectura (`b5 55 a5 00`) y Escritura (`b5 55 a6 00`)
@@ -253,19 +261,19 @@ Las pruebas empíricas y trazas en hardware real (`BASS3` SW=0708, `CTLV2`, `CTL
 #### A. Estructura de Lectura (`a5 00`):
 - **Consulta:** `10 15 b5 55 04 a5 00 <circuito> <dia> <ranura>`
   - Los días están indexados en base cero: `00` = Lunes .. `06` = Domingo.
-  - Las ranuras se indexan en base cero en la consulta: `00` (Ranura 1), `01` (Ranura 2), `02` (Ranura 3).
+  - Las ranuras se indexan en base cero en la consulta: `00`..`0b` (Ranuras 1–12) en Calefacción/Refrigeración/Silencioso, y `00`..`02` (Ranuras 1–3) en ACS/Recirculación.
 - **Datos de Respuesta:** `07 00 <from_h> <from_m> <to_h> <to_m> <temp_lsb> <temp_msb>`
-  - Los campos horarios (`from_h`, `from_m`, `to_h`, `to_m`) son bytes sin signo (`UCH`, horas `0..24` y minutos `0..59`), admitiendo **resolución de 1 minuto** en `set_weekly_timer` (aunque los mandos físicos de pared suelen avanzar de 10 en 10 minutos).
+  - Los campos horarios (`from_h`, `from_m`, `to_h`, `to_m`) son bytes sin signo (`UCH`, horas `0..24` y minutos `0..59`), admitiendo **resolución de 1 minuto** en `BASS3`/`BASV3`/`CTLV3` (nota: el firmware de `CTLV2` impone una **rejilla de 10 minutos**, que Home Assistant valida antes de escribir).
   - **Codificación de Temperatura (`temp` / `cooling_temp`):** Todos los circuitos con consigna de temperatura (`00` Calefacción, `01` Refrigeración, `02` ACS) devuelven un entero sin signo de 2 bytes Little-Endian en décimas de grado Celsius (`UIN,10,°C`). P. ej., `f4 01` (hex `0x01F4` = 500) equivale a `50,0 °C`. (En CSVs antiguos se tipaba erróneamente como `D1C` de 1 byte).
-  - **Circuitos sin Temperatura (`03` Recirculación, `04` Modo Silencioso):** No emplean consigna de temperatura; los 2 bytes finales son relleno ignorado (`ign_end,,IGN:2`, bytes `ff ff` en el bus). Enviar una temperatura distinta de `ffff` provoca rechazo (`resp = 01`).
+  - **Circuitos sin Temperatura (`03` Recirculación, `04` Modo Silencioso):** No emplean consigna de temperatura; los 2 bytes finales son `ff ff` en el bus (`ign_end,,IGN:2` en definiciones de lectura). Enviar un valor distinto de `ffff` al escribir provoca rechazo (`resp = 01`).
 
 #### B. Estructura de Escritura (`a6 00`):
 - **Comando:** `10 15 b5 55 0c a6 00 <circuito> <dia> <ranura> <total_ranuras> <from_h> <from_m> <to_h> <to_m> <temp_lsb> <temp_msb>`
   - El subcomando es `a6 00` (NO `a6 ff`).
   - `<circuito>`: `00` Calefacción, `01` Refrigeración, `02` ACS, `03` Recirculación, `04` Modo Silencioso.
-  - `<ranura>`: Índice de ranura en base cero (`00` .. `02`).
-  - `<total_ranuras>`: Ranuras activas totales para ese día (`01` .. `03` en días activos, o `00` al vaciar).
-  - `<temp_lsb> <temp_msb>`: Para circuitos con temperatura (`00`, `01`, `02`), consigna de 2 bytes en décimas de grado (`UIN,10,°C`), Little-Endian (ej. `c8 00` para `20,0 °C` o `f4 01` para `50,0 °C`). Para los Circuitos `03` (Recirculación) y `04` (Silencioso), esos 2 bytes se definen como `IGN:2` (`ff ff` automático sin campo en el payload MQTT).
+  - `<ranura>`: Índice de ranura en base cero (`00`..`0b` en Calefacción/Refrigeración/Silencioso; `00`..`02` en ACS/Recirculación).
+  - `<total_ranuras>`: Ranuras activas totales para ese día (`01`..`0c` en Calefacción/Refrigeración/Silencioso; `01`..`03` en ACS/Recirculación; `00` al vaciar).
+  - `<temp_lsb> <temp_msb>`: Para circuitos con temperatura (`00`, `01`, `02`), consigna de 2 bytes en décimas de grado (`UIN,10,°C`), Little-Endian (ej. `c8 00` para `20,0 °C` o `f4 01` para `50,0 °C`). Para los Circuitos `03` (Recirculación) y `04` (Silencioso), **las definiciones de escritura (`w`) DEBEN usar `ign_end,,HEX:2,=ffff`** para que `ebusd` envíe literalmente `ff ff` por el bus sin exigir campo al usuario (usar `IGN:2` en escritura transmite `00 00` y el regulador rechaza el comando).
 - **Reconocimiento del Microcontrolador:** La centralita confirma escrituras correctas respondiendo `01 00`.
 
 ### 5.3 Regla de Continuidad de Ranuras, Borrado y Vaciado de Día
@@ -353,9 +361,9 @@ Cuando se apaga la calefacción o la refrigeración, el firmware inyecta valores
 - **Prioridad del Modo Ausencia (`Z1Status = holidayaway`):** `HolidayTemp` (`5,0–24,0 °C`) actúa exclusivamente como consigna antihielo invernal. Con el modo Vacaciones activo se bloquea el modo frío y los vetos, y se cancela cualquier quick veto de refrigeración en curso. Las ventanas de vacaciones usan tanto fecha (`HolidayStartDate` / `HolidayEndDate`) como hora (`HolidayStartTime` / `HolidayEndTime`).
 
 ### 6.6 Refuerzo de Ventilación Intensiva (`VentilationBoost`) y Verificación CSV
-- **Mapa de Registros (`b5 24`):** Los cuatro archivos CSV de regulador (`15.bass3.csv`, `15.basv3.csv`, `15.ctlv2.csv`, `15.ctlv3.csv`) definen `VentilationBoost` (`r;u` subcomando `02000000f900` con `IGN:4`, `w` subcomando `02010000f900`, `UCH` `0=off;1=on`).
+- **Mapa de Registros (`b5 24`):** Los ocho archivos CSV de regulador (`15.bass2.csv`, `15.bass3.csv`, `15.basv2.csv`, `15.basv3.csv`, `15.ctls2.csv`, `15.ctls3.csv`, `15.ctlv2.csv`, `15.ctlv3.csv`) definen `VentilationBoost` (`r;u` subcomando `02000000f900` con `IGN:4`, `w` subcomando `02010000f900`, `UCH` `0=off;1=on`).
 - **Comportamiento del Firmware y Cuenta Atrás (30 min):** Activar `VentilationBoost = on` detiene la calefacción durante `30 minutos` (`VENTILATION_BOOST_DURATION_MINUTES = 30`, mostrando la zona temporalmente en modo Eco en la app oficial) manteniendo activas la protección antihielo, el ACS y la circulación. Como el firmware no publica un registro con los minutos restantes, Home Assistant persiste la marca temporal de fin en `Store` (`ventilation_remaining_time` y `climate.active_preset_remaining`), reanudando tras reinicios y limpiándose al cancelar (`VentilationBoost = off`) o expirar.
-- **Detección de CSV de Mando Desactualizado (`outdated_controller_csv`):** Tanto la hidratación MQTT (`ESSENTIAL_HYDRATION_MESSAGES`) como TCP `find` (`HwcLegionellaDay`, `SilentTimer_Slots`, `VentilationBoost`) controlan individualmente los registros faltantes para emitir la reparación en Home Assistant si falta `VentilationBoost`.
+- **Verificación de Última Versión de CSV (`outdated_*_csv` Repairs):** Cuando el diagnóstico TCP está activo, el coordinador verifica que `ebusd` tiene cargada la última revisión de los CSV mediante 5 comprobaciones `find -d` sin tráfico de bus en los circuitos activos (`Z1Timer_Monday_Slot12` en el regulador; `HwcOperatingMode` + `HMUStatusCode` `building_circuit_head_limit_active` en `08.hmux0`/`08.hmu`; `RunDataBackupHeaterPower` + `SetMode` `hwcflowtempdesired` `D1C` en `76.vwzio`), con respaldo automático solo-MQTT si TCP está desactivado.
 
 ---
 
@@ -386,7 +394,7 @@ En lugar de sondear números de serie por el bus, la integración escucha pasiva
 
 El analizador extrae automáticamente:
 1. **Número de Serie de 28 Caracteres:** En formato `21YYWWPPPPSSSSSSSSNNNNNNNNNN` (prefijo de marca, país, año/semana, planta de producción y secuencia).
-2. **Versión de Firmware (`sw_version`):** Registrada como `SW 04.07` (determina además la selección automática de circuito exterior `hmux0`/`hmu` y regulador `bass3`/`basv3`/`ctlv2`/`ctlv3`).
+2. **Versión de Firmware (`sw_version`):** Registrada como `SW 04.07` (determina además la selección automática de circuito exterior `hmux0`/`hmu` y regulador `bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`).
 3. **Revisión de Hardware (`hw_version`):** Registrada como `HW 05.04`.
 
 Esto puebla de forma nativa el Registro de Dispositivos y el enrutamiento de alias sin emitir tráfico adicional en el bus físico.

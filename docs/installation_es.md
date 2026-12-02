@@ -46,7 +46,7 @@ eBUS es un bus serie diferencial de 2 hilos y 24 V que conecta todos los equipos
 ## 2. Desplegar los Archivos CSV de ebusd
 
 > **¿Por qué son obligatorios los CSV incluidos?**
-> Las definiciones CSV que `ebusd` distribuye por defecto son anteriores a estas placas de bombas R290 y no incluyen la mayoría de sus mensajes. Los CSV de [`ebusd-configuration/`](../ebusd-configuration/) definen los registros de las placas `08.hmux0`, `08.hmu`, `15.bass3`/`basv3`/`ctlv2`/`ctlv3`, `76.vwzio` y `04.netx3`, y se apoyan principalmente en la captura pasiva de tramas para mantener bajo el tráfico del bus: el medio eBUS funciona a 2400 baudios y se comparte con el regulador de pared, así que cada registro sondeado activamente compite con el tráfico normal del sistema.
+> Las definiciones CSV que `ebusd` distribuye por defecto son anteriores a estas placas de bombas R290 y no incluyen la mayoría de sus mensajes. Los CSV de [`ebusd-configuration/`](../ebusd-configuration/) definen los registros de las placas `08.hmux0`, `08.hmu`, `15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`, `76.vwzio`, `52.vr_70` y `04.netx3`, y se apoyan principalmente en la captura pasiva de tramas para mantener bajo el tráfico del bus: el medio eBUS funciona a 2400 baudios y se comparte con el regulador de pared, así que cada registro sondeado activamente compite con el tráfico normal del sistema.
 
 Copia los archivos CSV en el directorio de configuración de `ebusd` respetando exactamente esta estructura:
 
@@ -142,7 +142,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
      sqlite_retention_days: 10
      ```
      > Si usas el add-on local de Mosquitto de Home Assistant, `--mqtthost`, `--mqttport`, `--mqttuser` y `--mqttpass` se obtienen automáticamente del servicio MQTT del Supervisor y pueden omitirse. Si los indicas manualmente (por ejemplo para un broker externo), **no pongas espacios después del signo `=`**.
-4. Reinicia el add-on `eBUSd` y comprueba en su registro que los circuitos `08.hmux0` (o `08.hmu`), `15.bass3` (o `15.basv3` / `15.ctlv2` / `15.ctlv3`) y `76.vwzio` se cargan tras el escaneo del bus.
+4. Reinicia el add-on `eBUSd` y comprueba en su registro que los circuitos `08.hmux0` (o `08.hmu`), `15.bass3` (o tu variante de regulador `15.bass2` / `15.basv2` / `15.basv3` / `15.ctls2` / `15.ctls3` / `15.ctlv2` / `15.ctlv3`) y `76.vwzio` se cargan tras el escaneo del bus.
 
 ### Opción B: ebusd independiente en Linux / Docker
 

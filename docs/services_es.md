@@ -29,18 +29,18 @@ La integración registra dieciséis acciones personalizadas bajo el dominio `aro
 
 [![Abre tu instancia de Home Assistant y muestra las herramientas de desarrollo del servicio.](https://my.home-assistant.io/badges/developer_call_service.svg)](https://my.home-assistant.io/redirect/developer_call_service/?service=arotherm_genia_ebusd.set_weekly_timer)
 
-Modifica o borra los programas horarios semanales nativos `b5 55` dentro del regulador `sensoCOMFORT` / `MiPro Sense` (`15.bass3` / `15.basv3` / `15.ctlv2` / `15.ctlv3`), sincronizando el número de franjas activas y manteniendo el ritmo de bus automático en escrituras de varios días.
+Modifica o borra los programas horarios semanales nativos `b5 55` dentro del regulador `sensoCOMFORT` / `MiPro Sense` (`15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`), sincronizando el número de franjas activas y manteniendo el ritmo de bus automático en escrituras de varios días.
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
 | `circuit_type` | Sí | `heating`, `dhw`, `cooling`, `circulation`, `silent` | Programación objetivo: calefacción (`Z1Timer`), ACS (`HwcTimer`), refrigeración (`CoolingTimer`), circulación (`CirculationTimer`) o modo silencioso (`SilentTimer`). |
 | `day` | Sí | `Monday`..`Sunday`, `Weekdays`, `Weekend`, `All`<br>*(también en español: `Lunes`..`Domingo`, `Laborables`, `Fin de semana`, `Todos`)* | Día suelto, lunes-viernes, sábado-domingo o toda la semana. |
 | `action` | No | `set`, `delete`, `clear` *(por defecto: `set`)* | `set` crea o actualiza la franja; `delete` la elimina y desplaza las siguientes; `clear` vacía el día (0 franjas activas). |
-| `slot` | No | `1`, `2`, `3` *(por defecto: `1`)* | Índice de franja diaria. Ignorado con `action: clear`. |
+| `slot` | No | `1`–`12` en `heating`/`cooling`/`silent`; `1`–`3` en `dhw`/`circulation` *(por defecto: `1`)* | Índice de franja diaria. Ignorado con `action: clear`. |
 | `start_time` | Opcional* | `"HH:MM"` | Inicio de la franja (formato 24 h, resolución de 1 minuto). *Obligatorio con `action: set`. |
 | `end_time` | Opcional* | `"HH:MM"` (usa `"24:00"` para todo el día) | Fin de la franja (formato 24 h, resolución de 1 minuto). *Obligatorio con `action: set`. |
 | `temp` | No | `5.0` - `80.0` (°C) | Consigna de la franja. Solo para `heating`, `dhw` y `cooling`; ignorado en `circulation` y `silent`. Si se omite, se usa la consigna activa del circuito. |
-| `reset_remaining` | No | `true`, `false` *(por defecto: `false`)* | Con `slot: 1` y `action: set`, reescribe el día a exactamente 1 franja activa y borra las franjas 2 y 3 sin necesitar telemetría previa del bus. |
+| `reset_remaining` | No | `true`, `false` *(por defecto: `false`)* | Con `slot: 1` y `action: set`, reescribe el día a exactamente 1 franja activa y elimina cualquier franja superior sin necesitar telemetría previa del bus. |
 
 **Ejemplo 1 - Programación de ACS todos los días (inicializando el día con `reset_remaining`):**
 ```yaml
@@ -296,7 +296,7 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 
 ## 15. `arotherm_genia_ebusd.read_time_program`
 
-Lee la programación semanal completa de 7 días de un programa horario del regulador (`SupportsResponse.ONLY`), usando los datos en caché e hidratando activamente desde el bus eBUS cualquier franja que falte.
+Lee la programación semanal completa de 7 días de un programa horario del regulador (`SupportsResponse.ONLY`), incluyendo `max_slots` (`12` en `Z1Timer`/`CoolingTimer`/`SilentTimer`, `3` en `HwcTimer`/`CirculationTimer`), usando los datos en caché e hidratando activamente desde el bus eBUS cualquier franja que falte.
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
@@ -314,13 +314,13 @@ data:
 
 ## 16. `arotherm_genia_ebusd.write_time_program`
 
-Reemplaza todas las franjas diarias (de `0` a `3` franjas en formato `HH:MM`, `"24:00"` para medianoche) para uno o varios días de un programa horario (`SupportsResponse.ONLY`) y relee activamente `<program>_Slots` y cada franja escrita desde el bus eBUS para confirmar lo que almacenó realmente el regulador.
+Reemplaza todas las franjas diarias (de `0` a `12` franjas en `Z1Timer`/`CoolingTimer`/`SilentTimer` y de `0` a `3` en `HwcTimer`/`CirculationTimer`, en formato `HH:MM`, `"24:00"` para medianoche) para uno o varios días de un programa horario (`SupportsResponse.ONLY`) y relee activamente `<program>_Slots` y cada franja escrita desde el bus eBUS para confirmar lo que almacenó realmente el regulador.
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
 | `program` | Sí | `Z1Timer`, `HwcTimer`, `CoolingTimer`, `CirculationTimer`, `SilentTimer` | Programa horario a escribir. |
 | `days` | Sí | Lista de días en inglés y minúsculas (`monday`..`sunday`) | Días a sobrescribir. |
-| `slots` | Sí | Lista de `0`–`3` objetos `{start, end, temperature?}` | Envía `[]` para vaciar el día (`0` franjas activas). En `HwcTimer`, todas las franjas comparten la consigna global de ACS (`HwcTempDesired`); si se omite `temperature` se envía `-` (`0xFFFF`) para no alterar `HwcTempDesired`. |
+| `slots` | Sí | Lista de `0`–`12` (`Z1Timer`/`CoolingTimer`/`SilentTimer`) o `0`–`3` (`HwcTimer`/`CirculationTimer`) objetos `{start, end, temperature?}` | Envía `[]` para vaciar el día (`0` franjas activas). En `HwcTimer`, todas las franjas comparten la consigna global de ACS (`HwcTempDesired`); si se omite `temperature` se envía `-` (`0xFFFF`) para no alterar `HwcTempDesired`. |
 | `entry_id` | No | ID de entrada de configuración | Selector opcional cuando hay varias instancias de la integración configuradas. |
 
 **Ejemplo:**

@@ -29,18 +29,18 @@ The integration registers sixteen custom actions under the `arotherm_genia_ebusd
 
 [![Open your Home Assistant instance and show your service developer tools.](https://my.home-assistant.io/badges/developer_call_service.svg)](https://my.home-assistant.io/redirect/developer_call_service/?service=arotherm_genia_ebusd.set_weekly_timer)
 
-Modifies or clears native `b5 55` weekly time programs inside the `sensoCOMFORT` / `MiPro Sense` controller (`15.bass3` / `15.basv3` / `15.ctlv2` / `15.ctlv3`), synchronizing active slot counts and keeping automatic bus pacing across multi-day writes.
+Modifies or clears native `b5 55` weekly time programs inside the `sensoCOMFORT` / `MiPro Sense` controller (`15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`), synchronizing active slot counts and keeping automatic bus pacing across multi-day writes.
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
 | `circuit_type` | Yes | `heating`, `dhw`, `cooling`, `circulation`, `silent` | Target schedule: heating (`Z1Timer`), DHW (`HwcTimer`), cooling (`CoolingTimer`), circulation (`CirculationTimer`) or silent mode (`SilentTimer`). |
 | `day` | Yes | `Monday`..`Sunday`, `Weekdays`, `Weekend`, `All`<br>*(Spanish also accepted: `Lunes`..`Domingo`, `Laborables`, `Fin de semana`, `Todos`)* | Single day, Monday-Friday, Saturday-Sunday, or the whole week. |
 | `action` | No | `set`, `delete`, `clear` *(default: `set`)* | `set` creates or updates the slot; `delete` removes it and shifts later slots down; `clear` empties the day (0 active slots). |
-| `slot` | No | `1`, `2`, `3` *(default: `1`)* | Daily slot index. Ignored with `action: clear`. |
+| `slot` | No | `1`–`12` for `heating`/`cooling`/`silent`; `1`–`3` for `dhw`/`circulation` *(default: `1`)* | Daily slot index. Ignored with `action: clear`. |
 | `start_time` | Optional* | `"HH:MM"` | Window start (24 h format, 1-minute resolution). *Required with `action: set`. |
 | `end_time` | Optional* | `"HH:MM"` (use `"24:00"` for all day) | Window end (24 h format, 1-minute resolution). *Required with `action: set`. |
 | `temp` | No | `5.0` - `80.0` (°C) | Target temperature for the slot. Only for `heating`, `dhw` and `cooling`; ignored for `circulation` and `silent`. If omitted, the active circuit setpoint is used. |
-| `reset_remaining` | No | `true`, `false` *(default: `false`)* | With `slot: 1` and `action: set`, rewrites the day to exactly 1 active slot and erases slots 2 and 3 without needing prior bus telemetry. |
+| `reset_remaining` | No | `true`, `false` *(default: `false`)* | With `slot: 1` and `action: set`, rewrites the day to exactly 1 active slot and clears any higher slots without needing prior bus telemetry. |
 
 **Example 1 - DHW schedule every day (initializing the day with `reset_remaining`):**
 ```yaml
@@ -296,7 +296,7 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 
 ## 15. `arotherm_genia_ebusd.read_time_program`
 
-Reads the complete 7-day weekly schedule for a controller time program (`SupportsResponse.ONLY`), using cached telemetry and actively hydrating any missing slots from the eBUS when needed.
+Reads the complete 7-day weekly schedule for a controller time program (`SupportsResponse.ONLY`), including `max_slots` (`12` for `Z1Timer`/`CoolingTimer`/`SilentTimer`, `3` for `HwcTimer`/`CirculationTimer`), using cached telemetry and actively hydrating any missing slots from the eBUS when needed.
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
@@ -314,13 +314,13 @@ data:
 
 ## 16. `arotherm_genia_ebusd.write_time_program`
 
-Replaces all daily time slots (`0` to `3` slots in `HH:MM` format, `24:00` for end-of-day midnight) for one or more weekdays of a controller time program (`SupportsResponse.ONLY`), then actively reads `<program>_Slots` and every written slot back from the eBUS to verify what the controller actually stored.
+Replaces all daily time slots (`0` to `12` slots for `Z1Timer`/`CoolingTimer`/`SilentTimer`; `0` to `3` slots for `HwcTimer`/`CirculationTimer` in `HH:MM` format, `24:00` for end-of-day midnight) for one or more weekdays of a controller time program (`SupportsResponse.ONLY`), then actively reads `<program>_Slots` and every written slot back from the eBUS to verify what the controller actually stored.
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
 | `program` | Yes | `Z1Timer`, `HwcTimer`, `CoolingTimer`, `CirculationTimer`, `SilentTimer` | Controller time program to write. |
 | `days` | Yes | List of lowercase English weekdays (`monday`..`sunday`) | Days to overwrite. |
-| `slots` | Yes | List of `0`–`3` `{start, end, temperature?}` objects | Pass `[]` to clear the day (`0` active slots). For `HwcTimer`, all slots share the single global DHW setpoint (`HwcTempDesired`); omitting `temperature` sends `-` (`0xFFFF`) so `HwcTempDesired` is left untouched. |
+| `slots` | Yes | List of `0`–`12` (`Z1Timer`/`CoolingTimer`/`SilentTimer`) or `0`–`3` (`HwcTimer`/`CirculationTimer`) `{start, end, temperature?}` objects | Pass `[]` to clear the day (`0` active slots). For `HwcTimer`, all slots share the single global DHW setpoint (`HwcTempDesired`); omitting `temperature` sends `-` (`0xFFFF`) so `HwcTempDesired` is left untouched. |
 | `entry_id` | No | Config entry ID | Optional config entry selector when multiple integration instances are configured. |
 
 **Example:**

@@ -3,7 +3,7 @@
 
 **🇬🇧 English** | [🇪🇸 Versión en Español](technical_reference_es.md)
 
-This document provides a technical breakdown of the reverse-engineered **eBUS** communication protocol for **R290 air-to-water heat pumps** manufactured by the **Vaillant Group** (marketed interchangeably as **Saunier Duval GeniaAir Max**, **Vaillant aroTHERM plus**, and platform siblings equipped with **MiPro Sense / sensoCOMFORT / sensoHOME** controllers and **MiGo Link / sensoNET / myVAILLANT connect** gateways).
+This document provides a technical breakdown of the reverse-engineered **eBUS** communication protocol for **R290 air-to-water heat pumps** manufactured by the **Vaillant Group** (marketed interchangeably as **Saunier Duval GeniaAir Max**, **Vaillant aroTHERM plus** / **aroTHERM pro**, and platform siblings equipped with **MiPro Sense / sensoCOMFORT / sensoHOME** controllers and **MiGo Link / sensoNET / myVAILLANT connect** gateways).
 
 ---
 
@@ -26,8 +26,8 @@ A standard single-zone or multi-zone installation consists of the following bus 
 | Master Addr | Slave Addr | Physical Hardware | Manufacturer Device ID | Active Configuration | Functional Role in System |
 | :---: | :---: | :--- | :--- | :--- | :--- |
 | **`03`** | **`08`** | Outdoor Heat Pump Unit | `MF=Vaillant;ID=HMUX0`<br>`MF=Vaillant;ID=HMU00` | `08.hmux0.csv`<br>`08.hmu.csv`<br>`08.hmu.HW5103.csv` | Variable-speed inverter compressor, ECM evaporator fan, electronic expansion valve (EEV), 4-way reversing valve, hydraulic circuit pressure sensor, refrigerant thermodynamic probes, water-side heat meter, and heating energy integral accumulator. |
-| **`10`** | **`15`** | Wall-Mounted Climate Controller | `MF=Vaillant;ID=BASS3`<br>`MF=Vaillant;ID=BASV3`<br>`MF=Vaillant;ID=CTLV2`<br>`MF=Vaillant;ID=CTLV3`<br>*(MiPro Sense / sensoCOMFORT)* | `15.bass3.csv`<br>`15.basv3.csv`<br>`15.ctlv2.csv`<br>`15.ctlv3.csv` | Master system regulator, heating curve math, room ambient temperature & humidity sensor, weekly schedule matrix (`b5 55` with 3 daily slots), DHW & legionella schedules, cooling authorization double-locks, and holiday mode. |
-| **`71`** | **`76`** | Indoor Hydraulic Station / Tower | `MF=Vaillant;ID=VWZIO`<br>*(HPIM 7 / MEH 97/7 / uniTOWER / GeniaSet)* | `76.vwzio.csv` | 3-way DHW diverter valve, secondary circulation pump, auxiliary electric backup heater stages, hydraulic station telemetry (`StationState`), and multifunction relay (DHW recirculation). |
+| **`10`** | **`15`** | Wall-Mounted Climate Controller | `MF=Vaillant;ID=BASS2` / `BASS3`<br>`MF=Vaillant;ID=BASV2` / `BASV3`<br>`MF=Vaillant;ID=CTLS2` / `CTLS3`<br>`MF=Vaillant;ID=CTLV2` / `CTLV3`<br>*(MiPro Sense / sensoCOMFORT)* | `15.bass2.csv` / `15.bass3.csv`<br>`15.basv2.csv` / `15.basv3.csv`<br>`15.ctls2.csv` / `15.ctls3.csv`<br>`15.ctlv2.csv` / `15.ctlv3.csv` | Master system regulator, heating curve math, room ambient temperature & humidity sensor, weekly schedule matrix (`b5 55`: up to 12 daily slots for heating/cooling/silent and 3 for DHW/circulation), solar thermal support, DHW & legionella schedules, cooling authorization double-locks, and holiday mode. |
+| **`71`** | **`76`** | Indoor Hydraulic Station / Tower | `MF=Vaillant;ID=VWZIO`<br>*(HPIM 7 / MEH 97/6 / MEH 97/7 / uniTOWER / GeniaSet)* | `76.vwzio.csv` | 3-way DHW diverter valve, secondary circulation pump, auxiliary electric backup heater stages & live power (`RunDataBackupHeaterPower`), hydraulic station telemetry (`StationState`), multifunction output relay (`MA`), and multifunction input (`ME` / PV SG Ready). |
 | — | **`52`** | Mixer / Solar Expansion Module *(Optional)* | `MF=Vaillant;ID=VR_70`<br>*(VR 70 / RED-3)* | `52.vr_70.csv` | Up to 6 NTC temperature probes (`S1`–`S6`), mixed circuit 1 & 2 (`MC1` / `MC2`) flow temperature targets, mixer valve positions, circulation pumps, and active fault reporting (`Currenterror`). |
 | **`f1`** | **`f6`** | Wi-Fi / Ethernet Network Gateway | `MF=Vaillant;ID=NETX3`<br>`MF=Vaillant;ID=NETX2`<br>*(MiGo Link / sensoNET)* | `f6.netx3.csv` | Cloud gateway, NTP network time distribution, vendor mobile application backend polling engine. |
 | **`ff`** | **`04`** | Gateway Application Interface / RF Receiver | `MF=Vaillant;ID=NETX3` | `04.netx3.csv` | Wireless room dial telemetry & diagnostic/broadcast interface used with optional RF thermostats and vendor gateways. |
@@ -71,7 +71,7 @@ sequenceDiagram
     EBUS->>HMU: Poll level 1 (r1;u): RunDataElectricPowerConsumption
     EBUS->>HMU: Poll level 2 (r2;u): RunDataFlowTemp, RunDataReturnTemp, RunDataFlowRate
     EBUS->>BASS: Poll level 9 (r9;u): Mode, setpoints, energy accumulators, pressures
-    EBUS--)HMU: Passive Capture (u / r;u): 140+ schedule slots, StateCompressor & PowerStatus
+    EBUS--)HMU: Passive Capture (u / r;u): 350+ schedule slots, StateCompressor, PowerStatus & GatewayLpcSignal
 ```
 
 ### 2.1 The Gateway Engine (`f1` / `NETX3`)
@@ -80,11 +80,12 @@ When present on the bus, the vendor network gateway acts as a polling master:
 2. **The Hourly Energy Sweep:** Around minute 58 to 00 of every hour, `f1` sweeps the cumulative IEEE 754 energy counters under `b5 16 1000ffff`, retrieving electrical and thermal Wh to upload hourly consumption bins to the vendor cloud.
 3. **The Schedule Polling Sweep:** Periodically (and immediately whenever a user opens the official smartphone app), `f1` queries `b5 55 a4` (slot count) followed by `b5 55 a5` across weekly timer circuits (`00`..`04`) to synchronize programs.
 4. **Broadcast Time Synchronization:** Broadcasts real-time clock timestamps over the bus to keep slave microcontrollers synchronized.
+5. **External Load Power Limitation (`b5 31`, §14a EnWG / EEBUS LPC):** Periodically transmits `b5 31 03` (`GatewayLpcSignal`, `1=absent;2=present`) to the controller (`15.*`, previously misidentified in legacy CSVs as `AppSessionStatus`; used by Home Assistant as the *Internet Gateway Connection* connectivity indicator with an `lpc_signal` attribute) and manages `b5 31 01` (`LpcPowerLimit`, `UIN,-10,W`, `655350 = inactive`) and `b5 31 02` (`LpcNominalPowerRange`) on `08.hmux0`.
 
-### 2.2 The Master Climate Regulator (`10` / `BASS3` / `BASV3` / `CTLV2` / `CTLV3`)
+### 2.2 The Master Climate Regulator (`10` / `BASS2` / `BASS3` / `BASV2` / `BASV3` / `CTLS2` / `CTLS3` / `CTLV2` / `CTLV3`)
 The central controller manages thermodynamics, safety envelopes, and daily archiving:
-1. **The Continuous Modulation Loop (10–30 s):** Sends command `uw_10 00` (`SetMode`) to the hydraulic module (`76`) and outdoor unit (`08`). This telegram contains the active system mode (`0=auto`, `1=off`, `2=heat`, `3=water`), the flow temperature target (`flowtempdesired`, encoded as `D1C`), the DHW target (`hwctempdesired`), and secondary circuit pump flags.
-2. **Hydraulic Telemetry Reading (10–15 s) & Compressor State (60 s):** Polls `b5 11 01` (`Status01`) from `76` and `08` every 10–15 s, collecting flow, return, storage, outdoor temperatures, and pump status bytes (`0=off`, `1=on`, `2=overrun`, `4=hwc`), and polls `b5 11 00` (`StateCompressor`) from `08` every 60 s for compressor operating state and modulation percentage.
+1. **The Continuous Modulation Loop (10–30 s):** Sends command `uw_10 00` (`SetMode`) to the hydraulic module (`76`) and outdoor unit (`08`). This telegram contains the active system mode (`0=auto`, `1=off`, `2=heat`, `3=water`), the flow temperature target (`flowtempdesired`, encoded as `D1C`), the DHW target (`hwctempdesired`), `hwcflowtempdesired` (`D1C`, `°C` on `76.vwzio`), and secondary circuit pump flags.
+2. **Hydraulic Telemetry Reading (10–15 s) & Compressor State (60 s):** Polls `b5 11 01` (`Status01`) from `76` and `08` every 10–15 s, collecting flow, return, storage, outdoor temperatures, and pump status bytes (`0=off`, `1=on`, `2=overrun`, `4=hwc`, `8=venting`), and polls `b5 11 00` (`StateCompressor`) from `08` every 60 s for compressor operating state and modulation percentage.
 3. **The Midnight EEPROM Rollover (`00:00:01` Daily):** At one second past midnight, `10` emits command `b5 16 11` to inspect the EEPROM slot table, rotates the daily historical energy registers in `08` and `76`, writes the end-of-day total, and advances the 16-bit date stamp.
 
 ### 2.3 The Outdoor Heat Pump (`03` / `HMUX0` / `HMU00`)
@@ -97,7 +98,7 @@ Because `10` (and `f1`, if present) already exchange frames continuously, the bu
 - **Level 1 (`r1;u`):** Reserved exclusively for **Real-Time Electric Power** (`RunDataElectricPowerConsumption` across `08.hmux0.csv`, `08.hmu.csv`, and `08.hmu.HW5103.csv`). Ensures top-priority live wattage updates every ~9–18 seconds regardless of whether a cloud gateway is installed.
 - **Level 2 (`r2;u`):** Reserved strictly for **Live Hydraulic ΔT & Thermal Power** (`RunDataFlowTemp`, `RunDataReturnTemp`, `RunDataFlowRate` across all outdoor CSVs), updating ~every 18–36 seconds for responsive live thermal power and COP/EER calculations.
 - **Level 9 (`r9;u`):** Low-frequency active polling for slow accumulators, refrigerant temperatures/pressures, compressor silent level (`CompressorSilentOperationLevel`), heating energy integral (`EnergyIntegral`), quick-veto config registers (`Z1QuickVetoTemp`, `Z1QuickVetoDuration`), and controller/HMU energy totals.
-- **Passive Listening (`u` and `r;u`):** Over 140 weekly schedule register entries (`*_Timer*`), `StateCompressor` (`b5 11 00`), `StationState` (`b5 12 0f0613`), `b5 16` EEPROM energy counters, and `PowerStatus` (`b5 16 14`) generate zero scheduled polling overhead when idle, absorbing traffic already emitted by `10` and `f1`. When no cloud gateway is installed (`f1` option disabled), Home Assistant adds an explicit, staggered `/get` fallback loop for core registers (`fallback_poll_interval`, default `300 s`).
+- **Passive Listening (`u` and `r;u`):** Over 350 weekly schedule register entries (`*_Timer*`), `StateCompressor` (`b5 11 00`), `StationState` (`b5 12 0f0613`), `GatewayLpcSignal` (`b5 31 03`), `b5 16` EEPROM energy counters, and `PowerStatus` (`b5 16 14`) generate zero scheduled polling overhead when idle, absorbing traffic already emitted by `10` and `f1`. When no cloud gateway is installed (`f1` option disabled), Home Assistant adds an explicit, staggered `/get` fallback loop for core registers (`fallback_poll_interval`, default `300 s`).
 
 ---
 
@@ -209,8 +210,14 @@ Key reverse-engineered registers decoded across the three core boards:
 - **`0B68` (`08`, `540200680b`):** Nominal/design building circuit flow rate constant (`RunDataNominalFlowRate`, `UIN`, `l/h`, typically fixed at `900 l/h`).
 - **`10D1` / `10D7` / `10DB` (`08`):** Evaporator saturation temp ($1/16\ ^\circ\text{C}$), suction line superheat ($1/16\text{ K}$), and condenser liquid outlet temp ($1/16\ ^\circ\text{C}$).
 - **`StationState` (`76.vwzio`, `b5 12 0f0613`, `u`):** Passive broadcast capturing hydraulic system pressure (`UCH`, `0.1 bar`), volumetric flow (`UIN`, `l/h`), and secondary operating state byte.
-- **Room Relative Humidity (`15.*`, `b5 24 020003002800`):** Register `2800` on `15.bass3` / `15.ctlv2` / `15.ctlv3` (misidentified in legacy templates as writable `Z1MaxFlowTempDesired`) is read-only **Zone 1 Relative Room Humidity (`Z1RoomHumidity`, `EXP`, `%`)**.
-- **System Auxiliary Registers (`15.*`):** `MultiInputSetting` (`6a00`), `CoolingOutsideTempThreshold` (`3800`), `DewPointMonitoring` (`0400`), `DewPointOffset` (`3a00`), and `OffsetOutsideTemp` (`2d00`).
+- **`RunDataBackupHeaterPower` (`76.vwzio`, `b5 09 540200a00a`, `r;u`):** Live electrical power of the indoor backup immersion heater (`UIN`, `W`, optional disabled-by-default diagnostic sensor).
+- **`HwcOperatingMode` (`08.hmux0` / `08.hmu`, `D.268`, `b5 1a 05ff3444` / `w` `b5 1a 06ff3444`):** Writable DHW charging profile (`UIN`: `0=eco`, `1=normal`, `2=balance`).
+- **`BuildingPumpModulation` (`08.hmux0`, `D.367`, `b5 1a 05ff3543`, `r;u`):** Building circuit pump modulation (`SIN,16,%`, optional disabled-by-default sensor polled only when enabled).
+- **`HMUStatusCode` `S.272` (`08.hmux0`):** Value `272` decodes as `building_circuit_head_limit_active` (informational hydraulic head limit status, not a fault).
+- **Hardware SCOP Counters (`08.hmux0`, `b5 09 540200`, `u`, `UCH,10`):** Passive EU Data Act registers `RunDataScopHcMonth` (`f40a`), `RunDataScopHcTotal` (`f60a`), `RunDataScopHwcMonth` (`f80a`), and `RunDataScopHwcTotal` (`fa0a`), exposed as optional disabled-by-default diagnostic sensors.
+- **Room Relative Humidity (`15.*`, `b5 24 020003002800`):** Register `2800` on `15.*` (misidentified in legacy templates as writable `Z1MaxFlowTempDesired`) is read-only **Zone 1 Relative Room Humidity (`Z1RoomHumidity`, `EXP`, `%`)**.
+- **Solar Thermal Registers (`15.*`, `b5 24` circuit `04`):** `SolarPump` (`0800`), `SolarPumpKick` (`0200`), `SolarPumpHours` (`0b00`), collector/cylinder temperature probes, and cumulative solar yield (exposed as optional disabled-by-default entities).
+- **Multifunction Output (`MA`) vs. Input (`ME` / SG Ready) & Auxiliary Registers (`15.*`):** `MultiRelaySetting` (`4d00`, `0=circulation;1=dryer;2=zone;3=legiopump`) configures the **output relay (`MA`)** on the hydraulic station, whereas `MultiInputSetting` (`6a00`, `0=off;1=circulation;2=photovoltaic;3=cooling`) configures the **multifunction input (`ME`)** used for PV / SG Ready alongside the `EVU` utility block input. Other auxiliary registers include `CoolingOutsideTempThreshold` (`3800`), `DewPointMonitoring` (`0400`), `Hc1DewPointOffset` (`3a00`), and `OffsetOutsideTemp` (`2d00`).
 
 ### 4.5 The Heating Energy Integral (`EnergyIntegral`, `°min`)
 In modern aroTHERM plus and GeniaAir systems, space heating compressor cycling is not governed by a simple hysteresis deadband around the flow setpoint, but by an **accumulated degree-minute energy integral**:
@@ -232,20 +239,21 @@ Night-time noise reduction / silent mode operation on the outdoor inverter is go
 
 ---
 
-## 5. Weekly Schedule & Multi-Timer Programming (`b5 55` / `a4`, `a5`, `a6`)
+## 5. Weekly Schedule & Multi-Timer Programming (`b5 55` / `a3`, `a4`, `a5`, `a6`)
 
-The climate regulator (`15.bass3` / `15.basv3` / `15.ctlv2` / `15.ctlv3`) manages weekly schedules across five functional circuits:
-- **Circuit `00`:** Heating Zone 1 (`Z1Timer`)
-- **Circuit `01`:** Active Cooling (`CoolingTimer`)
-- **Circuit `02`:** Domestic Hot Water (`HwcTimer`)
-- **Circuit `03`:** DHW Circulation Pump (`CirculationTimer`)
-- **Circuit `04`:** Outdoor Unit Silent Mode Schedule (`SilentTimer`)
+The climate regulator (`15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`) manages weekly schedules across five functional circuits with circuit-specific daily slot limits (verified via `b5 55 a3 00 <circuit>` on live `BASS3` and live 5-slot `CTLV2` hardware):
+- **Circuit `00`:** Heating Zone 1 (`Z1Timer`) — **up to 12 slots/day** (`0x00`..`0x0b`)
+- **Circuit `01`:** Active Cooling (`CoolingTimer`) — **up to 12 slots/day** (`0x00`..`0x0b`)
+- **Circuit `02`:** Domestic Hot Water (`HwcTimer`) — **up to 3 slots/day** (`0x00`..`0x02`)
+- **Circuit `03`:** DHW Circulation Pump (`CirculationTimer`) — **up to 3 slots/day** (`0x00`..`0x02`)
+- **Circuit `04`:** Outdoor Unit Silent Mode Schedule (`SilentTimer`) — **up to 12 slots/day** (`0x00`..`0x0b`)
 
-### 5.1 Slot Count Query (`b5 55 a4 00`)
-- **Query Telegram:** `10 15 b5 55 03 a4 00 <circuit>` (or initiated by MiGo Link / gateway `f1`).
+### 5.1 Slot Capability (`b5 55 a3 00`) & Active Slot Count Query (`b5 55 a4 00`)
+- **Capability Query (`a3 00`):** `10 15 b5 55 03 a3 00 <circuit>` reports the hardware maximum slots per day for that circuit (`0x0c` = `12` for circuits `00`, `01`, `04`; `0x03` = `3` for circuits `02`, `03`).
+- **Active Count Query (`a4 00`):** `10 15 b5 55 03 a4 00 <circuit>` (or initiated by MiGo Link / gateway `f1`).
 - **Response:** `09 00 <mon_slots> <tue_slots> <wed_slots> <thu_slots> <fri_slots> <sat_slots> <sun_slots> 00`
-- Each day byte returns an integer ($0$ to $3$) representing how many time windows are currently active for that weekday.
-- In `ebusd` CSV definitions, these entries are configured as `r;u` (e.g. `CirculationTimer_Slots`, `HwcTimer_Slots`, `Z1Timer_Slots`, `SilentTimer_Slots`) to allow on-demand bus reads (`/get`) while updating from passive broadcasts.
+- Each day byte returns an integer representing how many time windows are currently active for that weekday (`0` to `12` for Heating/Cooling/Silent; `0` to `3` for DHW/Circulation).
+- In `ebusd` CSV definitions, these entries are configured as `r;u` (e.g. `CirculationTimer_Slots`, `HwcTimer_Slots`, `Z1Timer_Slots`, `CoolingTimer_Slots`, `SilentTimer_Slots`) to allow on-demand bus reads (`/get`) while updating from passive broadcasts.
 
 ### 5.2 Slot Read (`b5 55 a5 00`) & Write (`b5 55 a6 00`) Protocol
 Empirical testing on real hardware (`BASS3` SW=0708, `CTLV2`, `CTLV3`) identified the exact telegram structure:
@@ -253,19 +261,19 @@ Empirical testing on real hardware (`BASS3` SW=0708, `CTLV2`, `CTLV3`) identifie
 #### A. Read Telegram Structure (`a5 00`):
 - **Query:** `10 15 b5 55 04 a5 00 <circuit> <day> <slot>`
   - Days are zero-indexed: `00` = Monday .. `06` = Sunday.
-  - Slots are zero-indexed in the query: `00` (Slot 1), `01` (Slot 2), `02` (Slot 3).
+  - Slots are zero-indexed in the query: `00`..`0b` (Slots 1–12) for Heating/Cooling/Silent, and `00`..`02` (Slots 1–3) for DHW/Circulation.
 - **Master Data / Response:** `07 00 <from_h> <from_m> <to_h> <to_m> <temp_lsb> <temp_msb>`
-  - Time fields `<from_h>`, `<from_m>`, `<to_h>`, `<to_m>` are raw unsigned bytes (`UCH`, hours `0..24` and minutes `0..59`), supporting **1-minute resolution** in Home Assistant `set_weekly_timer` (wall controller UIs typically step in 10-minute increments).
+  - Time fields `<from_h>`, `<from_m>`, `<to_h>`, `<to_m>` are raw unsigned bytes (`UCH`, hours `0..24` and minutes `0..59`), supporting **1-minute resolution** on `BASS3`/`BASV3`/`CTLV3` (note: `CTLV2` firmware enforces a **10-minute grid**, which Home Assistant validates before writing).
   - **Temperature Encoding (`temp` / `cooling_temp`):** All comfort circuits with temperature (`00` Heating, `01` Cooling, `02` DHW) return a 2-byte unsigned little-endian integer in tenths of a degree Celsius (`UIN,10,°C`). For example, `f4 01` (hex `0x01F4` = 500) corresponds to `50.0 °C`. (Legacy CSV definitions previously misidentified this field as 1-byte `D1C`, which triggered eBUSd `ERR: argument value out of valid range` errors).
-  - **Circuits without Temperature (`03` Circulation, `04` Silent Mode):** These circuits do not use temperature setpoints; the trailing 2 bytes are ignored padding (`ign_end,,IGN:2`, wire bytes `ff ff`). Sending a non-`ffff` temperature setpoint causes the controller to reject the write (`resp = 01`).
+  - **Circuits without Temperature (`03` Circulation, `04` Silent Mode):** These circuits do not use temperature setpoints; the trailing 2 bytes are `ff ff` on the wire (`ign_end,,IGN:2` on read messages). Sending a non-`ffff` value on write causes the controller to reject the frame (`resp = 01`).
 
 #### B. Write Telegram Structure (`a6 00`):
 - **Command:** `10 15 b5 55 0c a6 00 <circuit> <day> <slot> <total_slots> <from_h> <from_m> <to_h> <to_m> <temp_lsb> <temp_msb>`
   - Note the command bytes: `a6 00` (NOT `a6 ff`).
   - `<circuit>`: `00` for Heating, `01` for Cooling, `02` for DHW, `03` for Circulation, `04` for Silent Mode.
-  - `<slot>`: 0-indexed slot (`00` .. `02`).
-  - `<total_slots>`: Total active slots for this day (`01` .. `03` when active, or `00` when clearing).
-  - `<temp_lsb> <temp_msb>`: For comfort circuits (`00`, `01`, `02`), 2-byte target temperature setpoint in tenths of a degree (`UIN,10,°C`), little-endian (e.g. `c8 00` for 20.0 °C, `f4 01` for 50.0 °C). For Circuits `03` (Circulation) and `04` (Silent Mode), these bytes are defined as `IGN:2` (trailing `ff ff` omitted from the CSV MQTT write payload).
+  - `<slot>`: 0-indexed slot (`00`..`0b` for Heating/Cooling/Silent; `00`..`02` for DHW/Circulation).
+  - `<total_slots>`: Total active slots for this day (`01`..`0c` for Heating/Cooling/Silent; `01`..`03` for DHW/Circulation; `00` when clearing).
+  - `<temp_lsb> <temp_msb>`: For comfort circuits (`00`, `01`, `02`), 2-byte target temperature setpoint in tenths of a degree (`UIN,10,°C`), little-endian (e.g. `c8 00` for 20.0 °C, `f4 01` for 50.0 °C). For Circuits `03` (Circulation) and `04` (Silent Mode), **write (`w`) definitions MUST use `ign_end,,HEX:2,=ffff`** so `ebusd` transmits literal `ff ff` on the wire without requiring a user-supplied field (using `IGN:2` on a write definition emits `00 00` and is rejected by the controller!).
 - **Microcontroller Acknowledgment:** The controller acknowledges valid writes with `01 00`.
 
 ### 5.3 Contiguous Slot Rule, Slot Deletion & Day Clearing
@@ -352,9 +360,9 @@ Exposing raw sentinel values directly to Home Assistant causes thermostat cards 
 - **Away / Holiday Priority (`Z1Status = holidayaway`):** `HolidayTemp` (`5.0–24.0 °C`) serves exclusively as a winter frost-protection setback. Active Away Mode blocks switching to Cool or starting either Quick Veto path and clears any active cooling Quick Veto so an unoccupied building is never cooled. Holiday start/end windows include both date (`HolidayStartDate` / `HolidayEndDate`) and time (`HolidayStartTime` / `HolidayEndTime`) registers.
 
 ### 6.6 Intensive Ventilation Boost (`VentilationBoost`) & CSV Verification
-- **Register Mapping (`b5 24`):** All four controller CSVs (`15.bass3.csv`, `15.basv3.csv`, `15.ctlv2.csv`, `15.ctlv3.csv`) map `VentilationBoost` (`r;u` subcommand `02000000f900` with `IGN:4`, `w` subcommand `02010000f900`, `UCH` `0=off;1=on`).
+- **Register Mapping (`b5 24`):** All eight controller CSVs (`15.bass2.csv`, `15.bass3.csv`, `15.basv2.csv`, `15.basv3.csv`, `15.ctls2.csv`, `15.ctls3.csv`, `15.ctlv2.csv`, `15.ctlv3.csv`) map `VentilationBoost` (`r;u` subcommand `02000000f900` with `IGN:4`, `w` subcommand `02010000f900`, `UCH` `0=off;1=on`).
 - **Firmware Behavior & 30-Minute Countdown:** Activating `VentilationBoost = on` pauses space heating for `30 minutes` (`VENTILATION_BOOST_DURATION_MINUTES = 30`, causing the official app/controller to hold Zone 1 temporarily in Eco/reduced state) while frost protection, DHW charging, and circulation remain enabled. Because controller firmware does not publish a live ventilation countdown register, Home Assistant tracks the 30-minute end timestamp in persistent `Store` (`ventilation_remaining_time` and `climate.active_preset_remaining`), resuming safely across restarts and clearing automatically if cancelled (`VentilationBoost = off`) or expired.
-- **Outdated Controller CSV Detection (`outdated_controller_csv`):** Both startup/fallback MQTT hydration (`ESSENTIAL_HYDRATION_MESSAGES`) and TCP `find` (`HwcLegionellaDay`, `SilentTimer_Slots`, `VentilationBoost`) track per-register readiness so older controller CSVs missing `VentilationBoost` trigger the Home Assistant Repair warning cleanly until updated.
+- **Latest-Version CSV Verification (`outdated_*_csv` Repairs):** When TCP diagnostics are enabled, the coordinator verifies that `ebusd` has loaded the latest bundled CSV revision using 5 zero-bus-traffic `find -d` definition checks across the active circuits (`Z1Timer_Monday_Slot12` on the controller; `HwcOperatingMode` + `HMUStatusCode` `building_circuit_head_limit_active` on `08.hmux0`/`08.hmu`; `RunDataBackupHeaterPower` + `SetMode` `hwcflowtempdesired` `D1C` on `76.vwzio`), with an automatic MQTT-only fallback when TCP is disabled.
 
 ---
 
@@ -385,7 +393,7 @@ Rather than polling manufacturer serial numbers across the bus, the integration 
 
 The parser extracts:
 1. **28-Character Barcode Serial Number:** Formatted as `21YYWWPPPPSSSSSSSSNNNNNNNNNN` (brand prefix, country code, production year/week, plant, and unit sequence).
-2. **Firmware Version (`sw_version`):** Registered as `SW 04.07` (and determines outdoor circuit selection `hmux0` vs `hmu` and controller circuit selection `bass3`/`basv3`/`ctlv2`/`ctlv3`).
+2. **Firmware Version (`sw_version`):** Registered as `SW 04.07` (and determines outdoor circuit selection `hmux0` vs `hmu` and controller circuit selection `bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`).
 3. **Hardware Revision (`hw_version`):** Registered as `HW 05.04`.
 
 This populates the Home Assistant Device Registry and circuit aliasing natively with zero extra bus queries.
