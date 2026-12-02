@@ -471,7 +471,7 @@
         "name": "Entretien requis"
       },
       "app_session_status": {
-        "name": "État de session application"
+        "name": "Connexion passerelle Internet"
       },
       "z1_time_slot_active": {
         "name": "Plage horaire chauffage Zone 1 active"
@@ -1061,6 +1061,15 @@
           "dryer": "Séchage de chape",
           "zone": "Circulateur de zone",
           "legiopump": "Pompe antilégionelle"
+        }
+      },
+      "multi_input_setting": {
+        "name": "Fonction de l'entrée multifonction",
+        "state": {
+          "off": "Désactivée",
+          "circulation": "Bouclage ECS",
+          "photovoltaic": "Photovoltaïque (SG Ready)",
+          "cooling": "Rafraîchissement"
         }
       },
       "vr70_sensor_s1": {

@@ -471,7 +471,7 @@
         "name": "Wartung fällig"
       },
       "app_session_status": {
-        "name": "App-Verbindungsstatus"
+        "name": "Internet-Gateway-Verbindung"
       },
       "z1_time_slot_active": {
         "name": "Zone 1 Heizzeitfenster aktiv"
@@ -1061,6 +1061,15 @@
           "dryer": "Estrichtrocknung",
           "zone": "Zonenpumpe",
           "legiopump": "Legionellenpumpe"
+        }
+      },
+      "multi_input_setting": {
+        "name": "Funktion Multifunktionseingang",
+        "state": {
+          "off": "Aus",
+          "circulation": "Zirkulationspumpe",
+          "photovoltaic": "Photovoltaik (SG Ready)",
+          "cooling": "Kühlung"
         }
       },
       "vr70_sensor_s1": {

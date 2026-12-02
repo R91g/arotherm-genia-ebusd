@@ -192,6 +192,13 @@ def _check_app_session_status(coord: SaunierGeniaCoordinator) -> bool | None:
     return val.lower() in ("connected", "1", "on", "true")
 
 
+def _app_session_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any] | None:
+    lpc_val = coord.get_str(CIRCUIT_BASS3, "GatewayLpcSignal", "value")
+    if lpc_val is not None:
+        return {"lpc_signal": lpc_val}
+    return None
+
+
 def _check_z1_time_slot_active(coord: SaunierGeniaCoordinator) -> bool | None:
     val = coord.get_str(CIRCUIT_BASS3, "Z1TimeSlotActive", "value")
     if val is None:
@@ -476,6 +483,7 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=_check_app_session_status,
+        attr_fn=_app_session_attrs,
         unique_id_suffix="binary_bass3_appsessionstatus_status",
     ),
     SaunierGeniaBinarySensorEntityDescription(

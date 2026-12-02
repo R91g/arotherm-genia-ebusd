@@ -587,12 +587,37 @@ class TestSensorRegistry(unittest.TestCase):
                 "hc1_heat_curve_adaptation",
                 "hc1_mixer_movement",
                 "multi_relay_setting",
+                "multi_input_setting",
             }.issubset(sensor_keys)
         )
         self.assertIn("PrEnergyEnvYieldCool", OUTDOOR_B516_ENERGY_MESSAGES)
 
         binary_keys = {d.key for d in BINARY_SENSOR_DESCRIPTIONS}
         self.assertTrue({"maintenance_due", "app_session_status"}.issubset(binary_keys))
+
+        app_desc = next(
+            d for d in BINARY_SENSOR_DESCRIPTIONS if d.key == "app_session_status"
+        )
+        self.assertIsNotNone(app_desc.attr_fn)
+        assert app_desc.attr_fn is not None
+        from unittest.mock import MagicMock
+
+        gw_coord = MagicMock()
+        gw_coord.get_str.side_effect = lambda _c, m, _f: (
+            "absent" if m == "GatewayLpcSignal" else None
+        )
+        self.assertTrue(app_desc.is_on_fn(gw_coord))
+        self.assertEqual(app_desc.attr_fn(gw_coord), {"lpc_signal": "absent"})
+
+        gw_coord.get_str.side_effect = lambda _c, m, _f: (
+            "present" if m == "GatewayLpcSignal" else None
+        )
+        self.assertTrue(app_desc.is_on_fn(gw_coord))
+        self.assertEqual(app_desc.attr_fn(gw_coord), {"lpc_signal": "present"})
+
+        gw_coord.get_str.side_effect = lambda _c, m, _f: None
+        self.assertIsNone(app_desc.is_on_fn(gw_coord))
+        self.assertIsNone(app_desc.attr_fn(gw_coord))
 
         number_keys = {d.key for d in NUMBER_DESCRIPTIONS}
         self.assertTrue(
@@ -623,6 +648,7 @@ class TestSensorRegistry(unittest.TestCase):
                 "ContinuosHeating",
                 "FrostOverRideTime",
                 "MultiRelaySetting",
+                "MultiInputSetting",
                 "MaintenanceDue",
                 "Hc1CircuitType",
                 "Hc1MixerMovement",

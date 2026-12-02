@@ -471,7 +471,7 @@
         "name": "Maintenance Due"
       },
       "app_session_status": {
-        "name": "App Session Status"
+        "name": "Internet Gateway Connection"
       },
       "z1_time_slot_active": {
         "name": "Zone 1 Heating Time Slot Active"
@@ -1061,6 +1061,15 @@
           "dryer": "Screed Drying",
           "zone": "Zone Pump",
           "legiopump": "Legionella Pump"
+        }
+      },
+      "multi_input_setting": {
+        "name": "Multifunction Input Function",
+        "state": {
+          "off": "Off",
+          "circulation": "DHW Circulation",
+          "photovoltaic": "Photovoltaic (SG Ready)",
+          "cooling": "Cooling"
         }
       },
       "vr70_sensor_s1": {

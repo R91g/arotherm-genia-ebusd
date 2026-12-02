@@ -471,7 +471,7 @@
         "name": "Manutenzione richiesta"
       },
       "app_session_status": {
-        "name": "Stato sessione app"
+        "name": "Connessione gateway Internet"
       },
       "z1_time_slot_active": {
         "name": "Fascia oraria riscaldamento Zona 1 attiva"
@@ -1061,6 +1061,15 @@
           "dryer": "Asciugatura massetto",
           "zone": "Pompa di zona",
           "legiopump": "Pompa antilegionella"
+        }
+      },
+      "multi_input_setting": {
+        "name": "Funzione ingresso multifunzione",
+        "state": {
+          "off": "Spento",
+          "circulation": "Ricircolo ACS",
+          "photovoltaic": "Fotovoltaico (SG Ready)",
+          "cooling": "Raffrescamento"
         }
       },
       "vr70_sensor_s1": {

@@ -471,7 +471,7 @@
         "name": "Mantenimiento pendiente"
       },
       "app_session_status": {
-        "name": "Sesión de la app"
+        "name": "Conexión del gateway de internet"
       },
       "z1_time_slot_active": {
         "name": "Franja horaria de calefacción Zona 1 activa"
@@ -1061,6 +1061,15 @@
           "dryer": "Secado de solera",
           "zone": "Bomba de zona",
           "legiopump": "Bomba antilegionela"
+        }
+      },
+      "multi_input_setting": {
+        "name": "Función de la entrada multifunción",
+        "state": {
+          "off": "Desactivada",
+          "circulation": "Recirculación ACS",
+          "photovoltaic": "Fotovoltaica (SG Ready)",
+          "cooling": "Refrigeración"
         }
       },
       "vr70_sensor_s1": {

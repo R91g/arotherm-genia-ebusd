@@ -606,6 +606,7 @@ ESSENTIAL_HYDRATION_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_BASS3, "ContinuosHeating"),
     (CIRCUIT_BASS3, "FrostOverRideTime"),
     (CIRCUIT_BASS3, "MultiRelaySetting"),
+    (CIRCUIT_BASS3, "MultiInputSetting"),
     (CIRCUIT_BASS3, "MaintenanceDue"),
     (CIRCUIT_BASS3, "Hc1CircuitType"),
     (CIRCUIT_BASS3, "Hc1MixerMovement"),
@@ -1066,6 +1067,13 @@ MULTI_RELAY_SETTING_OPTIONS: list[str] = [
     "dryer",
     "zone",
     "legiopump",
+]
+
+MULTI_INPUT_SETTING_OPTIONS: list[str] = [
+    "off",
+    "circulation",
+    "photovoltaic",
+    "cooling",
 ]
 
 # Home Assistant Repairs (issue_registry) Identifiers

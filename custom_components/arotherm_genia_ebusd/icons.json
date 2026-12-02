@@ -251,10 +251,10 @@
         }
       },
       "app_session_status": {
-        "default": "mdi:cellphone-link",
+        "default": "mdi:lan-connect",
         "state": {
-          "on": "mdi:cellphone-link",
-          "off": "mdi:cellphone-link-off"
+          "on": "mdi:lan-connect",
+          "off": "mdi:lan-disconnect"
         }
       },
       "z1_time_slot_active": {
@@ -860,6 +860,15 @@
       },
       "multi_relay_setting": {
         "default": "mdi:electric-switch"
+      },
+      "multi_input_setting": {
+        "default": "mdi:electric-switch",
+        "state": {
+          "off": "mdi:electric-switch",
+          "circulation": "mdi:pump",
+          "photovoltaic": "mdi:solar-power",
+          "cooling": "mdi:snowflake"
+        }
       },
       "vr70_sensor_s1": {
         "default": "mdi:thermometer"

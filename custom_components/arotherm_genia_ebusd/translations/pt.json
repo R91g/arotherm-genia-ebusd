@@ -471,7 +471,7 @@
         "name": "Manutenção necessária"
       },
       "app_session_status": {
-        "name": "Estado da sessão da aplicação"
+        "name": "Ligação do gateway de internet"
       },
       "z1_time_slot_active": {
         "name": "Período horário de aquecimento Zona 1 ativo"
@@ -1061,6 +1061,15 @@
           "dryer": "Secagem de betonilha",
           "zone": "Bomba de zona",
           "legiopump": "Bomba antilegionella"
+        }
+      },
+      "multi_input_setting": {
+        "name": "Função da entrada multifunções",
+        "state": {
+          "off": "Desativada",
+          "circulation": "Circulação de AQS",
+          "photovoltaic": "Fotovoltaico (SG Ready)",
+          "cooling": "Arrefecimento"
         }
       },
       "vr70_sensor_s1": {
