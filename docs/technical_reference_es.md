@@ -68,10 +68,10 @@ sequenceDiagram
     BASS->>HMU: b5 16 10 (Cierre y Rotación de Cubos Diarios)
 
     Note over EBUS,HMU: Sondeo Local Controlado (Baja Carga de Bus)
-    EBUS->>HMU: Nivel 1 (r1;u): RunDataElectricPowerConsumption
-    EBUS->>HMU: Nivel 2 (r2;u): RunDataFlowTemp, RunDataReturnTemp, RunDataFlowRate
-    EBUS->>BASS: Nivel 9 (r9;u): Modos, consignas, acumuladores y presiones
-    EBUS--)HMU: Captura Pasiva (u / r;u): 350+ registros horarios, StateCompressor, PowerStatus y GatewayLpcSignal
+    EBUS->>HMU: Nivel 1 (r1 / u) - RunDataElectricPowerConsumption
+    EBUS->>HMU: Nivel 2 (r2 / u) - RunDataFlowTemp, RunDataReturnTemp, RunDataFlowRate
+    EBUS->>BASS: Nivel 9 (r9 / u) - Modos, consignas, acumuladores y presiones
+    HMU-->>EBUS: Captura Pasiva (u / r) - 350+ registros horarios, StateCompressor, PowerStatus y GatewayLpcSignal
 ```
 
 ### 2.1 El Motor de la Pasarela (`f1` / `NETX3`)
