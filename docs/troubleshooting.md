@@ -52,7 +52,7 @@ Writing `yes` to `GlobalSystemOff` puts the whole installation (including DHW an
 Two common causes:
 
 - The register is defined as read-on-demand (`r`) and nothing on the bus requests it, so `ebusd` never publishes it. Enabling [eBUSd TCP diagnostics](configuration.md) or reading it once with [`read_parameter`](services.md#11-arotherm_genia_ebusdread_parameter) (`force: true`) confirms whether the register answers.
-- The hardware variant genuinely does not expose that register. Support for `15.ctlv2`/`15.ctlv3` and `08.hmu.HW5103` is based on register maps and community reports, and is still being validated on real installations. Please open an issue with an anonymized [`dump_mqtt_values`](services.md#8-arotherm_genia_ebusddump_mqtt_values) capture so the register map can be confirmed or adjusted.
+- The hardware variant genuinely does not expose that register. Support for non-reference controller variants (`15.bass2`/`15.basv2`/`15.basv3`/`15.ctls2`/`15.ctls3`/`15.ctlv2`/`15.ctlv3`) and `08.hmu`/`08.hmu.HW5103` is based on register maps and community reports, and continues to be refined against real installations. Please open an issue with an anonymized [`dump_mqtt_values`](services.md#8-arotherm_genia_ebusddump_mqtt_values) capture so the register map can be confirmed or adjusted.
 </details>
 
 <details>
@@ -67,7 +67,7 @@ The coordinator enforces a `600 s` (`10-minute`, or `2 × fallback_poll_interval
 This is a classic symptom of 2.4 GHz Wi-Fi latency jitter with `ens:` (enhanced network stream) adapters:
 
 1. **Add `--latency=50` to `ebusd`** (up to `80`–`100` on noisy Wi-Fi). `ebusd` defaults to `10 ms` for network devices, which is often too tight for wireless micro-spikes. In real installations this single flag typically drops active bus error rates from ~30 % down to <2 %. Keep `--pollinterval` at its default 5 s so `r1` sensors (like instantaneous power) stay responsive.
-2. **Keep [eBUSd TCP Diagnostics](configuration.md#runtime-options-configure) enabled** (default). When `ebusd` TCP port `8888` is reachable, the integration sends acknowledged `write` commands with up to 3 automatic retries on transient bus errors instead of fire-and-forget MQTT `/set`.
+2. **Enable [eBUSd TCP Diagnostics](configuration.md#runtime-options-configure)** (auto-detected during setup when local/add-on `ebusd` is reachable, or configurable under **Configure**). When `ebusd` TCP port `8888` is reachable, the integration sends acknowledged `write` commands with up to 3 automatic retries on transient bus errors instead of fire-and-forget MQTT `/set`.
 3. **Update the adapter firmware** and set a DHCP reservation for its IP. For near-zero jitter, switch the adapter to wired Ethernet (for example, the USR-ES1 / W5500 Ethernet module on eBUS Adapter Shield/Stick C6).
 </details>
 

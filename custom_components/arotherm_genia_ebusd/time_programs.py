@@ -15,7 +15,10 @@ from dataclasses import dataclass
 from time import monotonic as _monotonic_time
 from typing import Any
 
-import voluptuous as vol
+try:
+    import probatio as vol  # type: ignore[import-not-found]  # Home Assistant >= 2026.12
+except ImportError:
+    import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv

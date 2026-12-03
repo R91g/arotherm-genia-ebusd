@@ -84,7 +84,7 @@ The integration exposes sub-kWh (`Wh`, IEEE 754) cumulative `TOTAL_INCREASING` e
 
 Home Assistant computes hourly, daily, monthly and yearly deltas from these Wh-resolution hardware counters and shows an expandable **Heating vs. DHW vs. Cooling** breakdown without counting any watt-hour twice. Component-level `08.hmux0` vs `76.vwzio` counters remain available as diagnostic sensors if you want to inspect compressor and hydraulic module consumption separately.
 
-> **Note on `HMU` / `HMU00` (`HW5103`) units:** these boards lack some of the Monobloc `b5 16` EEPROM registers, so the integration falls back to controller `PrEnergySum*` and outdoor `Yield*` / `TotalEnergyUsage` counters (`ULG`) and automatically disables the 3 Monobloc-exclusive per-mode outdoor electrical sensors in the entity registry.
+> **Note on `HMU` / `HMU00` (`HW5103`) units:** `HMU00 (HW5103)` boards with `b5 16` support automatically re-enable the 3 native Wh per-mode outdoor electrical sensors and compute totals and COP/EER at Wh precision. On older `HMU` firmware without `b5 16` EEPROM slots, the integration seamlessly falls back to controller `PrEnergySum*` (`kWh`) and outdoor `Yield*` / `TotalEnergyUsage` (`ULG`) counters and disables those 3 Monobloc-exclusive outdoor sensors in the entity registry.
 
 ### Instantaneous Power & Computed Thermodynamic Values
 

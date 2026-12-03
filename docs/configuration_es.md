@@ -84,7 +84,7 @@ La integración expone sensores de energía acumulada `TOTAL_INCREASING` con res
 
 Home Assistant calcula deltas horarios, diarios, mensuales y anuales a partir de estos contadores hardware con resolución de Wh y muestra un desglose expandible de **Calefacción vs. ACS vs. Refrigeración** sin contar ni un vatio-hora dos veces. Los contadores por componente `08.hmux0` frente a `76.vwzio` siguen disponibles como sensores de diagnóstico si quieres inspeccionar por separado el consumo del compresor y del módulo hidráulico.
 
-> **Nota sobre unidades `HMU` / `HMU00` (`HW5103`):** estas placas carecen de algunos registros EEPROM `b5 16` del Monobloc, así que la integración recurre a los contadores `PrEnergySum*` del regulador y a `Yield*` / `TotalEnergyUsage` (`ULG`) de la unidad exterior, desactivando automáticamente en el registro de entidades los 3 sensores eléctricos exteriores por modo exclusivos del Monobloc.
+> **Nota sobre unidades `HMU` / `HMU00` (`HW5103`):** las placas `HMU00 (HW5103)` con soporte `b5 16` reactivan automáticamente los 3 sensores eléctricos exteriores por modo en Wh y calculan totales y COP/EER con precisión nativa en Wh. En firmwares `HMU` antiguos sin ranuras EEPROM `b5 16`, la integración recurre automáticamente a los contadores `PrEnergySum*` (`kWh`) del regulador y a `Yield*` / `TotalEnergyUsage` (`ULG`) de la unidad exterior, desactivando en el registro de entidades esos 3 sensores exteriores exclusivos del Monobloc.
 
 ### Potencia Instantánea y Cálculos Termodinámicos
 

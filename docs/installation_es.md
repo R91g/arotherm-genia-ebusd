@@ -46,7 +46,7 @@ eBUS es un bus serie diferencial de 2 hilos y 24 V que conecta todos los equipos
 ## 2. Desplegar los Archivos CSV de ebusd
 
 > **¿Por qué son obligatorios los CSV incluidos?**
-> Las definiciones CSV que `ebusd` distribuye por defecto son anteriores a estas placas de bombas R290 y no incluyen la mayoría de sus mensajes. Los CSV de [`ebusd-configuration/`](../ebusd-configuration/) definen los registros de las placas `08.hmux0`, `08.hmu`, `15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`, `76.vwzio`, `52.vr_70` y `04.netx3`, y se apoyan principalmente en la captura pasiva de tramas para mantener bajo el tráfico del bus: el medio eBUS funciona a 2400 baudios y se comparte con el regulador de pared, así que cada registro sondeado activamente compite con el tráfico normal del sistema.
+> Las definiciones CSV que `ebusd` distribuye por defecto son anteriores a estas placas de bombas R290 y no incluyen la mayoría de sus mensajes. Los CSV de [`ebusd-configuration/`](../ebusd-configuration/) definen los registros de las placas `08.hmux0`/`08.hmu`/`08.hmu.HW5103`, `15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`, `76.vwzio`/`76.vwzio.HW0504`, `52.vr_70` y `04.netx3`/`f6.netx3`/`f6.netx2`, y se apoyan principalmente en la captura pasiva de tramas para mantener bajo el tráfico del bus: el medio eBUS funciona a 2400 baudios y se comparte con el regulador de pared, así que cada registro sondeado activamente compite con el tráfico normal del sistema.
 
 Copia los archivos CSV en el directorio de configuración de `ebusd` respetando exactamente esta estructura:
 
@@ -54,7 +54,7 @@ Copia los archivos CSV en el directorio de configuración de `ebusd` respetando 
 <raiz-config-ebusd>/en/
 ├── broadcast.csv              <-- DEBE ir en la raíz de en/ (NUNCA dentro de vaillant/)
 └── vaillant/
-    ├── 04.netx3.csv           <-- Receptor del termostato inalámbrico (NETX3 / NETX2)
+    ├── 04.netx3.csv           <-- Receptor del termostato inalámbrico (NETX3)
     ├── 08.hmu.csv             <-- Placa unidad exterior (variantes internacionales / HMU00)
     ├── 08.hmu.HW5103.csv      <-- Placa unidad exterior (prioridad para HW=5103)
     ├── 08.hmux0.csv           <-- Placa unidad exterior (aroTHERM plus / GeniaAir Max)
@@ -66,10 +66,11 @@ Copia los archivos CSV en el directorio de configuración de `ebusd` respetando 
     ├── 15.ctls3.csv           <-- Regulador climático (MiPro Sense cableado SRC 720/3)
     ├── 15.ctlv2.csv           <-- Regulador climático (sensoCOMFORT cableado VRC 720/2)
     ├── 15.ctlv3.csv           <-- Regulador climático (sensoCOMFORT cableado VRC 720/3)
-    ├── 52.vr_70.csv           <-- Módulo opcional mezclador / expansión solar VR 70
+    ├── 52.vr_70.csv           <-- Módulo opcional mezclador / expansión solar VR 70 / RED-3
     ├── 76.vwzio.csv           <-- Módulo hidráulico / torre (HW=5103 y respaldo genérico)
     ├── 76.vwzio.HW0504.csv    <-- Módulo hidráulico / torre (prioridad para HW=0504)
-    └── f6.netx3.csv           <-- Tramas RF pasivas del termostato inalámbrico
+    ├── f6.netx2.csv           <-- Tramas pasivas de la pasarela sensoNET VR 921 (NETX2)
+    └── f6.netx3.csv           <-- Tramas RF pasivas del termostato inalámbrico / pasarela (NETX3)
 ```
 
 ### Opción A: Add-on eBUSd de Home Assistant ([LukasGrebe/ha-addons](https://github.com/LukasGrebe/ha-addons))
@@ -107,7 +108,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
      > Qué hace cada flag:
      > - `--mqttjson`: publica los mensajes en JSON (`{"value": ...}`), requerido por el coordinador.
      > - `--configpath`: carga los CSV de este repositorio en lugar de los por defecto en línea.
-     > - `--scanconfig`: sondea el bus al arrancar y vincula los circuitos (`08`, `15`, `76`, `04`) con sus CSV.
+     > - `--scanconfig`: sondea el bus al arrancar y vincula los circuitos (`08`, `15`, `76`, `52`, `04`, `f6`) con sus CSV.
      > - `--accesslevel=*`: permite leer y escribir parámetros de nivel instalador (curvas de calefacción, puntos de bivalencia, límites).
      > - `--mqtttopic=ebusd/%circuit/%name`: estructura los topics por circuito y mensaje (coincide con el formato por defecto de `ebusd`).
      > - `--mqttvar=filter-direction=r|u|^w`: habilita las escrituras (`^w`) para consignas, modos y curvas.
@@ -244,8 +245,9 @@ La configuración se realiza íntegramente desde la interfaz; no hace falta edit
 5. **Paso 3 - Modelos de Hardware:**
    - **Unidad exterior (bomba de calor):** filtrada por marca (p. ej. `aroTHERM plus ES VWL 85/7.1 A 230V` o `GeniaAir Max ES 15`).
    - **Módulo hidráulico interior:** filtrado por marca (p. ej. `VWZ MEH 97/7`, `uniTOWER VIH QW 190/7`, `HPIM 7 230V`, `GeniaSet FEW/FIW 200-7`).
-   - **Termostato inalámbrico (`04.netx3`):** actívalo si tienes una unidad de ambiente `sensoCOMFORT RF` / `MiPro Sense RF`; desactívalo en instalaciones solo cableadas.
-   - **Pasarela cloud oficial (`f1`):** actívala si hay una `myVAILLANT connect` / `MiGo Link` en el bus (escucha pasiva); desactívala en caso contrario (activa el sondeo `/get` de respaldo pausado).
+   - **Termostato inalámbrico (`04.netx3` / `f6.netx3` / `f6.netx2`):** actívalo si tienes una unidad de ambiente `sensoCOMFORT RF` / `MiPro Sense RF` o receptor RF `NETX2`/`NETX3`; desactívalo en instalaciones solo cableadas.
+   - **Pasarela cloud oficial (`f1`):** actívala si hay una `myVAILLANT connect` / `sensoNET` / `MiGo Link` en el bus (escucha pasiva); desactívala en caso contrario (activa el sondeo `/get` de respaldo pausado).
+   - **Módulo mezclador / expansión solar VR 70 / RED-3 (`52.vr_70`):** actívalo si tienes un módulo `VR 70` / `RED-3` en el bus (autodetectado si eBUSd TCP es accesible).
 6. **Paso 4 - Conexión TCP con eBUSd (Opcional):**
    - Si se detecta el add-on de eBUSd en Home Assistant o un demonio eBUSd local, el interruptor, el host (p. ej. `b4d7ad18-ebusd`) y el puerto (`8888`) aparecerán **autocompletados**.
    - Si `ebusd` corre en otro equipo/IP, puedes introducir su dirección y puerto aquí (se verifica antes de guardar) o simplemente **dejarlo desactivado** para usar solo MQTT. Siempre podrás activarlo o cambiarlo más adelante desde **Configurar** en las opciones de la integración.
@@ -256,7 +258,7 @@ La configuración se realiza íntegramente desde la interfaz; no hace falta edit
 ## 5. Verificación Inicial
 
 - Algunas entidades pueden mostrar `Desconocido` durante los primeros 30-60 segundos: el coordinador espera `5,0 s` a los mensajes MQTT retenidos y luego solicita los registros que faltan de uno en uno (cada `0,8 s`) para proteger el bus. Es normal.
-- Comprueba que aparecen los cuatro dispositivos lógicos: **Unidad Exterior**, **Regulador Climático**, **Interfaz Hidráulica** y, si lo activaste, **Termostato Inalámbrico**.
+- Comprueba que aparecen tus dispositivos lógicos: **Unidad Exterior**, **Regulador Climático**, **Interfaz Hidráulica** y, si los activaste, **Termostato Inalámbrico** y **VR 70 / RED-3 (Módulo Mezclador / Expansión)**.
 - Verifica la salida JSON de MQTT con:
   ```bash
   mosquitto_sub -h <IP_BROKER_MQTT> -u <USUARIO> -P <CLAVE> -t "ebusd/#" -v

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
+try:
+    import probatio as vol  # type: ignore[import-not-found]  # Home Assistant >= 2026.12
+except ImportError:
+    import voluptuous as vol
 from homeassistant import data_entry_flow
 from homeassistant.config_entries import (
     ConfigEntry,

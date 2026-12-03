@@ -52,7 +52,7 @@ Escribir `yes` en `GlobalSystemOff` deja toda la instalación (incluido el ACS y
 Dos causas habituales:
 
 - El registro está definido como lectura bajo demanda (`r`) y nada en el bus lo solicita, así que `ebusd` nunca lo publica. Activar el [diagnóstico TCP de eBUSd](configuration_es.md) o leerlo una vez con [`read_parameter`](services_es.md#11-arotherm_genia_ebusdread_parameter) (`force: true`) confirma si el registro responde.
-- La variante de hardware simplemente no expone ese registro. El soporte de `15.ctlv2`/`15.ctlv3` y `08.hmu.HW5103` se basa en mapas de registros e informes de la comunidad, y sigue validándose en instalaciones reales. Abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values) para confirmar o ajustar el mapa de registros.
+- La variante de hardware simplemente no expone ese registro. El soporte de las variantes no de referencia (`15.bass2`/`15.basv2`/`15.basv3`/`15.ctls2`/`15.ctls3`/`15.ctlv2`/`15.ctlv3` y `08.hmu`/`08.hmu.HW5103`) se basa en mapas de registros e informes de la comunidad, y sigue afinándose sobre instalaciones reales. Abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values) para confirmar o ajustar el mapa de registros.
 </details>
 
 <details>
@@ -67,7 +67,7 @@ El coordinador aplica un watchdog de comunicaciones y frescura de potencia de `6
 Es el síntoma típico de *jitter* de latencia en Wi-Fi de 2,4 GHz con adaptadores en modo `ens:` (*enhanced network stream*):
 
 1. **Añade `--latency=50` en `ebusd`** (hasta `80`–`100` en redes Wi-Fi saturadas). `ebusd` usa `10 ms` por defecto en dispositivos de red, un margen demasiado estrecho para micro-picos inalámbricos. En instalaciones reales, este único parámetro suele bajar la tasa de errores activos de ~30 % a menos del 2 %. Mantén `--pollinterval` en su valor por defecto de 5 s para que los sensores `r1` (como la potencia instantánea) no se ralenticen.
-2. **Mantén activado el [diagnóstico TCP de eBUSd](configuration_es.md#opciones-en-tiempo-de-ejecución-configurar)** (activo por defecto). Cuando el puerto TCP `8888` de `ebusd` es accesible, la integración envía escrituras confirmadas (`write`) con hasta 3 reintentos automáticos ante errores transitorios del bus en lugar de depender solo de MQTT `/set` sin acuse de recibo.
+2. **Activa el [diagnóstico TCP de eBUSd](configuration_es.md#opciones-en-tiempo-de-ejecución-configurar)** (autodetectado durante el asistente cuando `ebusd` local/add-on es accesible, o configurable en **Configurar**). Cuando el puerto TCP `8888` de `ebusd` es accesible, la integración envía escrituras confirmadas (`write`) con hasta 3 reintentos automáticos ante errores transitorios del bus en lugar de depender solo de MQTT `/set` sin acuse de recibo.
 3. **Actualiza el firmware del adaptador** y crea una reserva DHCP para su IP. Si quieres eliminar el *jitter* por completo, pasa el adaptador a Ethernet por cable (por ejemplo, con el módulo USR-ES1 / W5500 en el eBUS Adapter Shield/Stick C6).
 </details>
 

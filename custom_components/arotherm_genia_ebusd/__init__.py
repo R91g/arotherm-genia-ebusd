@@ -11,7 +11,10 @@ from collections.abc import Callable
 from time import monotonic as _monotonic_time
 from typing import Any
 
-import voluptuous as vol
+try:
+    import probatio as vol  # type: ignore[import-not-found]  # Home Assistant >= 2026.12
+except ImportError:
+    import voluptuous as vol
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (

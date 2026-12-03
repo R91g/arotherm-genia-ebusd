@@ -46,7 +46,7 @@ eBUS is a 2-wire, 24 V differential serial bus that connects all heating devices
 ## 2. Deploy the ebusd CSV Configuration
 
 > **Why are the bundled CSV files required?**
-> The default CSV definitions distributed with `ebusd` predate these R290 heat pump boards and do not include most of their messages. The CSV files in [`ebusd-configuration/`](../ebusd-configuration/) define the registers of the `08.hmux0`, `08.hmu`, `15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`, `76.vwzio`, `52.vr_70` and `04.netx3` boards, and rely primarily on passive frame capture to keep bus traffic low: the eBUS medium runs at 2400 baud and is shared with the wall controller, so every actively polled register competes with normal system traffic.
+> The default CSV definitions distributed with `ebusd` predate these R290 heat pump boards and do not include most of their messages. The CSV files in [`ebusd-configuration/`](../ebusd-configuration/) define the registers of the `08.hmux0`/`08.hmu`/`08.hmu.HW5103`, `15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`, `76.vwzio`/`76.vwzio.HW0504`, `52.vr_70` and `04.netx3`/`f6.netx3`/`f6.netx2` boards, and rely primarily on passive frame capture to keep bus traffic low: the eBUS medium runs at 2400 baud and is shared with the wall controller, so every actively polled register competes with normal system traffic.
 
 Copy the CSV files into your `ebusd` configuration directory preserving this exact structure:
 
@@ -54,7 +54,7 @@ Copy the CSV files into your `ebusd` configuration directory preserving this exa
 <ebusd-config-root>/en/
 ├── broadcast.csv              <-- MUST be placed in the root of en/ (NEVER inside vaillant/)
 └── vaillant/
-    ├── 04.netx3.csv           <-- Wireless room thermostat receiver (NETX3 / NETX2)
+    ├── 04.netx3.csv           <-- Wireless room thermostat receiver (NETX3)
     ├── 08.hmu.csv             <-- Outdoor heat pump board (international / HMU00 variants)
     ├── 08.hmu.HW5103.csv      <-- Outdoor heat pump board (HW=5103 matching priority)
     ├── 08.hmux0.csv           <-- Outdoor heat pump board (aroTHERM plus / GeniaAir Max)
@@ -66,10 +66,11 @@ Copy the CSV files into your `ebusd` configuration directory preserving this exa
     ├── 15.ctls3.csv           <-- Climate controller (MiPro Sense wired SRC 720/3)
     ├── 15.ctlv2.csv           <-- Climate controller (sensoCOMFORT wired VRC 720/2)
     ├── 15.ctlv3.csv           <-- Climate controller (sensoCOMFORT wired VRC 720/3)
-    ├── 52.vr_70.csv           <-- Optional VR 70 mixer / solar expansion module
+    ├── 52.vr_70.csv           <-- Optional VR 70 / RED-3 mixer & solar expansion module
     ├── 76.vwzio.csv           <-- Hydraulic module / tower (HW=5103 & generic fallback)
     ├── 76.vwzio.HW0504.csv    <-- Hydraulic module / tower (HW=0504 matching priority)
-    └── f6.netx3.csv           <-- Wireless room thermostat passive RF frames
+    ├── f6.netx2.csv           <-- Communication gateway passive frames (NETX2 / sensoNET VR 921)
+    └── f6.netx3.csv           <-- Wireless room thermostat / gateway passive RF frames (NETX3)
 ```
 
 ### Option A: Home Assistant eBUSd Add-on ([LukasGrebe/ha-addons](https://github.com/LukasGrebe/ha-addons))
@@ -107,7 +108,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
      > What each flag does:
      > - `--mqttjson`: publishes messages as JSON (`{"value": ...}`), required by the coordinator.
      > - `--configpath`: loads the CSVs from this repository instead of the online defaults.
-     > - `--scanconfig`: probes the bus on startup and binds circuits (`08`, `15`, `76`, `04`) to their CSV files.
+     > - `--scanconfig`: probes the bus on startup and binds circuits (`08`, `15`, `76`, `52`, `04`, `f6`) to their CSV files.
      > - `--accesslevel=*`: allows reading and writing installer-level parameters (heating curves, bivalence points, limits).
      > - `--mqtttopic=ebusd/%circuit/%name`: structures topics per circuit and message (matches `ebusd`'s default topic format).
      > - `--mqttvar=filter-direction=r|u|^w`: permits write operations (`^w`) for setpoints, modes and curves.
@@ -244,8 +245,9 @@ Setup is done entirely through the UI; no `configuration.yaml` edits are require
 5. **Step 3 - Hardware Models:**
    - **Outdoor unit (heat pump):** filtered by brand (e.g. `aroTHERM plus ES VWL 85/7.1 A 230V` or `GeniaAir Max ES 15`).
    - **Indoor hydraulic module:** filtered by brand (e.g. `VWZ MEH 97/7`, `uniTOWER VIH QW 190/7`, `HPIM 7 230V`, `GeniaSet FEW/FIW 200-7`).
-   - **Wireless room thermostat (`04.netx3`):** enable if you have a wireless `sensoCOMFORT RF` / `MiPro Sense RF` room unit; disable for wired-only setups.
-   - **Official cloud gateway (`f1`):** enable if a `myVAILLANT connect` / `MiGo Link` is on the bus (passive listening); disable otherwise (activates paced fallback `/get` polling).
+   - **Wireless room thermostat (`04.netx3` / `f6.netx3` / `f6.netx2`):** enable if you have a wireless `sensoCOMFORT RF` / `MiPro Sense RF` room unit or `NETX2`/`NETX3` RF receiver; disable for wired-only setups.
+   - **Official cloud gateway (`f1`):** enable if a `myVAILLANT connect` / `sensoNET` / `MiGo Link` is on the bus (passive listening); disable otherwise (activates paced fallback `/get` polling).
+   - **VR 70 / RED-3 mixer & solar expansion module (`52.vr_70`):** enable if you have a `VR 70` / `RED-3` module on the bus (auto-detected when eBUSd TCP is reachable).
 6. **Step 4 - eBUSd TCP Connection (Optional):**
    - If the Home Assistant eBUSd add-on or a local eBUSd daemon is detected, the toggle, host (e.g. `b4d7ad18-ebusd`), and port (`8888`) are **automatically pre-filled**.
    - If eBUSd runs on another host/IP, you can enter its address and port here (verified before saving) — or simply **leave it disabled** to run over MQTT only. You can always enable or change it later in the integration's **Configure** options.
@@ -256,7 +258,7 @@ Setup is done entirely through the UI; no `configuration.yaml` edits are require
 ## 5. First-Run Verification
 
 - Entities may show `Unknown` for the first 30-60 seconds: the coordinator waits `5.0 s` for retained MQTT payloads and then requests missing registers one at a time (`0.8 s` apart) to protect the bus. This is normal.
-- Check that the four logical devices appear: **Outdoor Unit**, **Climate Controller**, **Hydraulic Interface** and, if enabled, **Wireless Room Thermostat**.
+- Check that your logical devices appear: **Outdoor Unit**, **Climate Controller**, **Hydraulic Interface**, plus (if enabled) **Wireless Room Thermostat** and **VR 70 / RED-3 (Mixer / Expansion Module)**.
 - Verify MQTT JSON output with:
   ```bash
   mosquitto_sub -h <MQTT_BROKER_IP> -u <USER> -P <PASS> -t "ebusd/#" -v
