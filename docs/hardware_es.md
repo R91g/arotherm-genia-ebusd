@@ -6,28 +6,30 @@ Las bombas aerotérmicas de Vaillant y Saunier Duval comparten las mismas placas
 
 ## Estado de Validación
 
-La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `08.hmu`, `08.hmu.HW5103`, `52.vr_70`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
+La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`, módulo hidráulico `76.vwzio` y receptor inalámbrico `04.netx3` / `f6.netx3`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `52.vr_70`, `f6.netx2`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
 
-## Unidades Exteriores - Bombas de Calor (`08.hmux0` / `08.hmu`)
+## Unidades Exteriores - Bombas de Calor (`08.hmux0` / `08.hmu` / `08.hmu.HW5103`)
 
-| Generación | Modelos Vaillant | Modelos Saunier Duval |
+| Serie / Generación | Modelos Vaillant | Modelos Saunier Duval |
 | :--- | :--- | :--- |
-| **Actual (`/7.1`, `/8.1` y `pro`)** | `aroTHERM plus ES VWL 55/7.1 A 230V`<br>`aroTHERM plus ES VWL 85/7.1 A 230V`<br>`aroTHERM plus ES VWL 125/7.1 A 230V`<br>`aroTHERM plus ES VWL 125/7.1 A 400V`<br>`aroTHERM plus ES VWL 155/7.1 A 230V`<br>`aroTHERM plus ES VWL 155/7.1 A 400V`<br>`aroTHERM pro VWL 35/7.1` / `75/7.1` / `aroTHERM plus 8.1` | `GeniaAir Max ES 5`<br>`GeniaAir Max ES 8`<br>`GeniaAir Max ES 12`<br>`GeniaAir Max ES 15`<br>`GeniaAir Iso ES` |
-| **Anterior (`/6` y Max Legacy)** | `aroTHERM plus VWL 35/6 A 230V (Legacy)`<br>`aroTHERM plus VWL 55/6 A 230V (Legacy)`<br>`aroTHERM plus VWL 75/6 A 230V (Legacy)`<br>`aroTHERM plus VWL 105/6 A 230V (Legacy)`<br>`aroTHERM plus VWL 125/6 A (Legacy)` | `GeniaAir Max 4 (Legacy)`<br>`GeniaAir Max 6 (Legacy)`<br>`GeniaAir Max 8 (Legacy)`<br>`GeniaAir Max 11 (Legacy)`<br>`GeniaAir Max 15 (Legacy)` |
+| **`aroTHERM plus ES` (`/7.1 A`) / `GeniaAir Max ES`** | `aroTHERM plus ES VWL 55/7.1 A 230V`<br>`aroTHERM plus ES VWL 85/7.1 A 230V`<br>`aroTHERM plus ES VWL 125/7.1 A 230V`<br>`aroTHERM plus ES VWL 125/7.1 A 400V`<br>`aroTHERM plus ES VWL 155/7.1 A 230V`<br>`aroTHERM plus ES VWL 155/7.1 A 400V` | `GeniaAir Max ES 5`<br>`GeniaAir Max ES 8`<br>`GeniaAir Max ES 12`<br>`GeniaAir Max ES 15`<br>`GeniaAir Iso ES` |
+| **`aroTHERM pro` (`/7.1 A`)** | `aroTHERM pro VWL 35/7.1 A 230V`<br>`aroTHERM pro VWL 55/7.1 A 230V`<br>`aroTHERM pro VWL 75/7.1 A 230V`<br>`aroTHERM pro VWL 85/7.1 A 230V`<br>`aroTHERM pro VWL 125/7.1 A 230V`<br>`aroTHERM pro VWL 125/7.1 A 400V`<br>`aroTHERM pro VWL 155/7.1 A 230V`<br>`aroTHERM pro VWL 155/7.1 A 400V` | — |
+| **`aroTHERM plus` (`/8.1 A`)** | `aroTHERM plus VWL 35/8.1 A 230V`<br>`aroTHERM plus VWL 55/8.1 A 230V`<br>`aroTHERM plus VWL 75/8.1 A 230V`<br>`aroTHERM plus VWL 105/8.1 A 230V`<br>`aroTHERM plus VWL 105/8.1 A 400V`<br>`aroTHERM plus VWL 125/8.1 A 230V`<br>`aroTHERM plus VWL 125/8.1 A 400V` | — |
+| **`aroTHERM plus` (`/6 A`) / `GeniaAir Max`** | `aroTHERM plus VWL 35/6 A 230V`<br>`aroTHERM plus VWL 55/6 A 230V`<br>`aroTHERM plus VWL 75/6 A 230V`<br>`aroTHERM plus VWL 105/6 A 230V`<br>`aroTHERM plus VWL 125/6 A 230V`<br>`aroTHERM plus VWL 125/6 A` | `GeniaAir Max 4`<br>`GeniaAir Max 6`<br>`GeniaAir Max 8`<br>`GeniaAir Max 11`<br>`GeniaAir Max 15` |
 
-## Módulos Hidráulicos Interiores, Interfaces y Torres (`76.vwzio`)
+## Módulos Hidráulicos Interiores, Interfaces y Torres (`76.vwzio` / `76.vwzio.HW0504`)
 
 | Tipo de Componente | Modelos Vaillant | Modelos Saunier Duval |
 | :--- | :--- | :--- |
-| **Módulo Hidráulico Mural (con resistencia de apoyo)** | `VWZ MEH 97/7` | `HPIM 7 230V` / `Módulo Hidráulico HE 9-7 W` |
-| **Módulo Hidráulico Mural / Interfaz** | `VWZ MH 97/7` / `VWZ AI 7/230V` | `HPIM 7 230V` |
-| **Torre Hidráulica Todo-en-Uno (ACS integrada)** | `uniTOWER VIH QW 190/7` | `GeniaSet FEW/FIW 200-7` |
+| **Módulo Hidráulico Mural (con resistencia de apoyo)** | `VWZ MEH 97/7`<br>`VWZ MEH 97/6` | `HPIM 7 230V`<br>`Módulo Hidráulico HE 9-7 W` |
+| **Módulo Hidráulico Mural / Interfaz** | `VWZ MH 97/7`<br>`VWZ AI 7/230V` | `HPIM 7 230V` |
+| **Torre Hidráulica Todo-en-Uno (ACS integrada)** | `uniTOWER VIH QW 190/7`<br>`uniTOWER VIH QW 190/6` | `GeniaSet FEW/FIW 200-7` |
 
 ## Reguladores del Sistema y Accesorios Opcionales
 
 | Rol del Componente | Modelos Vaillant | Modelos Saunier Duval | Dirección eBUS |
 | :--- | :--- | :--- | :---: |
-| **Regulador Climático (Obligatorio)** | `sensoCOMFORT VRC 720` (`720/2`, `720/3`) | `MiPro Sense SRC 720` (`720/2`, `720/3`) | `15` (`BASS3` / `BASV3` / `CTLV2` / `CTLV3`) |
+| **Regulador Climático (Obligatorio)** | `sensoCOMFORT VRC 720` (`720/2`, `720/3`) | `MiPro Sense SRC 720` (`720/2`, `720/3`) | `15` (`BASS3` / `BASS2` / `BASV3` / `BASV2` / `CTLV3` / `CTLV2` / `CTLS3` / `CTLS2`) |
 | **Módulo Mezclador / Expansión Solar (Opcional)** | `VR 70` *(autodetectado vía eBUSd TCP o activable en Configuración/Reconfigurar)* | `RED-3` *(autodetectado vía eBUSd TCP o activable en Configuración/Reconfigurar)* | `52` (`VR_70`) |
 | **Termostato Ambiente Inalámbrico / Receptor RF (Opcional)** | `sensoCOMFORT RF VRC 720f` (`NETX3` / `NETX2`) | `MiPro Sense RF SRC 720f` (`NETX3` / `NETX2`) | `04` / `f6` |
 | **Pasarela Cloud Oficial (Opcional)** | `myVAILLANT connect VR 940f` / `sensoNET VR 921` | `MiGo Link SR 940f` | Maestro `f1` |
