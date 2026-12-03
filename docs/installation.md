@@ -208,18 +208,18 @@ Because HACS updates never overwrite files outside `custom_components/`, you can
 
 ## 3. Install the Integration
 
-### Method A: HACS (Recommended)
+### Method A: Home Assistant Marketplace / HACS (Recommended)
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=R91g&repository=arotherm-genia-ebusd&category=integration)
 
 Or manually:
 
-1. Open **HACS** in the Home Assistant sidebar.
+1. Open **Settings → Marketplace** (Home Assistant 2026.11+) or **HACS** in the sidebar (older versions).
 2. Search for **`aroTHERM & GeniaAir (eBUS)`** (or `arotherm_genia_ebusd`).
-3. Open the integration card and click **Download**.
+3. Open the integration card and click **Install** / **Download**.
 4. **Restart Home Assistant** so Python loads the new custom component.
 
-> The integration is included in the HACS default catalog, so you do not need to add a custom repository URL.
+> The integration is included in the default catalog, so you do not need to add a custom repository URL.
 
 ### Method B: Manual
 

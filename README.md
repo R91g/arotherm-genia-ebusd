@@ -40,8 +40,10 @@ The full model tables and the per-board validation status (which boards are veri
 
 ## Quick Start
 
+[![Open in Home Assistant Marketplace / HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=R91g&repository=arotherm-genia-ebusd&category=integration)
+
 1. **Deploy the ebusd CSV files** from [`ebusd-configuration/`](ebusd-configuration/) using the one-line installer/updater (`curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh`) or manually, and start ebusd with `--mqttjson`.
-2. **Install the integration** from the HACS default catalog (or copy `custom_components/arotherm_genia_ebusd` manually) and restart Home Assistant.
+2. **Install the integration** using the button above, or from **Settings → Marketplace** (Home Assistant 2026.11+) / **HACS** default catalog (older versions), or copy `custom_components/arotherm_genia_ebusd` manually, and restart Home Assistant.
 3. **Add the integration** under **Settings → Devices & Services**, pick your manufacturer and hardware models, and wait about a minute for initial hydration.
 
 The full guide, including wiring, ebusd startup flags and first-run verification, is in **[docs/installation.md](docs/installation.md)**.

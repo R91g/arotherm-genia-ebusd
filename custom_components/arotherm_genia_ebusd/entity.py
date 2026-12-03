@@ -30,6 +30,34 @@ from .const import (
 from .coordinator import SaunierGeniaCoordinator
 
 
+def _device_info_supports_via_device_id(device_info_cls: Any = DeviceInfo) -> bool:
+    """Return True if the installed Home Assistant DeviceInfo supports via_device_id (HA 2026.6+)."""
+    dataclass_fields = getattr(device_info_cls, "__dataclass_fields__", None)
+    if dataclass_fields is not None:
+        return "via_device_id" in dataclass_fields
+    annotations = getattr(device_info_cls, "__annotations__", None)
+    if annotations:
+        return "via_device_id" in annotations
+    # Lightweight test stubs (e.g. DeviceInfo = dict) default to modern HA behavior
+    return True
+
+
+_SUPPORTS_VIA_DEVICE_ID: bool = _device_info_supports_via_device_id()
+
+
+def _attach_parent_device_link(
+    info_kwargs: dict[str, Any],
+    outdoor_device_id: str | None,
+    outdoor_id: str,
+) -> None:
+    """Attach parent outdoor device link via via_device_id (HA 2026.6+) or legacy via_device."""
+    if _SUPPORTS_VIA_DEVICE_ID:
+        if outdoor_device_id:
+            info_kwargs["via_device_id"] = outdoor_device_id
+    else:
+        info_kwargs["via_device"] = (DOMAIN, outdoor_id)
+
+
 def build_device_info(
     coordinator: SaunierGeniaCoordinator,
     device_key: str,
@@ -108,8 +136,7 @@ def build_device_info(
             "hw_version": hw_version,
             "serial_number": serial_number,
         }
-        if outdoor_device_id:
-            info_kwargs["via_device_id"] = outdoor_device_id
+        _attach_parent_device_link(info_kwargs, outdoor_device_id, outdoor_id)
         return DeviceInfo(**info_kwargs)
 
     if device_key == DEVICE_HYDRAULIC_INTERFACE:
@@ -124,8 +151,7 @@ def build_device_info(
             "hw_version": hw_version,
             "serial_number": serial_number,
         }
-        if outdoor_device_id:
-            info_kwargs["via_device_id"] = outdoor_device_id
+        _attach_parent_device_link(info_kwargs, outdoor_device_id, outdoor_id)
         return DeviceInfo(**info_kwargs)
 
     if device_key == DEVICE_MIXER_MODULE:
@@ -143,8 +169,7 @@ def build_device_info(
             "hw_version": hw_version,
             "serial_number": serial_number,
         }
-        if outdoor_device_id:
-            info_kwargs["via_device_id"] = outdoor_device_id
+        _attach_parent_device_link(info_kwargs, outdoor_device_id, outdoor_id)
         return DeviceInfo(**info_kwargs)
 
     # DEVICE_WIRELESS_THERMOSTAT
@@ -175,8 +200,7 @@ def build_device_info(
         "hw_version": hw_version,
         "serial_number": serial_number,
     }
-    if outdoor_device_id:
-        info_kwargs["via_device_id"] = outdoor_device_id
+    _attach_parent_device_link(info_kwargs, outdoor_device_id, outdoor_id)
     return DeviceInfo(**info_kwargs)
 
 

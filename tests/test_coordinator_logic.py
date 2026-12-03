@@ -1349,6 +1349,61 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
         self.assertNotIn("via_device", dev_info_thermostat_linked)
 
+        # 7. Verify HA < 2026.6 legacy via_device fallback and HA 2026.12 dataclass DeviceInfo support
+        from dataclasses import dataclass
+        from typing import TypedDict
+
+        import custom_components.arotherm_genia_ebusd.entity as entity_mod
+
+        class _LegacyTypedDictDeviceInfo(TypedDict, total=False):
+            identifiers: set[tuple[str, str]]
+            via_device: tuple[str, str]
+
+        class _ModernTypedDictDeviceInfo(TypedDict, total=False):
+            identifiers: set[tuple[str, str]]
+            via_device_id: str | None
+
+        @dataclass(kw_only=True)
+        class _DataclassDeviceInfo:
+            identifiers: set[tuple[str, str]] | None = None
+            name: str | None = None
+            manufacturer: str | None = None
+            model: str | None = None
+            sw_version: str | None = None
+            hw_version: str | None = None
+            serial_number: str | None = None
+            via_device_id: str | None = None
+            via_device: tuple[str, str] | None = None
+
+        self.assertFalse(
+            entity_mod._device_info_supports_via_device_id(_LegacyTypedDictDeviceInfo)
+        )
+        self.assertTrue(
+            entity_mod._device_info_supports_via_device_id(_ModernTypedDictDeviceInfo)
+        )
+        self.assertTrue(
+            entity_mod._device_info_supports_via_device_id(_DataclassDeviceInfo)
+        )
+
+        # Legacy HA < 2026.6: falls back to via_device tuple and omits via_device_id
+        with patch.object(entity_mod, "_SUPPORTS_VIA_DEVICE_ID", False):
+            legacy_ctrl = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
+            self.assertEqual(
+                legacy_ctrl.get("via_device"),
+                (DOMAIN, f"{entry.entry_id}_{DEVICE_OUTDOOR_UNIT}"),
+            )
+            self.assertNotIn("via_device_id", legacy_ctrl)
+
+        # HA 2026.12+: DeviceInfo is a dataclass constructed via keyword arguments
+        with (
+            patch.object(entity_mod, "DeviceInfo", _DataclassDeviceInfo),
+            patch.object(entity_mod, "_SUPPORTS_VIA_DEVICE_ID", True),
+        ):
+            dc_ctrl = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
+            self.assertIsInstance(dc_ctrl, _DataclassDeviceInfo)
+            self.assertEqual(dc_ctrl.via_device_id, "reg_outdoor_12345")
+            self.assertIsNone(dc_ctrl.via_device)
+
     def test_device_registry_lookup_scoped_and_legacy_fallback(self) -> None:
         """Verify HA 2026.8+ 2-arg async_get_device_by_identifier and legacy async_get_device fallback."""
         import sys
