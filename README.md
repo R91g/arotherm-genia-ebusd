@@ -8,6 +8,8 @@
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.12%2B-41BDF5.svg?style=for-the-badge)](https://www.home-assistant.io/)
 [![IoT Class](https://img.shields.io/badge/IoT%20Class-local__push-00B050.svg?style=for-the-badge)](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://github.com/R91g/arotherm-genia-ebusd/blob/main/LICENSE)
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-EA4AAA.svg?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/R91g)
+[![PayPal](https://img.shields.io/badge/Donate-PayPal-00457C.svg?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/RGomezTebar)
 
 **🇬🇧 English** | [🇪🇸 Leer en Español](README_es.md)
 
@@ -82,6 +84,13 @@ ruff format --check .
 - **[signalkraft/ebusd-vaillant-component](https://github.com/signalkraft/ebusd-vaillant-component):** inspiration for the diagnostic dump and live topic recording services.
 - **[MarkBovee/vaillant-ebus](https://github.com/MarkBovee/vaillant-ebus):** exploration of Vaillant controller registers and real-world capture fixtures.
 - **[citoki/ebusd-time-program](https://github.com/citoki/ebusd-time-program):** companion Lovelace card for visual weekly schedule editing (`source: arotherm_genia_ebusd`).
+
+## Support This Project
+
+This integration and its eBUSd CSV definitions are completely free and open-source. If they help you run your Vaillant or Saunier Duval heat pump locally in Home Assistant and you'd like to buy me a coffee or support ongoing maintenance and protocol research:
+
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA.svg?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/R91g)
+[![Donate via PayPal](https://img.shields.io/badge/Donate-PayPal-00457C.svg?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/RGomezTebar)
 
 ## License & Disclaimer
 

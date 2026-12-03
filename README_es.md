@@ -8,6 +8,8 @@
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.12%2B-41BDF5.svg?style=for-the-badge)](https://www.home-assistant.io/)
 [![IoT Class](https://img.shields.io/badge/IoT%20Class-local__push-00B050.svg?style=for-the-badge)](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://github.com/R91g/arotherm-genia-ebusd/blob/main/LICENSE)
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-EA4AAA.svg?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/R91g)
+[![PayPal](https://img.shields.io/badge/Donar-PayPal-00457C.svg?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/RGomezTebar)
 
 [🇬🇧 Read in English](README.md) | **🇪🇸 Español**
 
@@ -82,6 +84,13 @@ ruff format --check .
 - **[signalkraft/ebusd-vaillant-component](https://github.com/signalkraft/ebusd-vaillant-component):** inspiración para los servicios de volcado de diagnóstico y grabación de topics en vivo.
 - **[MarkBovee/vaillant-ebus](https://github.com/MarkBovee/vaillant-ebus):** exploración de registros de reguladores Vaillant y capturas reales de la comunidad.
 - **[citoki/ebusd-time-program](https://github.com/citoki/ebusd-time-program):** tarjeta Lovelace complementaria para la edición visual de la programación semanal (`source: arotherm_genia_ebusd`).
+
+## Apoya Este Proyecto
+
+Esta integración y sus definiciones CSV para `ebusd` son totalmente gratuitas y de código abierto. Si te resultan útiles para controlar tu bomba de calor Vaillant o Saunier Duval en local desde Home Assistant y te apetece invitarme a un café o apoyar el mantenimiento y la investigación del protocolo:
+
+[![Patrocinar en GitHub](https://img.shields.io/badge/Patrocinar-GitHub%20Sponsors-EA4AAA.svg?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/R91g)
+[![Donar con PayPal](https://img.shields.io/badge/Donar-PayPal-00457C.svg?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/RGomezTebar)
 
 ## Licencia y Aviso Legal
 
