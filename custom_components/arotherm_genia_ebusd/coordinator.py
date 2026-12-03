@@ -1552,6 +1552,7 @@ class SaunierGeniaCoordinator:
 
         circuit_key = circuit_raw.lower()
         msg_lower = message_name.lower()
+        is_retained = getattr(msg, "retain", False) is True
 
         is_err_payload = raw_payload.strip().startswith(
             "ERR:"
@@ -1569,7 +1570,7 @@ class SaunierGeniaCoordinator:
                     parsed,
                 )
             self._async_check_csv_compatibility_on_message(
-                circuit_key, msg_lower, parsed, raw_payload
+                circuit_key, msg_lower, parsed, raw_payload, is_retained=is_retained
             )
             if (
                 circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00)
@@ -1620,13 +1621,19 @@ class SaunierGeniaCoordinator:
         self._async_notify_message_listeners(circuit_key, message_name)
 
         # Track non-retained external sweep canary messages (never emitted passively or by us)
-        if getattr(msg, "retain", False) is not True:
+        if not is_retained:
             self._async_record_external_sweep_canary(circuit_key, msg_lower)
 
-        # Check if this message name has a canonical alias (e.g. flowtemp -> RunDataFlowTemp)
+        # Check if this message name has a canonical alias (e.g. flowtemp -> RunDataFlowTemp).
+        # Skip aliasing stale retained upstream-only topics so broker leftovers after upgrading
+        # to custom CSVs never overwrite fresh modern telemetry or spoof custom signature checks.
         canonical_alias = MESSAGE_ALIASES.get(msg_lower)
         alias_parsed: dict[str, Any] | None = None
-        if canonical_alias and canonical_alias != message_name:
+        if (
+            canonical_alias
+            and canonical_alias != message_name
+            and not (is_retained and msg_lower in UPSTREAM_DEFAULT_CSV_MESSAGES)
+        ):
             alias_parsed = dict(parsed)
             if msg_lower == "powerconsumptionhmu":
                 val = parsed.get("value", next(iter(parsed.values()), None))
@@ -1972,7 +1979,7 @@ class SaunierGeniaCoordinator:
 
         # Verify eBUSd CSV compatibility and manage Home Assistant Repair issues
         self._async_check_csv_compatibility_on_message(
-            circuit_key, msg_lower, parsed, raw_payload
+            circuit_key, msg_lower, parsed, raw_payload, is_retained=is_retained
         )
 
         # Wake up availability-gated entities (e.g. subscriptions=[]) on offline -> online transitions
@@ -2264,6 +2271,8 @@ class SaunierGeniaCoordinator:
         msg_lower: str,
         parsed: dict[str, Any],
         raw_payload: str = "",
+        *,
+        is_retained: bool = False,
     ) -> None:
         """Inspect incoming MQTT payloads to detect MQTT/CSV configuration issues."""
         # 0. Any message on <mqtt_prefix>/# proves the MQTT prefix is receiving traffic
@@ -2277,15 +2286,18 @@ class SaunierGeniaCoordinator:
             stripped = raw_payload.strip()
             if stripped.startswith("{"):
                 self._async_set_repair_issue(ISSUE_MQTTJSON_NOT_ENABLED, active=False)
-            elif ";" in stripped:
+            elif not is_retained and ";" in stripped:
                 self._async_set_repair_issue(ISSUE_MQTTJSON_NOT_ENABLED, active=True)
 
         is_any_err = raw_payload.strip().startswith("ERR:") or self._is_ebusd_err_msg(
             parsed
         )
-        is_missing_err = self._is_missing_element_err(
-            raw_payload
-        ) or self._is_missing_element_err(parsed)
+        # Only live (non-retained) ERR: element not found replies prove a missing register;
+        # stale retained broker topics left over from previous CSV versions must not trigger repairs.
+        is_missing_err = (not is_retained) and (
+            self._is_missing_element_err(raw_payload)
+            or self._is_missing_element_err(parsed)
+        )
 
         # 2. Detect legacy vs modern 08.hmux0.csv via StateCompressor, RunDataFlowRate & CompressorSilentOperationLevel
         if circuit_key == CIRCUIT_HMUX0:
@@ -2355,7 +2367,7 @@ class SaunierGeniaCoordinator:
                 ):
                     self._async_set_repair_issue(ISSUE_OUTDATED_HMU_CSV, active=False)
 
-            elif msg_lower in UPSTREAM_DEFAULT_CSV_MESSAGES:
+            elif not is_retained and msg_lower in UPSTREAM_DEFAULT_CSV_MESSAGES:
                 self._async_set_repair_issue(ISSUE_OUTDATED_HMU_CSV, active=True)
 
             elif msg_lower == "compressorsilentoperationlevel":
@@ -2400,7 +2412,11 @@ class SaunierGeniaCoordinator:
                 "z1timer_monday_slot12",
                 "gatewaylpcsignal",
             )
-            if not is_any_err and msg_lower in ("z1holidaytemp", "z1daytemp"):
+            if (
+                not is_retained
+                and not is_any_err
+                and msg_lower in ("z1holidaytemp", "z1daytemp")
+            ):
                 self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
             elif is_missing_err and msg_lower in probe_registers:
                 self._missing_controller_registers.add(msg_lower)
@@ -2450,7 +2466,8 @@ class SaunierGeniaCoordinator:
 
         # 4. Detect default upstream ebusd.eu hmu.inc messages (when custom CSV is not loaded)
         if (
-            circuit_key in OUTDOOR_CIRCUITS
+            not is_retained
+            and circuit_key in OUTDOOR_CIRCUITS
             and msg_lower in UPSTREAM_DEFAULT_CSV_MESSAGES
             and not any(
                 self.has_message(circuit_key, m)

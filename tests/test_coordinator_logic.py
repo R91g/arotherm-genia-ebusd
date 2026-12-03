@@ -2022,10 +2022,11 @@ class TestCoordinatorLogic(unittest.TestCase):
         entry.data = {}
         coord = SaunierGeniaCoordinator(hass, entry)
 
-        def push_mqtt(topic: str, payload: str) -> None:
+        def push_mqtt(topic: str, payload: str, *, retain: bool = False) -> None:
             msg = MagicMock()
             msg.topic = topic
             msg.payload = payload
+            msg.retain = retain
             coord._async_on_mqtt_message(msg)
 
         # 1. Legacy 08.hmux0.csv StateCompressor (with 'comp_speed') raises outdated_hmux0_csv
@@ -2362,6 +2363,82 @@ class TestCoordinatorLogic(unittest.TestCase):
             '{"flow_temp": {"value": 35.0}, "return_temp": {"value": 30.0}}',
         )
         self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+
+        # 9. Stale retained MQTT broker messages from old/upstream CSVs must NOT trigger
+        #    false repair issues on Home Assistant restart (regression for Issue #13)
+        coord._state.clear()
+        coord._canonical_names.clear()
+        coord._active_repair_issues.clear()
+        coord._missing_hmu_registers.clear()
+        coord._missing_hmux0_registers.clear()
+        coord._missing_controller_registers.clear()
+        coord._missing_vwzio_registers.clear()
+        coord._missing_outdoor_silent_circuits.clear()
+
+        push_mqtt(
+            "ebusd/hmu/waterthroughput",
+            '{"value": {"value": 850}}',
+            retain=True,
+        )
+        push_mqtt(
+            "ebusd/hmu/powerconsumptionhmu",
+            '{"value": {"value": 1.2}}',
+            retain=True,
+        )
+        self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+        self.assertNotIn(ISSUE_MISSING_CUSTOM_CSV, coord._active_repair_issues)
+        self.assertFalse(coord.has_message("hmu", "RunDataElectricPowerConsumption"))
+
+        push_mqtt(
+            "ebusd/bass3/Z1DayTemp",
+            '{"temp": {"value": 22.0}}',
+            retain=True,
+        )
+        push_mqtt(
+            "ebusd/bass3/Z1HolidayTemp",
+            '{"value": {"value": 15.0}}',
+            retain=True,
+        )
+        self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+
+        # Retained semicolon plain-text or retained ERR: element not found must not trigger repairs
+        push_mqtt(
+            "ebusd/hmux0/Status01",
+            "37.0;35.0;20.5;-;50.0;on",
+            retain=True,
+        )
+        self.assertNotIn(ISSUE_MQTTJSON_NOT_ENABLED, coord._active_repair_issues)
+
+        push_mqtt(
+            "ebusd/hmu/HwcOperatingMode",
+            "ERR: element not found",
+            retain=True,
+        )
+        push_mqtt(
+            "ebusd/bass3/Z1Timer_Monday_Slot12",
+            "ERR: element not found",
+            retain=True,
+        )
+        self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+        self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+        self.assertFalse(coord._missing_hmu_registers)
+        self.assertFalse(coord._missing_controller_registers)
+
+        # Live (non-retained) messages on those same legacy topics still trigger repairs
+        push_mqtt(
+            "ebusd/hmu/waterthroughput",
+            '{"value": {"value": 850}}',
+            retain=False,
+        )
+        self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord._active_repair_issues)
+        self.assertIn(ISSUE_MISSING_CUSTOM_CSV, coord._active_repair_issues)
+
+        push_mqtt(
+            "ebusd/bass3/Z1DayTemp",
+            '{"temp": {"value": 22.0}}',
+            retain=False,
+        )
+        self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
 
     def test_repair_issue_ebusd_slow_polling_seed(self) -> None:
         """Test detection and auto-clearing of slow polling issue (seed_mqtt_cfg)."""
