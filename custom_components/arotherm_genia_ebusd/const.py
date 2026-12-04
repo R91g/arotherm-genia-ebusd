@@ -746,6 +746,21 @@ OPTIONAL_OUTDOOR_LIVE_MESSAGES: frozenset[str] = frozenset(
     }
 )
 
+# Disabled-by-default slow outdoor EU Data Act lifetime counters polled every 6h ONLY when enabled.
+OPTIONAL_OUTDOOR_SLOW_MESSAGES: frozenset[str] = frozenset(
+    {
+        "RunDataScopHcTotal",
+        "RunDataScopHwcTotal",
+    }
+)
+
+# Disabled-by-default live hydraulic module registers polled on demand ONLY when enabled & stale.
+OPTIONAL_VWZIO_LIVE_MESSAGES: frozenset[str] = frozenset(
+    {
+        "RunDataBackupHeaterPower",
+    }
+)
+
 # Mapping from lowercased controller solar message name -> entity unique_id suffix
 # for one-shot passive auto-enable when valid solar telemetry arrives on the bus.
 SOLAR_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {

@@ -1224,6 +1224,48 @@ class TestSensorRegistry(unittest.TestCase):
         self.assertEqual(sensor.native_value, "evu_lock_pv_boost")
         self.assertEqual((sensor.extra_state_attributes or {})["sg_ready_state"], 4)
 
+    def test_optional_eu_data_act_sensors_register_optional_polling(self) -> None:
+        """Verify disabled-by-default EU Data Act sensors register on-demand polling when enabled."""
+        import asyncio
+        from unittest.mock import MagicMock
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMUX0,
+            CIRCUIT_VWZIO,
+        )
+        from custom_components.arotherm_genia_ebusd.coordinator import (
+            SaunierGeniaCoordinator,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "test_opt_eu_data_act"
+        entry.data = {}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+        descs = {d.key: d for d in SENSOR_DESCRIPTIONS}
+
+        for key, expected_msg in (
+            ("hw_scop_hc_total", "RunDataScopHcTotal"),
+            ("hw_scop_hwc_total", "RunDataScopHwcTotal"),
+        ):
+            ent = SaunierGeniaSensor(coord, descs[key])
+            ent.hass = hass
+            asyncio.run(ent.async_added_to_hass())
+            self.assertIn((CIRCUIT_HMUX0, expected_msg), coord._optional_poll_counts)
+
+        backup_ent = SaunierGeniaSensor(coord, descs["backup_heater_power"])
+        backup_ent.hass = hass
+        asyncio.run(backup_ent.async_added_to_hass())
+        self.assertIn(
+            (CIRCUIT_VWZIO, "RunDataBackupHeaterPower"),
+            coord._optional_live_poll_counts,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
