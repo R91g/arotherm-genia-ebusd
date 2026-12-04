@@ -7,120 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.4.1-beta.4] - 2026-12-01
+## [1.4.1] - 2026-12-04
 
 > [!IMPORTANT]
-> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.4.1-beta.4` CSVs (including `Slot4`–`Slot12` for Heating/Cooling/Silent weekly schedules on all 8 controller CSVs and `HMUStatusCode` `272 = building_circuit_head_limit_active` on `08.hmux0.csv` / `08.hmu*.csv`), run:
+> **Recommended CSV update:** Updating via HACS / Home Assistant Marketplace does **not** overwrite your local `ebusd` CSV files. Update all bundled CSVs (including `76.vwzio.csv` / `76.vwzio.HW0504.csv` passive SG Ready decoding, 12-slot schedules across all 8 controller CSVs, `08.hmux0` / `08.hmu*` `HwcOperatingMode` & `S.272`, solar thermal registers, and `f6.netx2.csv`) in one command with automatic backup and live reload:
 > ```sh
-> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.4.1-beta.4 --reload
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- --reload
 > ```
+> Built-in Home Assistant Repair notices (via both eBUSd TCP `find` and live MQTT checks) will automatically alert you if any pre-v1.4.1 CSV remains loaded.
 
 ### Added
+- **Live Passive SG Ready / EVU Contact Status (`76.vwzio.csv`, `76.vwzio.HW0504.csv`, `sensor_descriptions.py`, closes #24):**
+  - Reverse-engineered and verified all 4 SG Ready states from byte 2 of the passive 10-second `10 → 76 b5 12 0f` hydraulic status poll (credit: `@rmalbrecht` for live FEMS SG Ready captures): `0x00 = normal` (SG Ready 2), `0x01 = pv_boost` (`ME`/PV active, SG Ready 3), `0x02 = evu_lock` (`EVU`/`S21` active, SG Ready 1), and `0x03 = evu_lock_pv_boost` (both active, SG Ready 4 — where `S21` EVU lockout takes precedence on Vaillant boards).
+  - Unified `SecondaryCircuitStatus` (`b512,0f`) in `76.vwzio*.csv` to decode `storage_temp`, `sg_ready_status`, `buffer_temp`, and `pressure` passively every 10 seconds with zero extra bus traffic (keeping `StationState` `b512,0f0613` intact).
+  - Added the **`SG Ready / EVU Status`** (`sg_ready_status`) enum sensor on the Hydraulic Interface device (all 6 locales, dynamic icons, attributes `sg_ready_state`, `me_pv_contact`, `evu_lock_contact`, `multi_input_setting`, and automatic legacy `HEX:7` fallback until the CSV is updated).
+- **Multifunction Input (`ME`) Diagnostic Sensor & Gateway Connection Clarity (ref #24):**
+  - Added the **`Multifunction Input Function`** (`multi_input_setting`, `b524 020000006a00`) diagnostic enum sensor (`off` / `circulation` / `photovoltaic` / `cooling`) on the Climate Controller device across all 6 locales.
+  - Renamed the display label of `binary_sensor.app_session_status` to **`Internet Gateway Connection`** (preserving entity/unique IDs) and exposed the raw `b5 31 03` `GatewayLpcSignal` value (`absent` / `present`) as the `lpc_signal` attribute.
+- **Writable DHW Charging Profile (`HwcOperatingMode`, `D.268`) & Optional EU Data Act Sensors:**
+  - Added the **`DHW Charging Mode`** (`hwc_operating_mode`) `select` entity (`eco` / `normal` / `balance`) on the Outdoor Unit device (`b5 1a 05ff3444` / `06ff3444`, hydrated and fallback-polled on both `HMUX0` and `HMU00`).
+  - Added disabled-by-default diagnostic sensors with on-demand optional polling (zero traffic when disabled): **`Building Circuit Pump Modulation`** (`BuildingPumpModulation`, `HMUX0`), **`Hardware Heating SCOP (Total)`** (`RunDataScopHcTotal`), **`Hardware DHW SCOP (Total)`** (`RunDataScopHwcTotal`), and **`Backup Heater Live Power`** (`RunDataBackupHeaterPower`, `76.vwzio`).
 - **Up to 12 Daily Weekly Schedule Slots for Heating, Cooling, and Silent Mode (`citoki/ebusd-time-program#18`):**
-  - Empirically verified exact `b5 55` hardware slot limits via live `b5 55 a3` timer configuration and `b5 55 a5` slot reads: **12 slots/day** (`0x00`..`0x0b`) for `Z1Timer`, `CoolingTimer`, and `SilentTimer`, and **3 slots/day** (`0x00`..`0x02`) for `HwcTimer` and `CirculationTimer`.
-  - Added on-demand `r;u` and `w` definitions for `_Slot4`..`_Slot12` on `Z1Timer`, `CoolingTimer`, and `SilentTimer` (plus passive `Z1Timer_*_Slot4..12_Passive` eavesdropping rows) across all 8 controller CSVs (`15.{bass2,bass3,basv2,basv3,ctls2,ctls3,ctlv2,ctlv3}.csv`), with zero extra bus polling for setups using ≤ 3 slots.
-  - Updated `read_time_program`, `write_time_program`, `set_weekly_timer`, coordinator timer hydration, schedule calendars, and weekly schedule summary sensors (`Slot 4`..`Slot N` attributes when active) to enforce per-program hardware limits (12 vs 3), fixing controllers with > 3 heating slots/day getting stuck in `incomplete` state.
-  - Added an additive `"max_slots"` field (`12` or `3`) to the `read_time_program` service response so frontend cards can discover per-program limits dynamically.
-- **Outdoor Unit Status Code `S.272` (`building_circuit_head_limit_active`, ref #19):**
-  - Added `272=building_circuit_head_limit_active` (*Building circuit: Remaining feed head limit active*) to `08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `HMU_STATUS_CODES` (non-fault), `icons.json` (`mdi:gauge-full`), and all 6 locales (`en`, `de`, `es`, `fr`, `it`, `pt`).
-
-### Fixed
-- **Multi-Signal Defrost Detection When `S.272` Displaces `S.516` into Slot 2 (ref #19):**
-  - On `HMUX0` units where `S.272` is active concurrently during a defrost cycle, `b5 03 0003` sorts status codes numerically so `272` (`10 01`) occupies Slot 1 and `516` (`04 02`, `deicing_active`) shifts to Slot 2 in the trailing `data` bytes.
-  - Hardened `coordinator.is_defrost_active` (shared by `binary_sensor.defrost_active` and `climate` `hvac_action: defrosting`) to detect defrost from any of: `HMUStatusCode` slot 1 (`516` / `deicing_active`), `HMUStatusCode` slots 2–5 (`0402` LE UIN16 in `data`), `PowerStatus` (`defrost` / `4`), or `StateCompressor.mode_flags == 110`.
-
----
-
-## [1.4.1-beta.3] - 2026-11-30
-
-> [!IMPORTANT]
-> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.4.1-beta.3` CSVs (including `SolarPump` / `SolarCircuit` / `FM5Config`, `GatewayLpcSignal` clash fix on `CTLV2`, and Vaillant Data Act `a80e`/`ac0e` alignment), run:
-> ```sh
-> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.4.1-beta.3 --reload
-> ```
-
-### Added
+  - Empirically verified exact `b5 55` hardware limits via live `b5 55 a3` / `a5` reads: **12 slots/day** (`0x00`..`0x0b`) for `Z1Timer`, `CoolingTimer`, and `SilentTimer`, and **3 slots/day** (`0x00`..`0x02`) for `HwcTimer` and `CirculationTimer`.
+  - Added on-demand `r;u`/`w` definitions for `_Slot4`..`_Slot12` (plus passive `Z1Timer_*_Slot4..12_Passive` eavesdropping rows) across all 8 controller CSVs, updated `read_time_program` (including additive `"max_slots"` field), `write_time_program`, `set_weekly_timer`, calendars, and summary sensors.
+- **Full `VRC 720` / `SRC 720` Controller Family & Additional Hardware Models (`15.ctls2`, `15.ctls3`, `15.bass2`, `15.basv2`, `f6.netx2`, `76.vwzio.HW0504`, ref #15):**
+  - Added bundled CSVs, automatic `scan.15` detection, manufacturer pre-detection, and 10-minute `/2` schedule step enforcement across all 8 controller variants (`BASS2`/`BASS3`/`BASV2`/`BASV3`/`CTLS2`/`CTLS3`/`CTLV2`/`CTLV3`).
+  - Added `aroTHERM pro VWL 35/7.1` & `75/7.1`, `VWZ MEH 97/6`, and `uniTOWER VIH QW 190/6` hardware profiles, plus passive `f6.netx2.csv` and `NETX2 (VR 921)` gateway identification.
+  - Shipped hardware-scoped `vaillant/76.vwzio.HW0504.csv` alongside `vaillant/76.vwzio.csv` (`HW=5103`).
 - **Solar Thermal Support (`15.*.csv` + Native Entities with Passive Auto-Enable, ref #18):**
-  - Added on-demand `r;u` (zero auto-polling) solar thermal registers across all 8 controller CSVs (`15.{bass2,bass3,basv2,basv3,ctls2,ctls3,ctlv2,ctlv3}.csv`): `FM5Config`, `SolarFlowRate`, `SolarCircuit` (`SolarPump`, `SolarPumpKick`, `SolarCollectorTemp`, `SolarCollectorTempMin`, `SolarCollectorTempMax`, `SolarYieldTemp`, `SolarPumpHours`), and `SolarCylinder1` (`SolarCylinder1TempMax`, `SolarCylinder1SwitchOnDifferential`, `SolarCylinder1SwitchOffDifferential`).
-  - Added native disabled-by-default solar entities (`solar_pump` binary sensor + `solar_collector_temp`, `solar_yield_temp`, `solar_storage_temp_bottom`, `solar_storage_temp_top`, and `solar_pump_hours` sensors, translated across all 6 locales) with one-shot passive auto-enable when valid solar telemetry arrives and stale-only on-demand polling while enabled.
-- **Additional Vaillant Indoor Models & Community Fixture (ref #15):**
-  - Added `VWZ MEH 97/6` and `uniTOWER VIH QW 190/6` to the Vaillant indoor model selector and hardware spec profiles.
-  - Added community regression fixture for `aroTHERM plus VWL 55/6 + VWZ MEH 97/6 + VR 70 + CTLV2`.
-
-### Fixed
-- **eBUSd CSV Updater Add-on Host Auto-Detection & HA `shell_command` Pipe Quirk (ref #17):**
-  - `scripts/install_ebusd_csvs.sh` now auto-probes Supervisor (when available), `/addon_configs/*_ebusd`, and known HA add-on hostnames (`b4d7ad18-ebusd`, `2ad9b828-ebusd`, `local-ebusd`, `ebusd`, `127.0.0.1`) instead of hardcoding `b4d7ad18-ebusd` for `/share/*` paths.
-  - Added `2ad9b828-ebusd` to `EBUSD_ADDON_HOST_CANDIDATES` in `ebusd_tcp.py`.
-  - Updated `docs/installation.md` and `docs/installation_es.md` Option C `shell_command` to wrap the pipe in `sh -c '...'` with positional `{{ tag }}` forwarding so templated HA `shell_command` calls (`create_subprocess_exec`) work seamlessly for both stable releases and beta pre-releases.
-- **Controller `b5 31` `AppSessionStatus` / `GatewayLpcSignal` Decode Clash & `(BASS3)` Labels (ref #15):**
-  - Removed the clashing `AppSessionStatus` (`b531,0301`) row from all 8 `15.*.csv` files so `f1 → 15 b531 0301 / 00` decodes cleanly via passive `GatewayLpcSignal` (`b531,03`), while preserving the existing `binary_bass3_appsessionstatus_status` `unique_id` to prevent duplicate/orphaned entities.
-  - Removed hardcoded `(BASS3)` suffixes from the 6 controller energy entity labels across `strings.json` and all 6 locales.
-- **Vaillant Data Act Alignment for `08.hmu*.csv` `/a80e` & `/ac0e` (`ebusd-configuration#690`):**
-  - Aligned `RunDataSuperheatTarget` (`a80e`) and `RunDataSubcoolingTarget` (`ac0e`) with the official Vaillant EU Data Act export (1,674 exact Float32 matches).
-
----
-
-## [1.4.1-beta.2] - 2026-11-29
-
-> [!IMPORTANT]
-> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.4.1-beta.2` CSVs (including `f6.netx2.csv`, `SetMode` `D1C` fix, `CompressorSilentOperationLevel` 2-byte `UIN`, 32-bit `SLG,10` `CurrentYieldPower`/`CurrentConsumedPower`, `Status07`, `StatusHistory`, and `b5 31` LPC registers), run:
-> ```sh
-> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.4.1-beta.2 --reload
-> ```
-
-### Fixed
-- **Endless Home Assistant Reload Loop on `HMU00 HW=5103` (#16):**
-  - Stopped speculatively disabling the 3 outdoor `b5 16` electrical sensors in the Entity Registry when `hmu` is first detected (previously disabling them and re-enabling them seconds later on `PrEnergyElectricHc` caused Home Assistant Core to schedule a full config-entry reload every ~30 s, wiping in-memory sensor state). They now stay enabled on `HMU00 HW=5103` with zero Entity Registry writes on startup, and are only disabled on legacy Split HMUs if `hmu/PrEnergyElectricHc` returns a deterministic bus refusal.
-- **Compressor Modulation Decoding on `HMU00 HW=5103` (`sensor_descriptions.py`):**
-  - Updated `_get_compressor_modulation()` to prefer byte 3 (`modulation` = `modulationValue1`, matching `b5 1a ff3225`) on modern CSVs exposing `mode_flags`, reserving byte 8 (`state_bytes[3] / 2.0` = `Status07` relative load) as fallback for legacy CSVs (credits: `@MarcelT87`, `@buliwyf42`, `@chrizzzp`, `ebusd-configuration#660`).
-- **eBUSd CSV Wire Fixes (`ebusd-configuration#660` / `#719`):**
-  - Upgraded `CompressorSilentOperationLevel` (`b5 1a 05/06 ff 34 28`) from 1-byte `UCH` to 2-byte `UIN` in `08.hmux0.csv` and `08.hmu*.csv` (credit: `@TheNavy`).
-  - Upgraded `CurrentYieldPower` (`05ff3223`) and `CurrentConsumedPower` (`05ff3224`) in `08.hmu*.csv` from `SCH,10` to 32-bit `SLG,10` to fix >12.7 kW negative wraparound (credits: `@buliwyf42`, `@MarcelT87`).
-  - Fixed `SetMode` (`b5 10 00`) `hwcflowtempdesired` from `UCH` to `D1C` (0.5 °C steps) across `08.hmu*.csv`, `08.hmux0.csv`, `76.vwzio.csv`, and `76.vwzio.HW0504.csv` (credits: `@MarcelT87`, `@buliwyf42`).
-  - Fixed swapped `RunDataSuperheatTarget` (`ac0e`) and `RunDataSubcoolingTarget` (`a80e`) in `08.hmu*.csv`, and marked unsupported `Status16` (`b5 04 16`) as passive-only.
-
-### Added
-- **Passive `f6.netx2.csv` & `NETX2` Gateway Model Support (`VR 921` / `sensoNET`):**
-  - Shipped passive `vaillant/f6.netx2.csv` (registered as optional in `scripts/install_ebusd_csvs.sh`) so `ebusd` loads `f6` cleanly and `sensor.ebusd_missing_csv_devices` reports `OK` on `VR 921` setups without enabling an unused wireless RF thermostat device.
-  - Stored detected eBUS scan ID in device metadata and updated Device Info to label `NETX2` devices as `Communication Gateway NETX2 (VR 921)`.
-- **Additional Passive / On-Demand Telemetry Registers (`ebusd-configuration#660`):**
-  - `08.hmu*.csv`: `HwcOperatingMode` (`b5 1a 05/06 ff 34 44`, `UIN`), `EEVSteps` (`340d`), `RunDataBuildingCircuitFlow` (`ba09`), `Status07` (`b5 11 07`), `Currentstatus` (`b5 03 0003`), `StatusHistory` (`b5 03 0103`), `LpcPowerLimit` (`b5 31 01`), and `LpcNominalPowerRange` (`b5 31 02`).
-  - `08.hmux0.csv`: `HwcOperatingMode` write (`06ff3444`), live-verified `StatusHistory` (`b5 03 0103`), `LpcPowerLimit` (`b5 31 01`), and `LpcNominalPowerRange` (`b5 31 02`).
-  - All 8 `15.*.csv` controller files: passive `GatewayLpcSignal` (`b5 31 03`).
-- **UI Polish (`icons.json`):**
-  - Differentiated the `water_heater` scheduled (`eco`) mode icon (`mdi:calendar-clock`) from continuous 24h (`performance`, `mdi:water-boiler`).
-
----
-
-## [1.4.1-beta.1] - 2026-11-29
-
-> [!IMPORTANT]
-> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.4.1-beta.1` CSVs (including `76.vwzio.HW0504.csv`, `15.ctls2/ctls3/bass2/basv2.csv`, `08.hmu*.csv` `b5 16` Wh & refrigerant fixes, and 32-bit `ULG` `RunStats*` counters), run:
-> ```sh
-> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.4.1-beta.1 --reload
-> ```
-
-### Added
-- **Full `VRC 720` / `SRC 720` Controller Family Support (`15.ctls2.csv`, `15.ctls3.csv`, `15.bass2.csv`, `15.basv2.csv`):**
-  - Added bundled CSVs, automatic `scan.15` detection, manufacturer pre-detection in setup flow (`CTLS2`/`CTLS3`/`BASS2` → Saunier Duval; `BASV2` → Vaillant), Device Registry model names, 10-minute `b5 55` schedule step enforcement on all `/2` variants (`CTLV2`, `CTLS2`, `BASS2`, `BASV2`), and full Repair coverage across all 8 controller variants.
+  - Added on-demand `r;u` solar thermal registers across all 8 controller CSVs (`FM5Config`, `SolarFlowRate`, `SolarPump`, `SolarPumpKick`, `SolarCollectorTemp*`, `SolarYieldTemp`, `SolarPumpHours`, `SolarCylinder1*`).
+  - Added native disabled-by-default solar entities (`solar_pump`, `solar_collector_temp`, `solar_yield_temp`, `solar_storage_temp_bottom`, `solar_storage_temp_top`, `solar_pump_hours`, `solar_yield_total`) with one-shot passive auto-enable and stale-only on-demand polling while enabled.
+- **Native `b5 16` Wh Energy Counters for `HMU00 HW=5103` (`08.hmu.csv`, `08.hmu.HW5103.csv`):**
+  - Added all 13 `b5 16` Wh counter definitions to `08.hmu*.csv`, probing `PrEnergyElectricHc` on startup with automatic Wh precision upgrade on `HMU00 HW=5103` while keeping seamless kWh fallback for older `HMU` firmware.
+- **Outdoor Unit Status Code `S.272` (`building_circuit_head_limit_active`, ref #19):**
+  - Added `272=building_circuit_head_limit_active` (*Building circuit: Remaining feed head limit active*) to `08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `HMU_STATUS_CODES`, `icons.json`, and all 6 locales.
 - **French, Italian, and European Portuguese Translations (`translations/fr.json`, `it.json`, `pt.json`):**
-  - Full UI, entity, config flow, service, and Repair localization across 6 European languages (`en`, `es`, `de`, `fr`, `it`, `pt`), validated for 100% recursive key and `{placeholder}` parity against `strings.json`.
-- **Native `b5 16` Wh Energy Counters for `HMU00 HW=5103` (`08.hmu.csv`, `08.hmu.HW5103.csv`, `coordinator.py`, `sensor_descriptions.py`):**
-  - Added all 13 `b5 16` Wh counter definitions to `08.hmu*.csv` (verified against live `HMU00 HW=5103` bus captures).
-  - Probes `PrEnergyElectricHc` first on startup with a temporary kWh-fallback guard to prevent Energy Dashboard kWh→Wh restart spikes; when confirmed, automatically re-enables per-mode outdoor electrical sensors, hydrates and polls all 9 `b5 16` counters (even without a `myVAILLANT` gateway), and upgrades energy totals and COP/EER to Wh precision while keeping automatic kWh fallback for legacy `HMU` units without `b5 16`.
-- **Hardware-Scoped Hydraulic Module Profiles (`76.vwzio.HW0504.csv` & `76.vwzio.csv`):**
-  - Shipped `vaillant/76.vwzio.HW0504.csv` (aligned with upstream `ebusd-configuration#707`) alongside `vaillant/76.vwzio.csv` (aligned with `HW=5103` `b5 1a` + `b5 09 a00a` backup heater and 3-way valve registers from `ebusd-configuration#745`, verified against live `VWZIO HW=5103` captures).
-  - Marked all new CSVs as optional in `scripts/install_ebusd_csvs.sh` so older pinned tags (`-v v1.4.0` / `-v v1.3.2`) skip them cleanly.
-- **CSV Auto-Updater Blueprint Polish (`blueprints/automation/ebusd_csv_auto_update.yaml`):**
-  - Added optional `check_on_ha_start` toggle (disabled by default) to catch fast restarts right after HACS updates, formatted notification output in monospace ` ```text `, and added a quiet-tip when no CSV changes are detected.
+  - Complete UI, entity, config flow, service, and Repair localization across 6 European languages (`en`, `es`, `de`, `fr`, `it`, `pt`) with 100% key and placeholder parity tests.
+- **Home Assistant 2026.12 & Legacy Compatibility (`entity.py`, `__init__.py`, `config_flow.py`, `time_programs.py`):**
+  - Prefer `probatio` on Home Assistant 2026.12+ with automatic fallback to `voluptuous` on older releases.
+  - Added automatic `via_device_id` (HA 2026.6+, including HA 2026.12 `DeviceInfo` dataclass) vs legacy `via_device` (HA 2024.12–2026.5) compatibility detection.
+- **Security CI, SLSA Build Provenance & Funding Links:**
+  - Added Bandit (`-ll`), CodeQL, Dependabot, `SECURITY.md`, SLSA build provenance attestation (`actions/attest-build-provenance@v4`) on release ZIPs, `.github/FUNDING.yml`, and Home Assistant Marketplace 1-click install links.
 
 ### Fixed
-- **Intermittent False `outdated_hmu_csv` Repair Warning (fixes #13):**
-  - Removed `CurrentConsumedPower` and `CurrentYieldPower` from `UPSTREAM_DEFAULT_CSV_MESSAGES` (they are defined in our own `08.hmu*.csv` and were briefly triggering `outdated_hmu_csv` until the next `Status01` cleared it), and added a schema test guarding against future overlap.
-- **`HMU00 HW=5103` Refrigerant Circuit Registers (`08.hmu.csv`, `08.hmu.HW5103.csv`):**
-  - Corrected `RunDataCondensationTemp` (`a60e`), `RunDataEvaporationTemp` (`a70e`), `RunDataSuperheat` (`a90e`), `SubcoolingTemp` (`aa0e`), and `RunDataCondensateTemp` (`b608`, `TRefriBuildHexEev`) to verified `HW=5103` `b5 09` `EXP` addresses, added `HW=5103` passive diagnostics, and updated HMU Repair checks (`PrEnergyElectricHc`, `SubcoolingTemp`).
-- **32-Bit `ULG` Runtime Counters (`08.hmux0.csv`, `08.hmu*.csv`, `76.vwzio.HW0504.csv`):**
-  - Upgraded `RunStats*` operating hours and start counters from 16-bit `UIN` to 32-bit `ULG` (verified as 4-byte payloads on both `HW=0504` and `HW=5103`) to prevent 65,535-hour wraparound overflow, and refreshed Repair descriptions across all locales.
+- **Endless Home Assistant Reload Loop on `HMU00 HW=5103` (fixes #16):**
+  - Stopped speculatively disabling the 3 outdoor `b5 16` electrical sensors on first `hmu` discovery (which caused HA Core to reload the entry every ~30 s when re-enabled on `PrEnergyElectricHc`); they are now only disabled if `hmu/PrEnergyElectricHc` returns a definite bus refusal.
+- **False Outdated/Missing CSV Repairs on Stale Retained MQTT Topics & `CurrentConsumedPower`/`CurrentYieldPower` (fixes #13):**
+  - Removed `CurrentConsumedPower` and `CurrentYieldPower` from `UPSTREAM_DEFAULT_CSV_MESSAGES`.
+  - Ignored retained (`retain=True`) orphaned legacy/upstream MQTT topics, retained semicolon payloads, and retained `ERR:` frames when activating CSV Repairs (and skipped aliasing retained upstream topics so broker leftovers never overwrite modern telemetry on HA restart).
+  - Updated CSV Repair detection (TCP `find` + live MQTT) to verify the latest v1.4.1 signatures across controller (`Z1Timer_Monday_Slot12`), outdoor (`HwcOperatingMode` + `HMUStatusCode S.272`), and hydraulic (`RunDataBackupHeaterPower` + `SetMode D1C` + `SecondaryCircuitStatus sg_ready_status`) CSVs.
+- **Multi-Signal Defrost Detection When `S.272` Displaces `S.516` into Slot 2 (ref #19):**
+  - Hardened `coordinator.is_defrost_active` to detect defrost from `HMUStatusCode` slot 1 (`516`), slots 2–5 (`0402` LE UIN16 in `data`), `PowerStatus` (`defrost` / `4`), or `StateCompressor.mode_flags == 110`.
+- **eBUSd CSV Wire Fixes & EU Data Act Alignment (`ebusd-configuration#660`, `#690`, `#719`, `#745`):**
+  - Upgraded `CompressorSilentOperationLevel` (`b5 1a 05/06 ff 34 28`) from 1-byte `UCH` to 2-byte `UIN`, `CurrentYieldPower`/`CurrentConsumedPower` (`08.hmu*.csv`) to 32-bit `SLG,10`, `SetMode` `hwcflowtempdesired` from `UCH` to `D1C` across all outdoor/hydraulic CSVs, and `RunStats*` counters to 32-bit `ULG`.
+  - Corrected `08.hmu*.csv` refrigerant addresses (`a60e`, `a70e`, `a80e` `RunDataSuperheatTarget`, `a90e`, `aa0e`, `ac0e` `RunDataSubcoolingTarget`, `b608`) and preferred byte 3 (`modulation`) in `_get_compressor_modulation()` on modern CSVs.
+  - Removed the clashing `AppSessionStatus` (`b531,0301`) row across all 8 controller CSVs so `GatewayLpcSignal` (`b531,03`) decodes cleanly, and removed hardcoded `(BASS3)` suffixes from controller energy sensor labels.
+- **eBUSd CSV Updater Add-on Host Auto-Detection & HA `shell_command` Pipe Quirk (fixes #17):**
+  - `scripts/install_ebusd_csvs.sh` now auto-probes Supervisor, `/addon_configs/*_ebusd`, and known HA add-on hostnames (`b4d7ad18-ebusd`, `2ad9b828-ebusd`, `local-ebusd`, `ebusd`, `127.0.0.1`), and `docs/installation*.md` wraps the Option C `shell_command` in `sh -c '...'` with positional `{{ tag }}` forwarding.
 
 ---
 
