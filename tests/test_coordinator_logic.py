@@ -2495,6 +2495,35 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
         self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
 
+        # 10. Pre-v1.4.1 76.vwzio.csv legacy HEX:7 SecondaryCircuitStatus over MQTT
+        #     (ignored if retained, activates outdated_vwzio_csv if live, clears once sg_ready_status arrives)
+        from custom_components.arotherm_genia_ebusd.const import (
+            ISSUE_OUTDATED_VWZIO_CSV,
+        )
+
+        coord._active_repair_issues.discard(ISSUE_OUTDATED_VWZIO_CSV)
+        coord._missing_vwzio_registers.clear()
+        push_mqtt(
+            "ebusd/vwzio/SecondaryCircuitStatus",
+            '{"status": {"value": "00 03 00 00 80 0c ff"}}',
+            retain=True,
+        )
+        self.assertNotIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
+
+        push_mqtt(
+            "ebusd/vwzio/SecondaryCircuitStatus",
+            '{"status": {"value": "00 03 00 00 80 0c ff"}}',
+            retain=False,
+        )
+        self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
+
+        push_mqtt(
+            "ebusd/vwzio/SecondaryCircuitStatus",
+            '{"pump_mode": {"value": 2}, "valve_mode": {"value": 1}, "sg_ready_status": {"value": "normal"}}',
+            retain=False,
+        )
+        self.assertNotIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
+
     def test_repair_issue_ebusd_slow_polling_seed(self) -> None:
         """Test detection and auto-clearing of slow polling issue (seed_mqtt_cfg)."""
         import sys

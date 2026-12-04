@@ -2444,7 +2444,7 @@ class SaunierGeniaCoordinator:
                             ISSUE_OUTDATED_CONTROLLER_CSV, active=False
                         )
 
-        # 2c. Detect pre-v1.4.0 76.vwzio.csv via RunStatsAuxHeaterSwitches / RunStatsHwcValveSwitches over MQTT
+        # 2c. Detect pre-v1.4.1 76.vwzio.csv via RunStats* ERR or legacy HEX:7 SecondaryCircuitStatus over MQTT
         if circuit_key == CIRCUIT_VWZIO and msg_lower in (
             "runstatsauxheaterswitches",
             "runstatshwcvalveswitches",
@@ -2454,6 +2454,23 @@ class SaunierGeniaCoordinator:
                 self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
             elif not is_any_err:
                 self._missing_vwzio_registers.discard(msg_lower)
+                if not self._has_vwzio_csv_incompatibility():
+                    self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
+        elif (
+            circuit_key == CIRCUIT_VWZIO
+            and msg_lower == "secondarycircuitstatus"
+            and not is_any_err
+            and isinstance(parsed, dict)
+        ):
+            if (
+                not is_retained
+                and "status" in parsed
+                and "sg_ready_status" not in parsed
+            ):
+                self._missing_vwzio_registers.add("sg_ready_status")
+                self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
+            elif "sg_ready_status" in parsed:
+                self._missing_vwzio_registers.discard("sg_ready_status")
                 if not self._has_vwzio_csv_incompatibility():
                     self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
 
