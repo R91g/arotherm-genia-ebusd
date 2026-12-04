@@ -1072,6 +1072,15 @@
           "cooling": "Rafraîchissement"
         }
       },
+      "sg_ready_status": {
+        "name": "État SG Ready / EVU",
+        "state": {
+          "normal": "Fonctionnement normal (SG Ready 2)",
+          "pv_boost": "Recommandation boost PV (SG Ready 3)",
+          "evu_lock": "Verrouillage réseau / EVU (SG Ready 1)",
+          "evu_lock_pv_boost": "Verrouillage EVU + boost PV (SG Ready 4)"
+        }
+      },
       "vr70_sensor_s1": {
         "name": "Sonde VR 70 S1"
       },

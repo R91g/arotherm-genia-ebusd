@@ -1072,6 +1072,15 @@
           "cooling": "Kühlung"
         }
       },
+      "sg_ready_status": {
+        "name": "SG-Ready- / EVU-Status",
+        "state": {
+          "normal": "Normalbetrieb (SG Ready 2)",
+          "pv_boost": "Einschaltempfehlung PV (SG Ready 3)",
+          "evu_lock": "EVU-Sperre (SG Ready 1)",
+          "evu_lock_pv_boost": "EVU-Sperre + PV-Boost (SG Ready 4)"
+        }
+      },
       "vr70_sensor_s1": {
         "name": "VR 70 Sensor S1"
       },

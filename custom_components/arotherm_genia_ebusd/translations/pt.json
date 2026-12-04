@@ -1072,6 +1072,15 @@
           "cooling": "Arrefecimento"
         }
       },
+      "sg_ready_status": {
+        "name": "Estado SG Ready / EVU",
+        "state": {
+          "normal": "Funcionamento normal (SG Ready 2)",
+          "pv_boost": "Recomendação boost FV (SG Ready 3)",
+          "evu_lock": "Bloqueio de rede / EVU (SG Ready 1)",
+          "evu_lock_pv_boost": "Bloqueio EVU + boost FV (SG Ready 4)"
+        }
+      },
       "vr70_sensor_s1": {
         "name": "VR 70 Sonda S1"
       },

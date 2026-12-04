@@ -1076,6 +1076,13 @@ MULTI_INPUT_SETTING_OPTIONS: list[str] = [
     "cooling",
 ]
 
+SG_READY_STATUS_OPTIONS: list[str] = [
+    "normal",
+    "pv_boost",
+    "evu_lock",
+    "evu_lock_pv_boost",
+]
+
 # Home Assistant Repairs (issue_registry) Identifiers
 ISSUE_OUTDATED_HMUX0_CSV = "outdated_hmux0_csv"
 ISSUE_OUTDATED_HMU_CSV = "outdated_hmu_csv"

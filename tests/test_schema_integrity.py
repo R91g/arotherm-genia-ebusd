@@ -948,6 +948,18 @@ class TestSchemaIntegrity(unittest.TestCase):
                 f"f6.netx2.csv must contain only passive u,f6 rules: {line}",
             )
 
+        # 5. Passive 76.vwzio*.csv SecondaryCircuitStatus (b512,0f) decodes SG Ready / EVU bitmask
+        for fname in ("76.vwzio.csv", "76.vwzio.HW0504.csv"):
+            with open(os.path.join(vaillant_dir, fname), encoding="utf-8") as fp:
+                vwz_content = fp.read()
+            self.assertIn(",b512,0f,", vwz_content)
+            self.assertIn(
+                "sg_ready_status,,UCH,0=normal;1=pv_boost;2=evu_lock;3=evu_lock_pv_boost,",
+                vwz_content,
+            )
+            self.assertIn(",StationState,", vwz_content)
+            self.assertIn(",b512,0f0613,", vwz_content)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -870,6 +870,15 @@
           "cooling": "mdi:snowflake"
         }
       },
+      "sg_ready_status": {
+        "default": "mdi:transmission-tower",
+        "state": {
+          "normal": "mdi:transmission-tower",
+          "pv_boost": "mdi:solar-power",
+          "evu_lock": "mdi:transmission-tower-off",
+          "evu_lock_pv_boost": "mdi:alert-octagon"
+        }
+      },
       "vr70_sensor_s1": {
         "default": "mdi:thermometer"
       },

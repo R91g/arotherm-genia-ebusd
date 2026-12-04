@@ -113,6 +113,15 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                     (CIRCUIT_BASS3, "CoolingReleaseStatus"),
                 ]
             )
+        elif description.key == "sg_ready_status":
+            subs.extend(
+                [
+                    (CIRCUIT_BASS3, "MultiInputSetting"),
+                    (CIRCUIT_VWZIO, "SecondaryCircuitStatusStandby"),
+                    (CIRCUIT_VWZIO, "SecondaryCircuitStatusHwc"),
+                    (CIRCUIT_VWZIO, "SecondaryCircuitStatus03"),
+                ]
+            )
         elif description.key == "quick_veto_remaining_time":
             subs.extend(
                 [

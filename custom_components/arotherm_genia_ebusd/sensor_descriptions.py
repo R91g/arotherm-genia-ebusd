@@ -72,6 +72,7 @@ from .const import (
     OUTDOOR_CIRCUITS,
     SENTINEL_HEATING_THRESHOLD,
     SETMODE_HC_MODES,
+    SG_READY_STATUS_OPTIONS,
     SYSTEM_OPERATING_STATES,
     VWZIO_SECONDARY_HWC_OPTIONS,
     VWZIO_SECONDARY_STATUS_OPTIONS,
@@ -297,6 +298,89 @@ def _get_vwzio_secondary_hwc_attrs(
     return {
         "raw_status": msg.get("status"),
     }
+
+
+_SG_READY_CODE_TO_STATE: dict[int, str] = {
+    0: "normal",
+    1: "pv_boost",
+    2: "evu_lock",
+    3: "evu_lock_pv_boost",
+}
+_SG_READY_NAME_TO_CODE: dict[str, int] = {
+    "normal": 0,
+    "0": 0,
+    "pv_boost": 1,
+    "1": 1,
+    "evu_lock": 2,
+    "2": 2,
+    "evu_lock_pv_boost": 3,
+    "3": 3,
+}
+_SG_READY_CODE_TO_BWP_STATE: dict[int, int] = {
+    0: 2,  # SG Ready State 2: Normal operation
+    1: 3,  # SG Ready State 3: Recommendation / PV boost (ME active)
+    2: 1,  # SG Ready State 1: Utility lockout (EVU / S21 active)
+    3: 4,  # SG Ready State 4: Both contacts active (EVU overrides ME on Vaillant)
+}
+
+
+def _resolve_vwzio_sg_ready_code(coord: SaunierGeniaCoordinator) -> int | None:
+    """Resolve the 2-bit SG Ready / EVU contact bitmask from 76.vwzio b5 12 0f."""
+    # 1. Preferred: decoded sg_ready_status field from modern 76.vwzio*.csv
+    raw = coord.get_str(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "sg_ready_status")
+    if raw is not None:
+        key = raw.strip().lower()
+        if key in _SG_READY_NAME_TO_CODE:
+            return _SG_READY_NAME_TO_CODE[key]
+
+    # 2. Backward-compatible fallback: byte 2 of legacy HEX:7 SecondaryCircuitStatus*
+    best_code: int | None = None
+    best_ts: float = -1.0
+    for msg_name in (
+        "SecondaryCircuitStatus",
+        "SecondaryCircuitStatusStandby",
+        "SecondaryCircuitStatusHwc",
+        "SecondaryCircuitStatus03",
+    ):
+        hex_str = coord.get_str(CIRCUIT_VWZIO, msg_name, "status")
+        if not hex_str:
+            continue
+        parts = hex_str.strip().split()
+        if len(parts) < 3:
+            continue
+        try:
+            b2 = int(parts[2], 16)
+        except ValueError:
+            continue
+        if b2 not in _SG_READY_CODE_TO_STATE:
+            continue
+        ts = coord.get_message_timestamp(CIRCUIT_VWZIO, msg_name) or 0.0
+        if best_code is None or ts >= best_ts:
+            best_code = b2
+            best_ts = ts
+    return best_code
+
+
+def _get_vwzio_sg_ready_status(coord: SaunierGeniaCoordinator) -> str | None:
+    """Return live SG Ready / EVU contact state from passive 76.vwzio b5 12 0f frames."""
+    code = _resolve_vwzio_sg_ready_code(coord)
+    if code is None:
+        return None
+    return _SG_READY_CODE_TO_STATE.get(code)
+
+
+def _get_vwzio_sg_ready_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
+    """Return SG Ready contact breakdown and MultiInputSetting configuration."""
+    attrs: dict[str, Any] = {}
+    code = _resolve_vwzio_sg_ready_code(coord)
+    if code is not None:
+        attrs["sg_ready_state"] = _SG_READY_CODE_TO_BWP_STATE[code]
+        attrs["me_pv_contact"] = bool(code & 0x01)
+        attrs["evu_lock_contact"] = bool(code & 0x02)
+    multi_input = coord.get_str(CIRCUIT_BASS3, "MultiInputSetting", "value")
+    if multi_input is not None:
+        attrs["multi_input_setting"] = multi_input
+    return attrs
 
 
 def _get_broadcast_datetime(coord: SaunierGeniaCoordinator) -> str | None:
@@ -2142,6 +2226,18 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         fallback_field="pumpstate",
         value_fn=_get_vwzio_secondary_hwc_status,
         attr_fn=_get_vwzio_secondary_hwc_attrs,
+    ),
+    SaunierGeniaSensorEntityDescription(
+        key="sg_ready_status",
+        translation_key="sg_ready_status",
+        device_key=DEVICE_HYDRAULIC_INTERFACE,
+        circuit=CIRCUIT_VWZIO,
+        message="SecondaryCircuitStatus",
+        field="sg_ready_status",
+        device_class=SensorDeviceClass.ENUM,
+        options=SG_READY_STATUS_OPTIONS,
+        value_fn=_get_vwzio_sg_ready_status,
+        attr_fn=_get_vwzio_sg_ready_attrs,
     ),
     SaunierGeniaSensorEntityDescription(
         key="vwzio_current_error",

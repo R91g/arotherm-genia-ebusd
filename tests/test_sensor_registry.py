@@ -1150,6 +1150,80 @@ class TestSensorRegistry(unittest.TestCase):
             "mixer_module_fault", (health_ent.extra_state_attributes or {})["alerts"]
         )
 
+    def test_sg_ready_status_sensor_modern_and_legacy_hex_fallback(self) -> None:
+        """Verify passive SG Ready / EVU sensor from 76.vwzio b5 12 0f and legacy HEX:7 fallback."""
+        from unittest.mock import MagicMock
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            CIRCUIT_VWZIO,
+            DEVICE_HYDRAULIC_INTERFACE,
+            SG_READY_STATUS_OPTIONS,
+        )
+        from custom_components.arotherm_genia_ebusd.coordinator import (
+            SaunierGeniaCoordinator,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == "sg_ready_status")
+        self.assertEqual(desc.device_key, DEVICE_HYDRAULIC_INTERFACE)
+        self.assertEqual(desc.options, SG_READY_STATUS_OPTIONS)
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "test_sg_ready"
+        entry.data = {}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+        sensor = SaunierGeniaSensor(coord, desc)
+
+        self.assertIsNone(sensor.native_value)
+
+        # 1. Modern decoded 76.vwzio.csv SecondaryCircuitStatus.sg_ready_status (all 4 states)
+        coord._state[(CIRCUIT_BASS3, "MultiInputSetting")] = {"value": "photovoltaic"}
+        expected_cases = [
+            ("normal", "normal", 2, False, False),
+            ("pv_boost", "pv_boost", 3, True, False),
+            ("evu_lock", "evu_lock", 1, False, True),
+            ("evu_lock_pv_boost", "evu_lock_pv_boost", 4, True, True),
+            ("1", "pv_boost", 3, True, False),
+            ("2", "evu_lock", 1, False, True),
+        ]
+        for raw_val, expected_state, bwp_state, me_on, evu_on in expected_cases:
+            coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {
+                "sg_ready_status": raw_val
+            }
+            self.assertEqual(sensor.native_value, expected_state)
+            attrs = sensor.extra_state_attributes or {}
+            self.assertEqual(attrs["sg_ready_state"], bwp_state)
+            self.assertEqual(attrs["me_pv_contact"], me_on)
+            self.assertEqual(attrs["evu_lock_contact"], evu_on)
+            self.assertEqual(attrs["multi_input_setting"], "photovoltaic")
+
+        # 2. Legacy HEX:7 fallback (pre-v1.4.1 76.vwzio.csv without sg_ready_status field)
+        coord._state.clear()
+        coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatusStandby")] = {
+            "status": "00 80 02 4a 03 0e ff"
+        }
+        self.assertEqual(sensor.native_value, "evu_lock")
+        attrs = sensor.extra_state_attributes or {}
+        self.assertEqual(attrs["sg_ready_state"], 1)
+        self.assertFalse(attrs["me_pv_contact"])
+        self.assertTrue(attrs["evu_lock_contact"])
+
+        coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {
+            "status": "00 80 03 9d 02 0e ff"
+        }
+        coord._message_timestamps[(CIRCUIT_VWZIO, "secondarycircuitstatus")] = 200.0
+        coord._message_timestamps[(CIRCUIT_VWZIO, "secondarycircuitstatusstandby")] = (
+            100.0
+        )
+        self.assertEqual(sensor.native_value, "evu_lock_pv_boost")
+        self.assertEqual((sensor.extra_state_attributes or {})["sg_ready_state"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()

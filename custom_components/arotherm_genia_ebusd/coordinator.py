@@ -4123,7 +4123,7 @@ class SaunierGeniaCoordinator:
                 self._async_set_repair_issue(outdoor_issue, active=False)
 
         # 3. Hydraulic interface CSVs (76.vwzio.csv / 76.vwzio.HW0504.csv) — latest v1.4.1 signatures:
-        #    RunDataBackupHeaterPower + SetMode hwcflowtempdesired D1C
+        #    RunDataBackupHeaterPower + SetMode hwcflowtempdesired D1C + SecondaryCircuitStatus sg_ready_status
         if has_vwzio_csv:
             vwz_power_resp = await _tcp_find("RunDataBackupHeaterPower")
             has_vwz_err = False
@@ -4152,12 +4152,29 @@ class SaunierGeniaCoordinator:
                     self._missing_vwzio_registers.add("setmode_d1c")
                     has_vwz_err = True
 
+            vwz_sec_defs = [
+                line
+                for line in await _tcp_find_defs("SecondaryCircuitStatus")
+                if len(line.split(",", 3)) >= 4
+                and line.split(",", 3)[1].strip().lower() == CIRCUIT_VWZIO
+                and line.split(",", 3)[2].strip().lower() == "secondarycircuitstatus"
+            ]
+            has_sg_ready_checked = False
+            if vwz_sec_defs:
+                has_sg_ready_checked = True
+                if any("sg_ready_status" in row.lower() for row in vwz_sec_defs):
+                    self._missing_vwzio_registers.discard("sg_ready_status")
+                else:
+                    self._missing_vwzio_registers.add("sg_ready_status")
+                    has_vwz_err = True
+
             if has_vwz_err:
                 self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
             elif (
                 vwz_power_resp is not None
                 and not vwz_power_resp.startswith("ERR:")
                 and has_setmode_checked
+                and has_sg_ready_checked
             ):
                 self._missing_vwzio_registers.clear()
                 self._legacy_vwzio_active_poll = False

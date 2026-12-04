@@ -817,10 +817,13 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"\n",
             b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active;516=deicing_active,,\n",
             b"\n",
-            # VWZIO missing RunDataBackupHeaterPower & SetMode hwcflowtempdesired still UCH
+            # VWZIO missing RunDataBackupHeaterPower, SetMode hwcflowtempdesired still UCH,
+            # and SecondaryCircuitStatus still legacy HEX:7 without sg_ready_status
             b"ERR: element not found\n",
             b"\n",
             b"uw,vwzio,SetMode,target,,76,b510,00,hwcflowtempdesired,,UCH,,\n",
+            b"\n",
+            b"u,vwzio,SecondaryCircuitStatus,secondary,,76,b512,0f0201,status,,HEX:7,,,\n",
             b"\n",
         ]
         r1 = AsyncMock()
@@ -854,6 +857,8 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"vwzio RunDataBackupHeaterPower = 0\n",
             b"\n",
             b"uw,vwzio,SetMode,target,,76,b510,00,hwcflowtempdesired,,D1C,,\n",
+            b"\n",
+            b"u,vwzio,SecondaryCircuitStatus,sgready,,76,b512,0f,pump_mode,m,UCH,,,,sg_ready_status,,UCH,0=normal;1=pv_boost;2=evu_lock;3=evu_lock_pv_boost,,\n",
             b"\n",
         ]
         r2 = AsyncMock()
