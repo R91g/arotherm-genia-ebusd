@@ -186,21 +186,27 @@ detect_target_dir() {
         return 0
     fi
 
-    # 1. Home Assistant eBUSd Add-on (standard LukasGrebe slug first, then any *_ebusd)
-    if [ -d "/addon_configs/b4d7ad18_ebusd" ]; then
-        DETECTED_ENV="ha_addon"
-        DETECTED_ADDON_SLUG="b4d7ad18_ebusd"
-        TARGET_DIR="/addon_configs/b4d7ad18_ebusd/ebusd-configuration/en"
-        return 0
-    fi
-
-    for addon_dir in /addon_configs/*_ebusd; do
-        if [ -d "$addon_dir" ]; then
+    # 1. Home Assistant eBUSd App/Add-on (/app_configs on HA 2026+ Terminal & SSH,
+    #    /addon_configs on older HA / Advanced SSH & Web Terminal).
+    #    Prefer standard LukasGrebe slug first, then any *_ebusd directory.
+    for configs_root in /app_configs /addon_configs; do
+        if [ -d "${configs_root}/b4d7ad18_ebusd" ]; then
             DETECTED_ENV="ha_addon"
-            DETECTED_ADDON_SLUG=$(basename "$addon_dir")
-            TARGET_DIR="${addon_dir}/ebusd-configuration/en"
+            DETECTED_ADDON_SLUG="b4d7ad18_ebusd"
+            TARGET_DIR="${configs_root}/b4d7ad18_ebusd/ebusd-configuration/en"
             return 0
         fi
+    done
+
+    for configs_root in /app_configs /addon_configs; do
+        for addon_dir in "${configs_root}"/*_ebusd; do
+            if [ -d "$addon_dir" ]; then
+                DETECTED_ENV="ha_addon"
+                DETECTED_ADDON_SLUG=$(basename "$addon_dir")
+                TARGET_DIR="${addon_dir}/ebusd-configuration/en"
+                return 0
+            fi
+        done
     done
 
     # 2. Home Assistant shared folder (/share/ebusd-configuration — accessible from both HA Core shell_command and eBUSd add-on)
@@ -219,7 +225,7 @@ detect_target_dir() {
     fi
 
     err "Could not auto-detect an eBUSd configuration directory."
-    err "Checked: /addon_configs/*_ebusd, /share/ebusd-configuration, and /etc/ebusd."
+    err "Checked: /app_configs/*_ebusd, /addon_configs/*_ebusd, /share/ebusd-configuration, and /etc/ebusd."
     err "Please specify your directory explicitly with: -d /path/to/ebusd-configuration/en"
     exit 1
 }
@@ -426,10 +432,12 @@ if [ "$DO_RELOAD" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
             if [ -n "$DETECTED_ADDON_SLUG" ]; then
                 add_reload_candidate "$(printf '%s' "$DETECTED_ADDON_SLUG" | tr '_' '-')"
             fi
-            for addon_dir in /addon_configs/*_ebusd; do
-                if [ -d "$addon_dir" ]; then
-                    add_reload_candidate "$(basename "$addon_dir" | tr '_' '-')"
-                fi
+            for configs_root in /app_configs /addon_configs; do
+                for addon_dir in "${configs_root}"/*_ebusd; do
+                    if [ -d "$addon_dir" ]; then
+                        add_reload_candidate "$(basename "$addon_dir" | tr '_' '-')"
+                    fi
+                done
             done
             discover_supervisor_ebusd_hosts || true
 
@@ -438,7 +446,7 @@ if [ "$DO_RELOAD" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
                 is_ha_env=1
             else
                 case "$TARGET_DIR" in
-                    /share/*|/addon_configs/*) is_ha_env=1 ;;
+                    /share/*|/app_configs/*|/addon_configs/*) is_ha_env=1 ;;
                 esac
             fi
 

@@ -79,6 +79,18 @@ class TestCsvInstallerScript(unittest.TestCase):
                 f"Expected reload fallback candidate {host!r} in install_ebusd_csvs.sh",
             )
 
+    def test_detects_both_app_configs_and_addon_configs(self) -> None:
+        """HA 2026+ official Terminal & SSH mounts /app_configs while legacy/community SSH mounts /addon_configs."""
+        content = SCRIPT_PATH.read_text(encoding="utf-8")
+        self.assertIn("for configs_root in /app_configs /addon_configs; do", content)
+        self.assertIn(
+            "/share/*|/app_configs/*|/addon_configs/*) is_ha_env=1 ;;", content
+        )
+        self.assertIn(
+            "Checked: /app_configs/*_ebusd, /addon_configs/*_ebusd, /share/ebusd-configuration, and /etc/ebusd.",
+            content,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

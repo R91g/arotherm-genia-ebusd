@@ -56,9 +56,9 @@ Pass `--main` to fetch unreleased fixes from `main`, `--version v1.4.0` for a sp
 
 ### 1. Home Assistant eBUSd Add-on (`b4d7ad18_ebusd`)
 
-1. Copy `broadcast.csv` → `/addon_configs/b4d7ad18_ebusd/ebusd-configuration/en/broadcast.csv`
+1. Copy `broadcast.csv` → `/app_configs/b4d7ad18_ebusd/ebusd-configuration/en/broadcast.csv` *(or `/addon_configs/b4d7ad18_ebusd/...` on older HA / Advanced SSH)*
    > **Important:** `broadcast.csv` **must** be placed in the root `en/` directory, **never** inside `en/vaillant/`.
-2. Copy `vaillant/*.csv` → `/addon_configs/b4d7ad18_ebusd/ebusd-configuration/en/vaillant/`
+2. Copy `vaillant/*.csv` → `/app_configs/b4d7ad18_ebusd/ebusd-configuration/en/vaillant/` *(or `/addon_configs/b4d7ad18_ebusd/...`)*
 3. In the Add-on **Configuration** tab:
    - **Disable "Seed HA MQTT integration config (only needed once)"** toggle (`seed_mqtt_cfg: false`). This prevents eBUSd from loading the legacy `mqtt-hassio.cfg` filter which triggers bus collisions and floods Home Assistant with raw MQTT entities.
    - In **commandline_options**, add the following arguments (one per entry):

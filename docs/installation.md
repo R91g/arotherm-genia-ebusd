@@ -75,7 +75,7 @@ Copy the CSV files into your `ebusd` configuration directory preserving this exa
 
 ### Option A: Home Assistant eBUSd Add-on ([LukasGrebe/ha-addons](https://github.com/LukasGrebe/ha-addons))
 
-**Quick install / update (recommended):** run this one-line command from Home Assistant's **Terminal & SSH** or **Studio Code Server** app (auto-detects `/addon_configs/*_ebusd/ebusd-configuration/en`, backs up modified files, and never touches unrelated CSVs):
+**Quick install / update (recommended):** run this one-line command from Home Assistant's **Terminal & SSH** or **Studio Code Server** app (auto-detects `/app_configs/*_ebusd/ebusd-configuration/en` on HA 2026+ and `/addon_configs/*_ebusd/ebusd-configuration/en` on older/community SSH apps, backs up modified files, and never touches unrelated CSVs):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh
@@ -86,9 +86,9 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
 **Or install manually:**
 
 1. Copy `ebusd-configuration/broadcast.csv` to:
-   `/addon_configs/b4d7ad18_ebusd/ebusd-configuration/en/broadcast.csv`
+   `/app_configs/b4d7ad18_ebusd/ebusd-configuration/en/broadcast.csv` *(or `/addon_configs/b4d7ad18_ebusd/...` on older HA / Advanced SSH)*
 2. Copy all files inside `ebusd-configuration/vaillant/*.csv` to:
-   `/addon_configs/b4d7ad18_ebusd/ebusd-configuration/en/vaillant/`
+   `/app_configs/b4d7ad18_ebusd/ebusd-configuration/en/vaillant/` *(or `/addon_configs/b4d7ad18_ebusd/...`)*
 3. Configure the add-on (**Settings → Add-ons → eBUSd → Configuration**):
    - **Disable the "Seed HA MQTT integration config (only needed once)" toggle** (`seed_mqtt_cfg: false`).
      > When enabled, the add-on injects its bundled `mqtt-hassio.cfg` with `filter-seen = 5`, which polls a broad set of legacy registers every 16 minutes and creates a large number of unmanaged MQTT entities in Home Assistant. With the toggle off, polling is controlled exclusively by the CSV definitions from this repository.
@@ -168,7 +168,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
 
 Because HACS updates never overwrite files outside `custom_components/`, you can automate CSV updates directly from Home Assistant so `ebusd` always stays in sync after each integration update:
 
-- **Important HAOS container note:** Home Assistant's `shell_command` runs inside the `homeassistant` container, which can read/write `/share` (and `/config`) but **cannot** access `/addon_configs/b4d7ad18_ebusd`. The `LukasGrebe/ha-addons` eBUSd add-on mounts `/share` as read/write, so placing your CSVs under `/share/ebusd-configuration/en` lets **both** Home Assistant and eBUSd share the folder cleanly without SSH.
+- **Important HAOS container note:** Home Assistant's `shell_command` runs inside the `homeassistant` container, which can read/write `/share` (and `/config`) but **cannot** access `/app_configs/b4d7ad18_ebusd` (`/addon_configs/b4d7ad18_ebusd`). The `LukasGrebe/ha-addons` eBUSd add-on mounts `/share` as read/write, so placing your CSVs under `/share/ebusd-configuration/en` lets **both** Home Assistant and eBUSd share the folder cleanly without SSH.
   1. Run the installer once pointing to `/share/ebusd-configuration/en`:
      ```bash
      curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -d /share/ebusd-configuration/en
@@ -203,7 +203,7 @@ Because HACS updates never overwrite files outside `custom_components/`, you can
            message: >-
              {{ csv_result.stdout if csv_result.returncode == 0 else (csv_result.stderr or csv_result.stdout) }}
      ```
-- **Prefer to keep your CSVs in `/addon_configs/b4d7ad18_ebusd`?** Run the one-line command from the **Terminal & SSH** add-on whenever a Repair notice appears — or invoke it over SSH from `shell_command` if you already use SSH keys to reach your host/Terminal add-on.
+- **Prefer to keep your CSVs in `/app_configs/b4d7ad18_ebusd` (`/addon_configs/b4d7ad18_ebusd`)?** Run the one-line command from the **Terminal & SSH** app whenever a Repair notice appears — or invoke it over SSH from `shell_command` if you already use SSH keys to reach your host/Terminal app.
 
 ---
 

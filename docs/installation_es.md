@@ -75,7 +75,7 @@ Copia los archivos CSV en el directorio de configuración de `ebusd` respetando 
 
 ### Opción A: Add-on eBUSd de Home Assistant ([LukasGrebe/ha-addons](https://github.com/LukasGrebe/ha-addons))
 
-**Instalación / actualización rápida en 1 línea (recomendada):** ejecuta este comando desde **Terminal & SSH** o **Studio Code Server** en Home Assistant (detecta automáticamente `/addon_configs/*_ebusd/ebusd-configuration/en`, hace copia de seguridad de los archivos modificados y nunca toca otros CSV propios):
+**Instalación / actualización rápida en 1 línea (recomendada):** ejecuta este comando desde **Terminal & SSH** o **Studio Code Server** en Home Assistant (detecta automáticamente `/app_configs/*_ebusd/ebusd-configuration/en` en HA 2026+ y `/addon_configs/*_ebusd/ebusd-configuration/en` en versiones anteriores o *Advanced SSH*, hace copia de seguridad de los archivos modificados y nunca toca otros CSV propios):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh
@@ -86,9 +86,9 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
 **O instalación manual:**
 
 1. Copia `ebusd-configuration/broadcast.csv` a:
-   `/addon_configs/b4d7ad18_ebusd/ebusd-configuration/en/broadcast.csv`
+   `/app_configs/b4d7ad18_ebusd/ebusd-configuration/en/broadcast.csv` *(o `/addon_configs/b4d7ad18_ebusd/...` en HA anterior / Advanced SSH)*
 2. Copia todos los archivos de `ebusd-configuration/vaillant/*.csv` a:
-   `/addon_configs/b4d7ad18_ebusd/ebusd-configuration/en/vaillant/`
+   `/app_configs/b4d7ad18_ebusd/ebusd-configuration/en/vaillant/` *(o `/addon_configs/b4d7ad18_ebusd/...`)*
 3. Configura el add-on (**Ajustes → Add-ons → eBUSd → Configuración**):
    - **Desactiva el interruptor "Seed HA MQTT integration config (only needed once)"** (`seed_mqtt_cfg: false`).
      > Cuando está activo, el add-on inyecta su archivo `mqtt-hassio.cfg` con `filter-seen = 5`, que sondea un amplio conjunto de registros antiguos cada 16 minutos y crea un gran número de entidades MQTT sin gestionar en Home Assistant. Con el interruptor desactivado, el sondeo queda controlado exclusivamente por las definiciones CSV de este repositorio.
@@ -168,7 +168,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
 
 Como las actualizaciones de HACS nunca sobrescriben archivos fuera de `custom_components/`, puedes automatizar la actualización de los CSV directamente desde Home Assistant para que `ebusd` quede sincronizado solo tras cada nueva versión:
 
-- **Nota importante sobre contenedores en HAOS:** `shell_command` se ejecuta dentro del contenedor `homeassistant`, que tiene acceso a `/share` (y `/config`) pero **no** puede acceder a `/addon_configs/b4d7ad18_ebusd`. El add-on de eBUSd (`LukasGrebe/ha-addons`) monta `/share` con lectura/escritura, así que guardar los CSV en `/share/ebusd-configuration/en` permite que **tanto Home Assistant como eBUSd** compartan la carpeta directamente sin usar SSH.
+- **Nota importante sobre contenedores en HAOS:** `shell_command` se ejecuta dentro del contenedor `homeassistant`, que tiene acceso a `/share` (y `/config`) pero **no** puede acceder a `/app_configs/b4d7ad18_ebusd` (`/addon_configs/b4d7ad18_ebusd`). El add-on de eBUSd (`LukasGrebe/ha-addons`) monta `/share` con lectura/escritura, así que guardar los CSV en `/share/ebusd-configuration/en` permite que **tanto Home Assistant como eBUSd** compartan la carpeta directamente sin usar SSH.
   1. Ejecuta una vez el instalador apuntando a `/share/ebusd-configuration/en`:
      ```bash
      curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sh -s -- -d /share/ebusd-configuration/en
@@ -203,7 +203,7 @@ Como las actualizaciones de HACS nunca sobrescriben archivos fuera de `custom_co
            message: >-
              {{ csv_result.stdout if csv_result.returncode == 0 else (csv_result.stderr or csv_result.stdout) }}
      ```
-- **¿Prefieres mantener los CSV en `/addon_configs/b4d7ad18_ebusd`?** Ejecuta el instalador en una línea desde el add-on **Terminal & SSH** cuando aparezca un aviso de Repair, o lánzalo por SSH desde `shell_command` si ya utilizas claves SSH hacia tu host o add-on de Terminal.
+- **¿Prefieres mantener los CSV en `/app_configs/b4d7ad18_ebusd` (`/addon_configs/b4d7ad18_ebusd`)?** Ejecuta el instalador en una línea desde la app **Terminal & SSH** cuando aparezca un aviso de Repair, o lánzalo por SSH desde `shell_command` si ya utilizas claves SSH hacia tu host o app de Terminal.
 
 ---
 
