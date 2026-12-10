@@ -53,6 +53,10 @@ u,,,RunDataWaterPressure,"building circuit water pressure (1/64 bar, follows the
 r;u,,,ImmersionHeaterPower,D.076 immersion heater current power (0.0 kW while off),,,b51a,05ff324c,ign,,IGN:3,,,,value,,UIN,10,kW,,ign_2,,IGN:5,,,
 r;u,,,ImmersionHeaterBlockTime,D.362 immersion heater block time (display 0 min),,,b51a,05ff353e,ign,,IGN:3,,,,value,,UIN,,min,,ign_2,,IGN:5,,,
 
+# External load power limitation (§14a EnWG / EEBUS LPC, b531)
+uw,,,LpcPowerLimit,external load power limitation (§14a EnWG; 655350 = inactive),,,b531,01,value,,UIN,-10,W,power limit,ign,s,IGN:1,,,
+r;u,,,LpcNominalPowerRange,external load power limitation nominal / failsafe power range,,,b531,02,min_power,,UIN,-10,W,minimum nominal power,max_power,,UIN,-10,W,maximum / failsafe power
+
 # ==============================================================================
 # 4. SERVICE MODE / RELAY TEST (ORIGINAL)
 # ==============================================================================
