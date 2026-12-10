@@ -63,6 +63,7 @@ class TimeProgramSpec:
     max_temp: float | None = None
     default_temp: float = 20.0
     aliases: tuple[str, ...] = ()
+    min_zone: int = 1
 
 
 TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
@@ -117,6 +118,54 @@ TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
         has_temperature=False,
         max_slots=MAX_SLOTS_BY_TIMER_PREFIX["SilentTimer"],
         aliases=("silent",),
+    ),
+    TimeProgramSpec(
+        program="Z2Timer",
+        circuit_type="heating_z2",
+        has_temperature=True,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["Z2Timer"],
+        temp_field="temp",
+        min_temp=5.0,
+        max_temp=30.0,
+        default_temp=20.0,
+        aliases=("z2", "heating_z2", "zone2"),
+        min_zone=2,
+    ),
+    TimeProgramSpec(
+        program="Z2CoolingTimer",
+        circuit_type="cooling_z2",
+        has_temperature=True,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["Z2CoolingTimer"],
+        temp_field="cooling_temp",
+        min_temp=15.0,
+        max_temp=30.0,
+        default_temp=22.0,
+        aliases=("z2_cooling", "cooling_z2"),
+        min_zone=2,
+    ),
+    TimeProgramSpec(
+        program="Z3Timer",
+        circuit_type="heating_z3",
+        has_temperature=True,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["Z3Timer"],
+        temp_field="temp",
+        min_temp=5.0,
+        max_temp=30.0,
+        default_temp=20.0,
+        aliases=("z3", "heating_z3", "zone3"),
+        min_zone=3,
+    ),
+    TimeProgramSpec(
+        program="Z3CoolingTimer",
+        circuit_type="cooling_z3",
+        has_temperature=True,
+        max_slots=MAX_SLOTS_BY_TIMER_PREFIX["Z3CoolingTimer"],
+        temp_field="cooling_temp",
+        min_temp=15.0,
+        max_temp=30.0,
+        default_temp=22.0,
+        aliases=("z3_cooling", "cooling_z3"),
+        min_zone=3,
     ),
 )
 
@@ -233,10 +282,20 @@ def _get_default_program_temp(
     candidates: tuple[str, ...]
     if spec.circuit_type == "dhw":
         candidates = ("HwcTempDesired",)
-    elif spec.circuit_type == "heating":
-        candidates = ("Z1ManualTemp",)
-    elif spec.circuit_type == "cooling":
-        candidates = ("Z1CoolingManualTemp", "Z1CoolingTempDesired")
+    elif spec.circuit_type in ("heating", "heating_z2", "heating_z3"):
+        z_prefix = (
+            "Z2"
+            if spec.circuit_type == "heating_z2"
+            else ("Z3" if spec.circuit_type == "heating_z3" else "Z1")
+        )
+        candidates = (f"{z_prefix}ManualTemp",)
+    elif spec.circuit_type in ("cooling", "cooling_z2", "cooling_z3"):
+        z_prefix = (
+            "Z2"
+            if spec.circuit_type == "cooling_z2"
+            else ("Z3" if spec.circuit_type == "cooling_z3" else "Z1")
+        )
+        candidates = (f"{z_prefix}CoolingManualTemp", f"{z_prefix}CoolingTempDesired")
     else:
         return spec.default_temp
 
@@ -567,6 +626,10 @@ async def async_handle_read_time_program(
     """Handle arotherm_genia_ebusd.read_time_program service call."""
     spec = resolve_time_program_spec(program)
     coordinator = _resolve_coordinator(hass, entry_id)
+    if spec.min_zone > getattr(coordinator, "heating_circuits", 1):
+        raise HomeAssistantError(
+            f"Program '{spec.program}' is not available on this controller."
+        )
 
     slots_msg_name = f"{spec.program}_Slots"
     slots_msg = coordinator.get_message(CIRCUIT_BASS3, slots_msg_name)
@@ -652,6 +715,10 @@ async def async_handle_write_time_program(
     spec = resolve_time_program_spec(program)
     target_days = validate_days(days)
     coordinator = _resolve_coordinator(hass, entry_id)
+    if spec.min_zone > getattr(coordinator, "heating_circuits", 1):
+        raise HomeAssistantError(
+            f"Program '{spec.program}' is not available on this controller."
+        )
 
     default_temp = _get_default_program_temp(coordinator, spec)
     controller_circuit = coordinator.active_controller_circuit.lower()

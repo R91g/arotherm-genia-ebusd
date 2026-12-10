@@ -43,11 +43,181 @@ class SaunierGeniaNumberEntityDescription(NumberEntityDescription):
     is_integer: bool = False
     device_key: str = DEVICE_CLIMATE_CONTROLLER
     mode: NumberMode = NumberMode.BOX
+    min_zone: int = 1
 
 
 TEMP_DELTA_NUMBER_DEVICE_CLASS: NumberDeviceClass | None = getattr(
     NumberDeviceClass, "TEMPERATURE_DELTA", None
 )
+
+
+def _build_secondary_zone_numbers(
+    zone: int,
+) -> tuple[SaunierGeniaNumberEntityDescription, ...]:
+    """Generate number entity descriptions for heating zone 2 or 3."""
+    return (
+        SaunierGeniaNumberEntityDescription(
+            key=f"hc{zone}_heat_curve",
+            translation_key=f"hc{zone}_heat_curve",
+            message=f"Hc{zone}HeatCurve",
+            field="value",
+            native_min_value=0.1,
+            native_max_value=4.0,
+            native_step=0.05,
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"hc{zone}_excess_temp",
+            translation_key=f"hc{zone}_excess_temp",
+            message=f"Hc{zone}ExcessTemp",
+            field="value",
+            native_min_value=0.0,
+            native_max_value=35.0,
+            native_step=1.0,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=TEMP_DELTA_NUMBER_DEVICE_CLASS,
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"hc{zone}_min_flow_temp_desired",
+            translation_key=f"hc{zone}_min_flow_temp_desired",
+            message=f"Hc{zone}MinFlowTempDesired",
+            field="value",
+            native_min_value=15.0,
+            native_max_value=60.0,
+            native_step=1.0,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"hc{zone}_max_flow_temp_desired",
+            translation_key=f"hc{zone}_max_flow_temp_desired",
+            message=f"Hc{zone}MaxFlowTempDesired",
+            field="value",
+            native_min_value=30.0,
+            native_max_value=90.0,
+            native_step=1.0,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"hc{zone}_summer_temp_limit",
+            translation_key=f"hc{zone}_summer_temp_limit",
+            message=f"Hc{zone}SummerTempLimit",
+            field="value",
+            native_min_value=10.0,
+            native_max_value=35.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"hc{zone}_cooling_flow_temp_desired_min",
+            translation_key=f"hc{zone}_cooling_flow_temp_desired_min",
+            message=f"Hc{zone}CoolingFlowTempDesiredMin",
+            field="value",
+            native_min_value=7.0,
+            native_max_value=25.0,
+            native_step=1.0,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"hc{zone}_dew_point_offset",
+            translation_key=f"hc{zone}_dew_point_offset",
+            message=f"Hc{zone}DewPointOffset",
+            field="value",
+            native_min_value=-5.0,
+            native_max_value=10.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=TEMP_DELTA_NUMBER_DEVICE_CLASS,
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"z{zone}_night_temp",
+            translation_key=f"z{zone}_night_temp",
+            message=f"Z{zone}NightTemp",
+            field="value",
+            native_min_value=5.0,
+            native_max_value=25.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"z{zone}_manual_temp",
+            translation_key=f"z{zone}_manual_temp",
+            message=f"Z{zone}ManualTemp",
+            field="value",
+            native_min_value=5.0,
+            native_max_value=30.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"z{zone}_quick_veto_temp",
+            translation_key=f"z{zone}_quick_veto_temp",
+            message=f"Z{zone}QuickVetoTemp",
+            field="value",
+            native_min_value=10.0,
+            native_max_value=30.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"z{zone}_quick_veto_duration",
+            translation_key=f"z{zone}_quick_veto_duration",
+            message=f"Z{zone}QuickVetoDuration",
+            field="value",
+            native_min_value=0.5,
+            native_max_value=12.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTime.HOURS,
+            device_class=NumberDeviceClass.DURATION,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"z{zone}_cooling_temp_time_controlled",
+            translation_key=f"z{zone}_cooling_temp_time_controlled",
+            message=f"Z{zone}CoolingTemp",
+            field="value",
+            native_min_value=15.0,
+            native_max_value=30.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            min_zone=zone,
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"z{zone}_cooling_temp_manual",
+            translation_key=f"z{zone}_cooling_temp_manual",
+            message=f"Z{zone}CoolingManualTemp",
+            field="value",
+            native_min_value=15.0,
+            native_max_value=30.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            min_zone=zone,
+        ),
+    )
 
 
 NUMBER_DESCRIPTIONS: tuple[SaunierGeniaNumberEntityDescription, ...] = (
@@ -421,6 +591,8 @@ NUMBER_DESCRIPTIONS: tuple[SaunierGeniaNumberEntityDescription, ...] = (
         entity_category=EntityCategory.CONFIG,
         is_integer=True,
     ),
+    *_build_secondary_zone_numbers(2),
+    *_build_secondary_zone_numbers(3),
 )
 
 
@@ -431,10 +603,12 @@ async def async_setup_entry(
 ) -> None:
     """Set up Saunier Duval MiPro Sense Number entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    active_zones = getattr(coordinator, "heating_circuits", 1)
     # Entity Factory: Instantiate writable configuration setpoints and outdoor unit controls.
     entities: list[NumberEntity] = [
         SaunierGeniaNumber(coordinator, description)
         for description in NUMBER_DESCRIPTIONS
+        if description.min_zone <= active_zones
     ]
     entities.append(SaunierGeniaQuickVetoBoostDeltaNumber(coordinator))
     entities.append(SaunierGeniaCoolingQuickVetoBoostDeltaNumber(coordinator))

@@ -24,7 +24,8 @@
           "indoor_model": "Modèle d'interface / module hydraulique intérieur",
           "has_wireless_room_unit": "Thermostat d'ambiance sans fil (récepteur radio 04.netx3)",
           "has_migo_link": "Passerelle cloud officielle (MiGo Link / myVAILLANT connect sur eBUS f1)",
-          "has_vr70": "Module mélangeur / d'extension VR 70 (52.vr_70)"
+          "heating_circuits": "Circuits / zones de chauffage actifs",
+          "mixer_module": "Module mélangeur / d'extension (VR 70 / VR 71)"
         }
       },
       "ebusd_tcp": {
@@ -56,7 +57,8 @@
           "indoor_model": "Modèle d'interface / module hydraulique intérieur",
           "has_wireless_room_unit": "Thermostat d'ambiance sans fil (récepteur radio 04.netx3)",
           "has_migo_link": "Passerelle cloud officielle (MiGo Link / myVAILLANT connect sur eBUS f1)",
-          "has_vr70": "Module mélangeur / d'extension VR 70 (52.vr_70)"
+          "heating_circuits": "Circuits / zones de chauffage actifs",
+          "mixer_module": "Module mélangeur / d'extension (VR 70 / VR 71)"
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -173,6 +175,36 @@
     "climate": {
       "zone_1_climate": {
         "name": "Climatisation Zone 1",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Programmé (Confort)",
+              "manual": "Manuel continu",
+              "eco": "Éco (Abaissement nocturne)",
+              "boost": "Forçage temporaire (Quick Veto)",
+              "away": "Absence (Vacances)",
+              "ventilation": "Ventilation intensive (30 min)"
+            }
+          }
+        }
+      },
+      "zone_2_climate": {
+        "name": "Climatisation Zone 2",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Programmé (Confort)",
+              "manual": "Manuel continu",
+              "eco": "Éco (Abaissement nocturne)",
+              "boost": "Forçage temporaire (Quick Veto)",
+              "away": "Absence (Vacances)",
+              "ventilation": "Ventilation intensive (30 min)"
+            }
+          }
+        }
+      },
+      "zone_3_climate": {
+        "name": "Climatisation Zone 3",
         "state_attributes": {
           "preset_mode": {
             "state": {
@@ -307,6 +339,84 @@
       },
       "frost_override_time": {
         "name": "Temporisation de protection hors gel"
+      },
+      "hc2_heat_curve": {
+        "name": "Courbe de chauffe Circuit 2"
+      },
+      "hc2_excess_temp": {
+        "name": "Surélévation de départ Circuit 2 (ExcessTemp)"
+      },
+      "hc2_min_flow_temp_desired": {
+        "name": "Consigne minimale de départ chauffage (Circuit 2)"
+      },
+      "hc2_max_flow_temp_desired": {
+        "name": "Consigne maximale de départ chauffage (Circuit 2)"
+      },
+      "hc2_summer_temp_limit": {
+        "name": "Température extérieure limite d'arrêt été (Circuit 2)"
+      },
+      "hc2_cooling_flow_temp_desired_min": {
+        "name": "Consigne minimale de départ rafraîchissement (Circuit 2)"
+      },
+      "hc2_dew_point_offset": {
+        "name": "Décalage du point de rosée Circuit 2"
+      },
+      "z2_night_temp": {
+        "name": "Température d'abaissement nocturne Zone 2 (Nuit)"
+      },
+      "z2_manual_temp": {
+        "name": "Consigne de chauffage manuel Zone 2"
+      },
+      "z2_quick_veto_temp": {
+        "name": "Consigne Quick Veto Zone 2"
+      },
+      "z2_quick_veto_duration": {
+        "name": "Durée Quick Veto Zone 2"
+      },
+      "z2_cooling_temp_time_controlled": {
+        "name": "Consigne de rafraîchissement programmé Zone 2 (Abaissement)"
+      },
+      "z2_cooling_temp_manual": {
+        "name": "Consigne de rafraîchissement manuel Zone 2"
+      },
+      "hc3_heat_curve": {
+        "name": "Courbe de chauffe Circuit 3"
+      },
+      "hc3_excess_temp": {
+        "name": "Surélévation de départ Circuit 3 (ExcessTemp)"
+      },
+      "hc3_min_flow_temp_desired": {
+        "name": "Consigne minimale de départ chauffage (Circuit 3)"
+      },
+      "hc3_max_flow_temp_desired": {
+        "name": "Consigne maximale de départ chauffage (Circuit 3)"
+      },
+      "hc3_summer_temp_limit": {
+        "name": "Température extérieure limite d'arrêt été (Circuit 3)"
+      },
+      "hc3_cooling_flow_temp_desired_min": {
+        "name": "Consigne minimale de départ rafraîchissement (Circuit 3)"
+      },
+      "hc3_dew_point_offset": {
+        "name": "Décalage du point de rosée Circuit 3"
+      },
+      "z3_night_temp": {
+        "name": "Température d'abaissement nocturne Zone 3 (Nuit)"
+      },
+      "z3_manual_temp": {
+        "name": "Consigne de chauffage manuel Zone 3"
+      },
+      "z3_quick_veto_temp": {
+        "name": "Consigne Quick Veto Zone 3"
+      },
+      "z3_quick_veto_duration": {
+        "name": "Durée Quick Veto Zone 3"
+      },
+      "z3_cooling_temp_time_controlled": {
+        "name": "Consigne de rafraîchissement programmé Zone 3 (Abaissement)"
+      },
+      "z3_cooling_temp_manual": {
+        "name": "Consigne de rafraîchissement manuel Zone 3"
       }
     },
     "select": {
@@ -372,6 +482,72 @@
           "normal": "Normal",
           "balance": "Équilibré"
         }
+      },
+      "z2_op_mode": {
+        "name": "Mode de fonctionnement chauffage Zone 2",
+        "state": {
+          "off": "Arrêt",
+          "auto": "Programmé (Auto)",
+          "day": "Manuel continu (Jour)",
+          "night": "Abaissement nocturne (Nuit)"
+        }
+      },
+      "z2_op_mode_cooling": {
+        "name": "Mode de fonctionnement rafraîchissement Zone 2",
+        "state": {
+          "off": "Arrêt",
+          "auto": "Programmé (Auto)",
+          "day": "Manuel continu (Jour)",
+          "night": "Abaissement (Nuit / Éco)"
+        }
+      },
+      "hc2_auto_off_mode": {
+        "name": "Mode d'abaissement nocturne Circuit 2",
+        "state": {
+          "eco": "Éco (Arrêt)",
+          "night": "Normal (Abaissement nocturne)"
+        }
+      },
+      "hc2_room_temp_switch_on": {
+        "name": "Correction par température ambiante Circuit 2",
+        "state": {
+          "off": "Inactif (Courbe de chauffe seule)",
+          "modulating": "Actif (Modulant)",
+          "thermostat": "Étendu (Coupure thermostat)"
+        }
+      },
+      "z3_op_mode": {
+        "name": "Mode de fonctionnement chauffage Zone 3",
+        "state": {
+          "off": "Arrêt",
+          "auto": "Programmé (Auto)",
+          "day": "Manuel continu (Jour)",
+          "night": "Abaissement nocturne (Nuit)"
+        }
+      },
+      "z3_op_mode_cooling": {
+        "name": "Mode de fonctionnement rafraîchissement Zone 3",
+        "state": {
+          "off": "Arrêt",
+          "auto": "Programmé (Auto)",
+          "day": "Manuel continu (Jour)",
+          "night": "Abaissement (Nuit / Éco)"
+        }
+      },
+      "hc3_auto_off_mode": {
+        "name": "Mode d'abaissement nocturne Circuit 3",
+        "state": {
+          "eco": "Éco (Arrêt)",
+          "night": "Normal (Abaissement nocturne)"
+        }
+      },
+      "hc3_room_temp_switch_on": {
+        "name": "Correction par température ambiante Circuit 3",
+        "state": {
+          "off": "Inactif (Courbe de chauffe seule)",
+          "modulating": "Actif (Modulant)",
+          "thermostat": "Étendu (Coupure thermostat)"
+        }
       }
     },
     "switch": {
@@ -401,6 +577,18 @@
       },
       "hc1_cooling_enabled": {
         "name": "Rafraîchissement Circuit 1 activé"
+      },
+      "hc2_dew_point_monitoring": {
+        "name": "Surveillance du point de rosée (Circuit 2)"
+      },
+      "hc2_cooling_enabled": {
+        "name": "Rafraîchissement Circuit 2 activé"
+      },
+      "hc3_dew_point_monitoring": {
+        "name": "Surveillance du point de rosée (Circuit 3)"
+      },
+      "hc3_cooling_enabled": {
+        "name": "Rafraîchissement Circuit 3 activé"
       }
     },
     "datetime": {
@@ -437,6 +625,18 @@
       },
       "silent_mode_schedule_calendar": {
         "name": "Programmation mode silencieux"
+      },
+      "z2_schedule_calendar": {
+        "name": "Programmation chauffage Zone 2"
+      },
+      "z2_cooling_schedule_calendar": {
+        "name": "Programmation rafraîchissement Zone 2"
+      },
+      "z3_schedule_calendar": {
+        "name": "Programmation chauffage Zone 3"
+      },
+      "z3_cooling_schedule_calendar": {
+        "name": "Programmation rafraîchissement Zone 3"
       }
     },
     "binary_sensor": {
@@ -493,6 +693,39 @@
       },
       "solar_pump": {
         "name": "Pompe Solaire"
+      },
+      "hc2_pump_status": {
+        "name": "État du circulateur Circuit 2"
+      },
+      "z2_heating_demand": {
+        "name": "Demande de chauffage Zone 2"
+      },
+      "z2_time_slot_active": {
+        "name": "Plage horaire chauffage Zone 2 active"
+      },
+      "z2_cooling_time_slot_active": {
+        "name": "Plage horaire rafraîchissement Zone 2 active"
+      },
+      "hc3_pump_status": {
+        "name": "État du circulateur Circuit 3"
+      },
+      "z3_heating_demand": {
+        "name": "Demande de chauffage Zone 3"
+      },
+      "z3_time_slot_active": {
+        "name": "Plage horaire chauffage Zone 3 active"
+      },
+      "z3_cooling_time_slot_active": {
+        "name": "Plage horaire rafraîchissement Zone 3 active"
+      },
+      "vr71_mc1_pump": {
+        "name": "Circulateur VR 71 MC1"
+      },
+      "vr71_mc2_pump": {
+        "name": "Circulateur VR 71 MC2"
+      },
+      "vr71_mc3_pump": {
+        "name": "Circulateur VR 71 MC3"
       }
     },
     "sensor": {
@@ -1131,6 +1364,170 @@
       },
       "backup_heater_power": {
         "name": "Puissance résistance d'appoint"
+      },
+      "z2_room_temp": {
+        "name": "Température ambiante Zone 2"
+      },
+      "z2_room_humidity": {
+        "name": "Humidité ambiante Zone 2"
+      },
+      "z2_actual_room_temp_desired": {
+        "name": "Consigne ambiante effective Zone 2"
+      },
+      "hc2_flow_temp": {
+        "name": "Température de départ Circuit 2"
+      },
+      "hc2_actual_flow_temp_desired": {
+        "name": "Consigne de départ calculée Circuit 2"
+      },
+      "z2_status": {
+        "name": "État du circuit Zone 2",
+        "state": {
+          "auto": "Automatique (Programmé)",
+          "ventilation": "Ventilation",
+          "veto": "Forçage temporaire (Quick Veto)",
+          "holidayaway": "Mode vacances",
+          "load": "Charge en cours",
+          "off": "Arrêt"
+        }
+      },
+      "hc2_circuit_type": {
+        "name": "Type de circuit de chauffage 2",
+        "state": {
+          "inactive": "Inactif",
+          "mixer": "Vanne mélangeuse",
+          "fixed": "Valeur fixe",
+          "hwc": "ECS",
+          "returnincr": "Augmentation du retour",
+          "pool": "Piscine"
+        }
+      },
+      "hc2_heat_curve_adaptation": {
+        "name": "Adaptation de la courbe de chauffe (Circuit 2)"
+      },
+      "hc2_mixer_movement": {
+        "name": "Mouvement vanne mélangeuse Circuit 2"
+      },
+      "z2_quick_veto_remaining_time": {
+        "name": "Temps restant Quick Veto (Zone 2)"
+      },
+      "z2_weekly_schedule_summary": {
+        "name": "Programmation hebdomadaire chauffage Zone 2"
+      },
+      "z2_cooling_weekly_schedule_summary": {
+        "name": "Programmation hebdomadaire rafraîchissement (Zone 2)"
+      },
+      "z3_room_temp": {
+        "name": "Température ambiante Zone 3"
+      },
+      "z3_room_humidity": {
+        "name": "Humidité ambiante Zone 3"
+      },
+      "z3_actual_room_temp_desired": {
+        "name": "Consigne ambiante effective Zone 3"
+      },
+      "hc3_flow_temp": {
+        "name": "Température de départ Circuit 3"
+      },
+      "hc3_actual_flow_temp_desired": {
+        "name": "Consigne de départ calculée Circuit 3"
+      },
+      "z3_status": {
+        "name": "État du circuit Zone 3",
+        "state": {
+          "auto": "Automatique (Programmé)",
+          "ventilation": "Ventilation",
+          "veto": "Forçage temporaire (Quick Veto)",
+          "holidayaway": "Mode vacances",
+          "load": "Charge en cours",
+          "off": "Arrêt"
+        }
+      },
+      "hc3_circuit_type": {
+        "name": "Type de circuit de chauffage 3",
+        "state": {
+          "inactive": "Inactif",
+          "mixer": "Vanne mélangeuse",
+          "fixed": "Valeur fixe",
+          "hwc": "ECS",
+          "returnincr": "Augmentation du retour",
+          "pool": "Piscine"
+        }
+      },
+      "hc3_heat_curve_adaptation": {
+        "name": "Adaptation de la courbe de chauffe (Circuit 3)"
+      },
+      "hc3_mixer_movement": {
+        "name": "Mouvement vanne mélangeuse Circuit 3"
+      },
+      "z3_quick_veto_remaining_time": {
+        "name": "Temps restant Quick Veto (Zone 3)"
+      },
+      "z3_weekly_schedule_summary": {
+        "name": "Programmation hebdomadaire chauffage Zone 3"
+      },
+      "z3_cooling_weekly_schedule_summary": {
+        "name": "Programmation hebdomadaire rafraîchissement (Zone 3)"
+      },
+      "vr71_sensor_s1": {
+        "name": "Sonde VR 71 S1"
+      },
+      "vr71_sensor_s2": {
+        "name": "Sonde VR 71 S2"
+      },
+      "vr71_sensor_s3": {
+        "name": "Sonde VR 71 S3"
+      },
+      "vr71_sensor_s4": {
+        "name": "Sonde VR 71 S4"
+      },
+      "vr71_sensor_s5": {
+        "name": "Sonde VR 71 S5"
+      },
+      "vr71_sensor_s6": {
+        "name": "Sonde VR 71 S6"
+      },
+      "vr71_sensor_s7": {
+        "name": "Sonde VR 71 S7"
+      },
+      "vr71_sensor_s8": {
+        "name": "Sonde VR 71 S8"
+      },
+      "vr71_sensor_s9": {
+        "name": "Sonde VR 71 S9"
+      },
+      "vr71_sensor_s10": {
+        "name": "Sonde VR 71 S10"
+      },
+      "vr71_sensor_s11": {
+        "name": "Sonde VR 71 S11"
+      },
+      "vr71_sensor_s12": {
+        "name": "Sonde VR 71 S12"
+      },
+      "vr71_sensor_sx": {
+        "name": "Sonde VR 71 SX"
+      },
+      "vr71_mc1_flow_temp_desired": {
+        "name": "Consigne de départ VR 71 MC1"
+      },
+      "vr71_mc1_mixer_position": {
+        "name": "Position vanne mélangeuse VR 71 MC1"
+      },
+      "vr71_mc2_flow_temp_desired": {
+        "name": "Consigne de départ VR 71 MC2"
+      },
+      "vr71_mc2_mixer_position": {
+        "name": "Position vanne mélangeuse VR 71 MC2"
+      },
+      "vr71_mc3_flow_temp_desired": {
+        "name": "Consigne de départ VR 71 MC3"
+      },
+      "vr71_mc3_mixer_position": {
+        "name": "Position vanne mélangeuse VR 71 MC3"
+      },
+      "vr71_current_error": {
+        "name": "Erreur active VR 71"
       }
     },
     "button": {
@@ -1389,6 +1786,22 @@
           "name": "ID d'entrée de configuration (Optionnel)",
           "description": "ID d'entrée de configuration optionnel lorsque plusieurs instances de l'intégration sont configurées."
         }
+      }
+    }
+  },
+  "selector": {
+    "heating_circuits": {
+      "options": {
+        "1": "1 circuit de chauffage (Zone 1)",
+        "2": "2 circuits de chauffage (Zones 1 et 2)",
+        "3": "3 circuits de chauffage (Zones 1, 2 et 3)"
+      }
+    },
+    "mixer_module": {
+      "options": {
+        "none": "Aucun",
+        "vr_70": "VR 70 / RED-3 (2 circuits, 52.vr_70)",
+        "vr_71": "VR 71 / FM5 / RED-5 (3 circuits, 26.vr_71)"
       }
     }
   }

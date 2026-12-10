@@ -31,6 +31,49 @@ class SaunierGeniaSelectEntityDescription(SelectEntityDescription):
     field: str = "value"
     options_map: dict[str, str] | None = None
     read_aliases: dict[str, str] | None = None
+    min_zone: int = 1
+
+
+def _build_secondary_zone_selects(
+    zone: int,
+) -> tuple[SaunierGeniaSelectEntityDescription, ...]:
+    """Generate select entity descriptions for heating zone 2 or 3."""
+    return (
+        SaunierGeniaSelectEntityDescription(
+            key=f"z{zone}_op_mode",
+            translation_key=f"z{zone}_op_mode",
+            message=f"Z{zone}OpMode",
+            field="value",
+            options=["off", "auto", "day", "night"],
+            min_zone=zone,
+        ),
+        SaunierGeniaSelectEntityDescription(
+            key=f"z{zone}_op_mode_cooling",
+            translation_key=f"z{zone}_op_mode_cooling",
+            message=f"Z{zone}OpModeCooling",
+            field="value",
+            options=["off", "auto", "day", "night"],
+            min_zone=zone,
+        ),
+        SaunierGeniaSelectEntityDescription(
+            key=f"hc{zone}_auto_off_mode",
+            translation_key=f"hc{zone}_auto_off_mode",
+            message=f"Hc{zone}AutoOffMode",
+            field="value",
+            options=["eco", "night"],
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaSelectEntityDescription(
+            key=f"hc{zone}_room_temp_switch_on",
+            translation_key=f"hc{zone}_room_temp_switch_on",
+            message=f"Hc{zone}RoomTempSwitchOn",
+            field="value",
+            options=["off", "modulating", "thermostat"],
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+    )
 
 
 SELECT_DESCRIPTIONS: tuple[SaunierGeniaSelectEntityDescription, ...] = (
@@ -109,6 +152,8 @@ SELECT_DESCRIPTIONS: tuple[SaunierGeniaSelectEntityDescription, ...] = (
         read_aliases={"0": "eco", "1": "normal", "2": "balance"},
         entity_category=EntityCategory.CONFIG,
     ),
+    *_build_secondary_zone_selects(2),
+    *_build_secondary_zone_selects(3),
 )
 
 
@@ -121,9 +166,11 @@ async def async_setup_entry(
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
     # Entity Factory: Instantiate raw eBUS enum selectors (heating/cooling circuit operation modes,
     # night setback behaviors, and room temperature modulation feedback options).
+    active_zones = getattr(coordinator, "heating_circuits", 1)
     async_add_entities(
         SaunierGeniaSelect(coordinator, description)
         for description in SELECT_DESCRIPTIONS
+        if description.min_zone <= active_zones
     )
 
 

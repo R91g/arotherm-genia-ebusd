@@ -155,16 +155,26 @@ def build_device_info(
         return DeviceInfo(**info_kwargs)
 
     if device_key == DEVICE_MIXER_MODULE:
-        mixer_name = (
-            "VR 70 (Mixer / Expansion Module)"
-            if is_vaillant
-            else "VR 70 / RED-3 (Mixer / Expansion Module)"
-        )
+        is_vr71 = bool(getattr(coordinator, "has_vr71", False))
+        if is_vr71:
+            mixer_name = (
+                "VR 71 (Mixer / Expansion Module)"
+                if is_vaillant
+                else "VR 71 / RED-5 (Mixer / Expansion Module)"
+            )
+            mixer_model = "Expansion / Mixer Module VR 71 (26.vr_71)"
+        else:
+            mixer_name = (
+                "VR 70 (Mixer / Expansion Module)"
+                if is_vaillant
+                else "VR 70 / RED-3 (Mixer / Expansion Module)"
+            )
+            mixer_model = "Expansion / Mixer Module VR 70 (52.vr_70)"
         info_kwargs = {
             "identifiers": {(DOMAIN, f"{entry_id}_{DEVICE_MIXER_MODULE}")},
             "name": mixer_name,
             "manufacturer": manufacturer,
-            "model": "Expansion / Mixer Module VR 70 (52.vr_70)",
+            "model": mixer_model,
             "sw_version": sw_version,
             "hw_version": hw_version,
             "serial_number": serial_number,

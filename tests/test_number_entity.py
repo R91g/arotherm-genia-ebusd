@@ -52,7 +52,7 @@ class TestNumberPlatform(unittest.IsolatedAsyncioTestCase):
 
     def test_number_descriptions_structure(self) -> None:
         """Verify that NUMBER_DESCRIPTIONS contains valid and expected definitions."""
-        self.assertEqual(len(NUMBER_DESCRIPTIONS), 31)
+        self.assertEqual(len(NUMBER_DESCRIPTIONS), 57)
 
         keys = [d.key for d in NUMBER_DESCRIPTIONS]
         self.assertEqual(

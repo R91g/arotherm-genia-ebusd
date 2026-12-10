@@ -555,7 +555,7 @@ class TestWeeklyTimerSlots(unittest.TestCase):
                             sorted(rows), ["r;u", "w"], f"{fname}: {name} incomplete"
                         )
                         w_row = re.search(
-                            rf"^w,,,{re.escape(name)},[^,]*,,,b555,(a600[0-9a-f]+),total_slots,,UCH,",
+                            rf"^w,,,{re.escape(name)},[^,]*,,,b555,(a60[0-2][0-9a-f]+),total_slots,,UCH,",
                             text,
                             flags=re.MULTILINE,
                         )

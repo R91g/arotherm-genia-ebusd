@@ -156,7 +156,17 @@ def normalize_day_name(day_str: str) -> str:
 SET_WEEKLY_TIMER_SCHEMA = vol.Schema(
     {
         vol.Required("circuit_type"): vol.In(
-            ["heating", "dhw", "cooling", "circulation", "silent"]
+            [
+                "heating",
+                "heating_z2",
+                "heating_z3",
+                "dhw",
+                "cooling",
+                "cooling_z2",
+                "cooling_z3",
+                "circulation",
+                "silent",
+            ]
         ),
         vol.Required("day"): cv.string,
         vol.Optional("action", default="set"): vol.In(["set", "delete", "clear"]),
@@ -207,10 +217,19 @@ QUICK_VETO_SCHEMA = vol.Schema(
         vol.Optional("duration"): vol.All(
             vol.Coerce(float), vol.Range(min=0.5, max=12.0)
         ),
+        vol.Optional("zone", default=1): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=3)
+        ),
     }
 )
 
-CANCEL_QUICK_VETO_SCHEMA = vol.Schema({})
+CANCEL_QUICK_VETO_SCHEMA = vol.Schema(
+    {
+        vol.Optional("zone", default=1): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=3)
+        ),
+    }
+)
 START_VENTILATION_BOOST_SCHEMA = vol.Schema({})
 CANCEL_VENTILATION_BOOST_SCHEMA = vol.Schema({})
 
@@ -590,8 +609,13 @@ def _get_default_circuit_temp(
             except (ValueError, TypeError):
                 pass
         return 50.0
-    if circuit_type == "heating":
-        msg = coordinator.get_message(CIRCUIT_BASS3, "Z1ManualTemp") or {}
+    if circuit_type in ("heating", "heating_z2", "heating_z3"):
+        z_prefix = (
+            "Z2"
+            if circuit_type == "heating_z2"
+            else ("Z3" if circuit_type == "heating_z3" else "Z1")
+        )
+        msg = coordinator.get_message(CIRCUIT_BASS3, f"{z_prefix}ManualTemp") or {}
         raw = msg.get("temp", msg.get("value"))
         if raw is not None:
             try:
@@ -599,11 +623,21 @@ def _get_default_circuit_temp(
             except (ValueError, TypeError):
                 pass
         return 20.0
-    if circuit_type == "cooling":
-        msg = coordinator.get_message(CIRCUIT_BASS3, "Z1CoolingManualTemp") or {}
+    if circuit_type in ("cooling", "cooling_z2", "cooling_z3"):
+        z_prefix = (
+            "Z2"
+            if circuit_type == "cooling_z2"
+            else ("Z3" if circuit_type == "cooling_z3" else "Z1")
+        )
+        msg = (
+            coordinator.get_message(CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp") or {}
+        )
         raw = msg.get("temp", msg.get("value"))
         if raw is None:
-            msg = coordinator.get_message(CIRCUIT_BASS3, "Z1CoolingTempDesired") or {}
+            msg = (
+                coordinator.get_message(CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired")
+                or {}
+            )
             raw = msg.get("temp", msg.get("value"))
         if raw is not None:
             try:
@@ -1366,15 +1400,22 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
             temperature: float | None = call.data.get("temperature")
             duration: float | None = call.data.get("duration")
+            zone: int = int(call.data.get("zone", 1))
 
             for coordinator in coordinators.values():
-                if coordinator.is_cooling_active():
+                if zone == 1 and coordinator.is_cooling_active():
                     await coordinator.async_set_cooling_quick_veto(
                         temperature=temperature,
                         duration=duration,
                     )
-                else:
+                elif zone == 1:
                     await coordinator.async_set_quick_veto(
+                        temperature=temperature,
+                        duration=duration,
+                    )
+                else:
+                    await coordinator.async_set_zone_quick_veto(
+                        zone=zone,
                         temperature=temperature,
                         duration=duration,
                     )
@@ -1394,13 +1435,17 @@ def _async_register_services(hass: HomeAssistant) -> None:
             if not coordinators:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
+            zone: int = int(call.data.get("zone", 1))
             for coordinator in coordinators.values():
-                if coordinator.cooling_quick_veto_active or getattr(
-                    coordinator, "pending_cooling_veto_restore", False
+                if zone == 1 and (
+                    coordinator.cooling_quick_veto_active
+                    or getattr(coordinator, "pending_cooling_veto_restore", False)
                 ):
                     await coordinator.async_cancel_cooling_quick_veto(restore=True)
-                else:
+                elif zone == 1:
                     await coordinator.async_cancel_quick_veto()
+                else:
+                    await coordinator.async_cancel_zone_quick_veto(zone=zone)
 
         hass.services.async_register(
             DOMAIN,

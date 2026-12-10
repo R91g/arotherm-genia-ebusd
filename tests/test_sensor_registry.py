@@ -22,6 +22,7 @@ from custom_components.arotherm_genia_ebusd.const import (
     CIRCUIT_NETX3,
     CIRCUIT_NETX3_ALT,
     CIRCUIT_VR70,
+    CIRCUIT_VR71,
     CIRCUIT_VWZIO,
     DEPRECATED_UNIQUE_ID_SUFFIXES,
     DEVICE_CLIMATE_CONTROLLER,
@@ -34,6 +35,7 @@ from custom_components.arotherm_genia_ebusd.const import (
 from custom_components.arotherm_genia_ebusd.number import NUMBER_DESCRIPTIONS
 from custom_components.arotherm_genia_ebusd.select import SELECT_DESCRIPTIONS
 from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+    SECONDARY_WEEKLY_SCHEDULE_SENSORS,
     SENSOR_DESCRIPTIONS,
     WEEKLY_SCHEDULE_SENSORS,
     _get_electric_power,
@@ -54,6 +56,7 @@ class TestSensorRegistry(unittest.TestCase):
             CIRCUIT_BASS3,
             CIRCUIT_VWZIO,
             CIRCUIT_VR70,
+            CIRCUIT_VR71,
             CIRCUIT_NETX3,
             CIRCUIT_NETX3_ALT,
             CIRCUIT_BROADCAST,
@@ -267,9 +270,11 @@ class TestSensorRegistry(unittest.TestCase):
         sensor_keys_es = set(es["entity"]["sensor"].keys())
         self.assertEqual(sensor_keys_strings, sensor_keys_es)
 
-        expected_sensor_tkeys = {
-            desc.translation_key or desc.key for desc in SENSOR_DESCRIPTIONS
-        } | {tkey for tkey, _ in WEEKLY_SCHEDULE_SENSORS}
+        expected_sensor_tkeys = (
+            {desc.translation_key or desc.key for desc in SENSOR_DESCRIPTIONS}
+            | {tkey for tkey, _ in WEEKLY_SCHEDULE_SENSORS}
+            | {tkey for tkey, _, _ in SECONDARY_WEEKLY_SCHEDULE_SENSORS}
+        )
         self.assertEqual(expected_sensor_tkeys, sensor_keys_strings)
 
         active_uids = {

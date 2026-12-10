@@ -37,6 +37,7 @@ from .const import (
 from .coordinator import SaunierGeniaCoordinator
 from .entity import SaunierGeniaEntity
 from .sensor_descriptions import (
+    SECONDARY_WEEKLY_SCHEDULE_SENSORS,
     SENSOR_DESCRIPTIONS,
     WEEKLY_SCHEDULE_SENSORS,
     SaunierGeniaSensorEntityDescription,
@@ -51,10 +52,10 @@ async def async_setup_entry(
     """Set up Saunier Duval eBUSd Sensor entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[SensorEntity] = []
+    active_zones = getattr(coordinator, "heating_circuits", 1)
 
     # Entity Factory: Iterate over declarative entity descriptions from sensor_descriptions.py.
-    # Dynamically filter entities based on the user's hardware configuration:
-    # - Skip wireless room thermostat telemetry if the physical unit is not installed.
+    # Dynamically filter entities based on the user's hardware configuration.
     for description in SENSOR_DESCRIPTIONS:
         if (
             description.requires_wireless_unit
@@ -63,6 +64,10 @@ async def async_setup_entry(
             continue
         if description.requires_vr70 and not coordinator.has_vr70:
             continue
+        if description.requires_vr71 and not getattr(coordinator, "has_vr71", False):
+            continue
+        if description.min_zone > active_zones:
+            continue
         entities.append(SaunierGeniaSensor(coordinator, description))
 
     # Weekly schedule summary entities (aggregates the 7 daily time slots into weekly timetable sensors)
@@ -70,6 +75,13 @@ async def async_setup_entry(
         entities.append(
             SaunierGeniaWeeklyScheduleSensor(coordinator, translation_key, timer_prefix)
         )
+    for translation_key, timer_prefix, min_zone in SECONDARY_WEEKLY_SCHEDULE_SENSORS:
+        if min_zone <= active_zones:
+            entities.append(
+                SaunierGeniaWeeklyScheduleSensor(
+                    coordinator, translation_key, timer_prefix
+                )
+            )
 
     async_add_entities(entities)
 
@@ -90,6 +102,26 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             subs.append((description.fallback_circuit, description.fallback_message))
         if description.key == "z1_actual_room_temp_desired":
             subs.append((CIRCUIT_BASS3, "Z1OpMode"))
+        elif description.key == "z2_actual_room_temp_desired":
+            subs.append((CIRCUIT_BASS3, "Z2OpMode"))
+        elif description.key == "z3_actual_room_temp_desired":
+            subs.append((CIRCUIT_BASS3, "Z3OpMode"))
+        elif description.key == "z2_quick_veto_remaining_time":
+            subs.extend(
+                [
+                    (CIRCUIT_BASS3, "Z2SFMode"),
+                    (CIRCUIT_BASS3, "Z2Status"),
+                    (CIRCUIT_BASS3, "Z2QuickVetoEndDate"),
+                ]
+            )
+        elif description.key == "z3_quick_veto_remaining_time":
+            subs.extend(
+                [
+                    (CIRCUIT_BASS3, "Z3SFMode"),
+                    (CIRCUIT_BASS3, "Z3Status"),
+                    (CIRCUIT_BASS3, "Z3QuickVetoEndDate"),
+                ]
+            )
         elif description.key == "holiday_duration_remaining":
             subs.extend(
                 [

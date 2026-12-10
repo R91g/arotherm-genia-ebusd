@@ -35,6 +35,7 @@ class ScheduleCalendarSpec:
     timer_prefix: str
     default_summary: str
     enabled_default: bool = True
+    min_zone: int = 1
 
 
 SCHEDULE_CALENDARS: tuple[ScheduleCalendarSpec, ...] = (
@@ -67,6 +68,34 @@ SCHEDULE_CALENDARS: tuple[ScheduleCalendarSpec, ...] = (
         timer_prefix="SilentTimer",
         default_summary="Silent Mode",
         enabled_default=False,
+    ),
+    ScheduleCalendarSpec(
+        translation_key="z2_schedule_calendar",
+        timer_prefix="Z2Timer",
+        default_summary="Zone 2 Heating",
+        enabled_default=True,
+        min_zone=2,
+    ),
+    ScheduleCalendarSpec(
+        translation_key="z2_cooling_schedule_calendar",
+        timer_prefix="Z2CoolingTimer",
+        default_summary="Zone 2 Cooling",
+        enabled_default=True,
+        min_zone=2,
+    ),
+    ScheduleCalendarSpec(
+        translation_key="z3_schedule_calendar",
+        timer_prefix="Z3Timer",
+        default_summary="Zone 3 Heating",
+        enabled_default=True,
+        min_zone=3,
+    ),
+    ScheduleCalendarSpec(
+        translation_key="z3_cooling_schedule_calendar",
+        timer_prefix="Z3CoolingTimer",
+        default_summary="Zone 3 Cooling",
+        enabled_default=True,
+        min_zone=3,
     ),
 )
 
@@ -161,6 +190,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up read-only weekly schedule calendar entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    active_zones = getattr(coordinator, "heating_circuits", 1)
     calendars_enabled = bool(
         entry.options.get(
             CONF_ENABLE_SCHEDULE_CALENDARS, DEFAULT_ENABLE_SCHEDULE_CALENDARS
@@ -173,6 +203,7 @@ async def async_setup_entry(
             enabled_default=spec.enabled_default and calendars_enabled,
         )
         for spec in SCHEDULE_CALENDARS
+        if spec.min_zone <= active_zones
     )
 
 

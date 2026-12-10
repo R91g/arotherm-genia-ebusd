@@ -1310,9 +1310,13 @@ class TestEbusdBusHardwarePreDetection(unittest.TestCase):
         """Initial setup pre-fills manufacturer, gateway, wireless, VR 70, and TCP from a single probe."""
         from custom_components.arotherm_genia_ebusd.const import (
             CONF_HAS_VR70,
+            CONF_HEATING_CIRCUITS,
             CONF_MANUFACTURER,
+            CONF_MIXER_MODULE,
             CONF_MQTT_PREFIX,
             MANUFACTURER_VAILLANT,
+            MIXER_MODULE_VR70,
+            MIXER_MODULE_VR71,
         )
         from custom_components.arotherm_genia_ebusd.ebusd_tcp import EbusdBusHardware
 
@@ -1327,6 +1331,9 @@ class TestEbusdBusHardwarePreDetection(unittest.TestCase):
             has_migo_link=False,
             has_wireless_room_unit=False,
             has_vr70=True,
+            has_vr71=False,
+            mixer_module=MIXER_MODULE_VR70,
+            heating_circuits=2,
             manufacturer=MANUFACTURER_VAILLANT,
         )
 
@@ -1359,7 +1366,8 @@ class TestEbusdBusHardwarePreDetection(unittest.TestCase):
             }
             self.assertFalse(model_defaults[CONF_HAS_MIGO_LINK])
             self.assertFalse(model_defaults[CONF_HAS_WIRELESS_ROOM_UNIT])
-            self.assertTrue(model_defaults[CONF_HAS_VR70])
+            self.assertEqual(model_defaults[CONF_MIXER_MODULE], MIXER_MODULE_VR70)
+            self.assertEqual(model_defaults[CONF_HEATING_CIRCUITS], "2")
 
             step_tcp = asyncio.run(
                 flow.async_step_models(
@@ -1368,10 +1376,14 @@ class TestEbusdBusHardwarePreDetection(unittest.TestCase):
                         CONF_INDOOR_MODEL: "VWZ MEH 97/7",
                         CONF_HAS_WIRELESS_ROOM_UNIT: False,
                         CONF_HAS_MIGO_LINK: False,
-                        CONF_HAS_VR70: True,
+                        CONF_HEATING_CIRCUITS: "2",
+                        CONF_MIXER_MODULE: MIXER_MODULE_VR71,
                     }
                 )
             )
+            self.assertEqual(flow._models_data[CONF_HEATING_CIRCUITS], 2)
+            self.assertEqual(flow._models_data[CONF_MIXER_MODULE], MIXER_MODULE_VR71)
+            self.assertFalse(flow._models_data[CONF_HAS_VR70])
             tcp_defaults = {k.schema: k.default for k in step_tcp["data_schema"].schema}
             self.assertTrue(tcp_defaults[CONF_ENABLE_EBUSD_TCP])
             self.assertEqual(tcp_defaults[CONF_EBUSD_TCP_HOST], "b4d7ad18-ebusd")

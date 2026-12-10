@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from homeassistant.const import Platform
 
 DOMAIN = "arotherm_genia_ebusd"
@@ -195,6 +198,44 @@ DEFAULT_HAS_MIGO_LINK = True
 CONF_HAS_VR70 = "has_vr70"
 DEFAULT_HAS_VR70 = False
 
+CONF_MIXER_MODULE = "mixer_module"
+MIXER_MODULE_NONE = "none"
+MIXER_MODULE_VR70 = "vr_70"
+MIXER_MODULE_VR71 = "vr_71"
+MIXER_MODULES: list[str] = [
+    MIXER_MODULE_NONE,
+    MIXER_MODULE_VR70,
+    MIXER_MODULE_VR71,
+]
+DEFAULT_MIXER_MODULE = MIXER_MODULE_NONE
+
+CONF_HEATING_CIRCUITS = "heating_circuits"
+DEFAULT_HEATING_CIRCUITS = 1
+SUPPORTED_HEATING_CIRCUITS: tuple[int, ...] = (1, 2, 3)
+
+
+def resolve_mixer_module(data: Mapping[str, Any]) -> str:
+    """Resolve mixer module ('none', 'vr_70', 'vr_71') with backwards compatibility for legacy has_vr70."""
+    raw = data.get(CONF_MIXER_MODULE)
+    if isinstance(raw, str) and raw in MIXER_MODULES:
+        return raw
+    if bool(data.get(CONF_HAS_VR70, DEFAULT_HAS_VR70)):
+        return MIXER_MODULE_VR70
+    return MIXER_MODULE_NONE
+
+
+def resolve_heating_circuits(data: Mapping[str, Any]) -> int:
+    """Resolve configured number of active heating circuits (1..3)."""
+    raw = data.get(CONF_HEATING_CIRCUITS, DEFAULT_HEATING_CIRCUITS)
+    if isinstance(raw, bool):
+        return DEFAULT_HEATING_CIRCUITS
+    try:
+        val = int(raw)
+    except (ValueError, TypeError):
+        return DEFAULT_HEATING_CIRCUITS
+    return val if val in SUPPORTED_HEATING_CIRCUITS else DEFAULT_HEATING_CIRCUITS
+
+
 # Options keys and defaults (OptionsFlow)
 CONF_FORCE_DHW_BOOST = "force_dhw_boost"
 DEFAULT_FORCE_DHW_BOOST = True
@@ -259,6 +300,8 @@ TEN_MINUTE_STEP_CONTROLLER_CIRCUITS: frozenset[str] = frozenset(
 )
 CIRCUIT_VWZIO = "vwzio"
 CIRCUIT_VR70 = "vr_70"
+CIRCUIT_VR71 = "vr_71"
+MIXER_CIRCUITS: tuple[str, ...] = (CIRCUIT_VR70, CIRCUIT_VR71)
 CIRCUIT_NETX3 = "04"
 CIRCUIT_NETX3_ALT = "f6"
 CIRCUIT_BROADCAST = "broadcast"
@@ -280,25 +323,29 @@ MESSAGE_ALIASES: dict[str, str] = {
 }
 
 # Weekly timer passive update aliases for eavesdropping MiGo Link / gateway writes
-for _day in (
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-):
-    MESSAGE_ALIASES[f"z1timer_{_day.lower()}_passive"] = f"Z1Timer_{_day}"
-    for _slot_idx in range(2, 13):
-        MESSAGE_ALIASES[f"z1timer_{_day.lower()}_slot{_slot_idx}_passive"] = (
-            f"Z1Timer_{_day}_Slot{_slot_idx}"
+for _zone_prefix in ("Z1", "Z2", "Z3"):
+    for _day in (
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ):
+        MESSAGE_ALIASES[f"{_zone_prefix.lower()}timer_{_day.lower()}_passive"] = (
+            f"{_zone_prefix}Timer_{_day}"
         )
+        for _slot_idx in range(2, 13):
+            MESSAGE_ALIASES[
+                f"{_zone_prefix.lower()}timer_{_day.lower()}_slot{_slot_idx}_passive"
+            ] = f"{_zone_prefix}Timer_{_day}_Slot{_slot_idx}"
 
 # eBUS Scan address mapping for passive hardware & software version detection
 SCAN_ADDRESS_TO_DEVICE_KEY: dict[str, str] = {
     "08": DEVICE_OUTDOOR_UNIT,
     "15": DEVICE_CLIMATE_CONTROLLER,
+    "26": DEVICE_MIXER_MODULE,
     "52": DEVICE_MIXER_MODULE,
     "76": DEVICE_HYDRAULIC_INTERFACE,
     "04": DEVICE_WIRELESS_THERMOSTAT,
@@ -308,12 +355,14 @@ SCAN_ADDRESS_TO_DEVICE_KEY: dict[str, str] = {
 SCAN_TOPIC_CIRCUITS: tuple[str, ...] = (
     "scan.08",
     "scan.15",
+    "scan.26",
     "scan.52",
     "scan.76",
     "scan.04",
     "scan.f6",
     "Scan.08",
     "Scan.15",
+    "Scan.26",
     "Scan.52",
     "Scan.76",
     "Scan.04",
@@ -489,8 +538,12 @@ DAY_SHORT_KEYS: dict[str, str] = {
 
 TIMER_CIRCUIT_PREFIXES: dict[str, str] = {
     "heating": "Z1Timer",
+    "heating_z2": "Z2Timer",
+    "heating_z3": "Z3Timer",
     "dhw": "HwcTimer",
     "cooling": "CoolingTimer",
+    "cooling_z2": "Z2CoolingTimer",
+    "cooling_z3": "Z3CoolingTimer",
     "circulation": "CirculationTimer",
     "silent": "SilentTimer",
 }
@@ -501,7 +554,11 @@ TIMER_CIRCUIT_PREFIXES: dict[str, str] = {
 DEFAULT_MAX_TIMER_SLOTS = 3
 MAX_SLOTS_BY_TIMER_PREFIX: dict[str, int] = {
     "Z1Timer": 12,
+    "Z2Timer": 12,
+    "Z3Timer": 12,
     "CoolingTimer": 12,
+    "Z2CoolingTimer": 12,
+    "Z3CoolingTimer": 12,
     "HwcTimer": 3,
     "CirculationTimer": 3,
     "SilentTimer": 12,
@@ -858,6 +915,88 @@ FALLBACK_SLOW_VWZIO_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_VWZIO, "RunStatsHeaterEnergy"),
     (CIRCUIT_VWZIO, "RunStatsHeaterHc"),
     (CIRCUIT_VWZIO, "RunStatsHeaterHwc"),
+]
+
+# Dynamic per-zone hydration & fallback polling queues for secondary heating circuits (Zone 2 & Zone 3).
+# Single-zone installations (heating_circuits=1) NEVER enqueue any of these messages (0 extra bus traffic).
+_SECONDARY_ZONE_FAST_SUFFIXES: tuple[tuple[str, str], ...] = (
+    ("Z", "SFMode"),
+    ("Z", "Status"),
+    ("Z", "OpMode"),
+    ("Z", "OpModeCooling"),
+    ("Z", "RoomTemp"),
+    ("Z", "RoomHumidity"),
+    ("Z", "ActualRoomTempDesired"),
+    ("Z", "ManualTemp"),
+    ("Z", "CoolingTempDesired"),
+    ("Z", "CoolingManualTemp"),
+    ("Z", "CoolingTemp"),
+    ("Z", "NightTemp"),
+    ("Z", "QuickVetoTemp"),
+    ("Z", "QuickVetoDuration"),
+    ("Z", "QuickVetoEndTime"),
+    ("Z", "QuickVetoEndDate"),
+    ("Z", "HeatingState"),
+    ("Z", "TimeSlotActive"),
+    ("Z", "CoolingTimeSlotActive"),
+    ("Hc", "FlowTemp"),
+    ("Hc", "ActualFlowTempDesired"),
+    ("Hc", "PumpStatus"),
+)
+
+_SECONDARY_ZONE_SLOW_SUFFIXES: tuple[tuple[str, str], ...] = (
+    ("Hc", "CircuitType"),
+    ("Hc", "HeatCurve"),
+    ("Hc", "ExcessTemp"),
+    ("Hc", "MinFlowTempDesired"),
+    ("Hc", "MaxFlowTempDesired"),
+    ("Hc", "SummerTempLimit"),
+    ("Hc", "CoolingFlowTempDesiredMin"),
+    ("Hc", "AutoOffMode"),
+    ("Hc", "RoomTempSwitchOn"),
+    ("Hc", "CoolingEnabled"),
+    ("Hc", "DewPointMonitoring"),
+    ("Hc", "DewPointOffset"),
+    ("Hc", "MixerMovement"),
+    ("Hc", "HeatCurveAdaption"),
+    ("Z", "RoomZoneMapping"),
+    ("Z", "Timer_Slots"),
+    ("Z", "CoolingTimer_Slots"),
+)
+
+
+def build_zone_fallback_fast_messages(zone: int) -> list[tuple[str, str]]:
+    """Return fast operational fallback polling messages for a secondary zone (2 or 3)."""
+    if zone not in (2, 3):
+        return []
+    return [
+        (CIRCUIT_BASS3, f"{prefix}{zone}{suffix}")
+        for prefix, suffix in _SECONDARY_ZONE_FAST_SUFFIXES
+    ]
+
+
+def build_zone_fallback_slow_messages(zone: int) -> list[tuple[str, str]]:
+    """Return slow/configuration fallback polling messages for a secondary zone (2 or 3)."""
+    if zone not in (2, 3):
+        return []
+    return [
+        (CIRCUIT_BASS3, f"{prefix}{zone}{suffix}")
+        for prefix, suffix in _SECONDARY_ZONE_SLOW_SUFFIXES
+    ]
+
+
+def build_zone_hydration_messages(zone: int) -> list[tuple[str, str]]:
+    """Return full initial hydration messages for a secondary zone (2 or 3)."""
+    return build_zone_fallback_fast_messages(zone) + build_zone_fallback_slow_messages(
+        zone
+    )
+
+
+# VR 71 (address 26) mixer module hydration / fallback messages
+VR71_HYDRATION_MESSAGES: list[tuple[str, str]] = [
+    (CIRCUIT_VR71, "SensorData1"),
+    (CIRCUIT_VR71, "SensorData2"),
+    (CIRCUIT_VR71, "Currenterror"),
 ]
 
 # Communication silence timeout before marking eBUS as non-operational (seconds)

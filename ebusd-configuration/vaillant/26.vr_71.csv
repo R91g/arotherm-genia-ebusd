@@ -1,0 +1,26 @@
+type,circuit,level,name,comment,qq,zz,pbsb,id,*name,part,type,divisor/values,unit,comment
+*r,
+*u,
+*uw,
+*w,
+
+# ==============================================================================
+# 1. TEMPERATURE SENSORS (S1-S12, Sx) - ON-DEMAND READ (r) & PASSIVE (u)
+# ==============================================================================
+r;u,,,SensorData1,VR 71 temperature sensors S1-S7,,,b523,06,s1,,D2C,,°C,sensor 1 temperature,s2,,D2C,,°C,sensor 2 temperature,s3,,D2C,,°C,sensor 3 temperature,s4,,D2C,,°C,sensor 4 temperature,s5,,D2C,,°C,sensor 5 temperature,s6,,D2C,,°C,sensor 6 temperature,s7,,D2C,,°C,sensor 7 temperature,ignore,,HEX:2,,,status bytes
+r;u,,,SensorData2,VR 71 temperature sensors S8-S12 and Sx,,,b523,07,s8,,D2C,,°C,sensor 8 temperature,s9,,D2C,,°C,sensor 9 temperature,s10,,D2C,,°C,sensor 10 temperature,s11,,D2C,,°C,sensor 11 temperature,s12,,D2C,,°C,sensor 12 temperature,sx,,D2C,,°C,sensor Sx temperature,ignore,,HEX:3,,,status bytes
+
+# ==============================================================================
+# 2. MIXER CIRCUITS (MC1/MC2/MC3) AND RELAY OUTPUTS (CONTROLLER -> 26)
+# ==============================================================================
+uw,,,SetActorState,relay and actor states from controller,,,b523,05,r1,,UCH,0=off;20=on,,,r2,,UCH,0=off;20=on,,,r3,,UCH,0=off;20=on,,,r4,,UCH,0=off;20=on,,,r5,,UCH,0=off;20=on,,,r6,,UCH,0=off;20=on,,,r7,,UCH,0=off;20=on,,,r8,,UCH,0=off;20=on,,,r9,,UCH,0=off;20=on,,,r10,,UCH,0=off;20=on,,,r11,,UCH,0=off;20=on,,,r12,,UCH,0=off;20=on,,,rx,,HEX:2,,,
+uw,,,Mc1Operation,mixer circuit 1 operation,,,b523,0200,status,,UCH,0=off;1=on,,,flowtempdesired,,D1C,,°C,desired flow temperature,pump,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
+uw,,,Mc2Operation,mixer circuit 2 operation,,,b523,0201,status,,UCH,0=off;1=on,,,flowtempdesired,,D1C,,°C,desired flow temperature,pump,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
+uw,,,Mc3Operation,mixer circuit 3 operation,,,b523,0202,status,,UCH,0=off;1=on,,,flowtempdesired,,D1C,,°C,desired flow temperature,pump,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
+
+# ==============================================================================
+# 3. DIAGNOSTICS AND ERROR LOGGING
+# ==============================================================================
+r;u,,,Currenterror,Current errors,,,b503,0001,error,,UIN,,,error number,error_1,,UIN,,,error number,error_2,,UIN,,,error number,error_3,,UIN,,,error number,error_4,,UIN,,,error number
+r;u,,,Errorhistory,Error history,,,b503,0101,index,m,UCH,,,,status,,UCH,,,status,time,,VTM,,,time,date,,HDA:3,,,date,error,,UIN,,,error number
+w,,install,Clearerrorhistory,Clear error history,,,b503,0201,cleared,s,UCH,0=no;1=yes,,

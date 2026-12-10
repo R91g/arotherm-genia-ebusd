@@ -57,6 +57,7 @@ from .const import (
     CIRCUIT_NETX3,
     CIRCUIT_NETX3_ALT,
     CIRCUIT_VR70,
+    CIRCUIT_VR71,
     CIRCUIT_VWZIO,
     CONTROLLER_CIRCUITS,
     DEVICE_CLIMATE_CONTROLLER,
@@ -99,6 +100,8 @@ class SaunierGeniaSensorEntityDescription(SensorEntityDescription):
     attr_fn: Callable[[SaunierGeniaCoordinator], dict[str, Any]] | None = None
     requires_wireless_unit: bool = False
     requires_vr70: bool = False
+    requires_vr71: bool = False
+    min_zone: int = 1
     hmux0_only: bool = False
     # Optional override to keep a stable unique_id when the data source changes
     unique_id_suffix: str | None = None
@@ -167,6 +170,280 @@ def _get_condensate_tray_heater_switches(coord: SaunierGeniaCoordinator) -> int 
 def _get_vr70_error(coord: SaunierGeniaCoordinator) -> str | None:
     """Format vr_70 Currenterror (error..error_4), returning 'OK' when all slots are '-' or 0."""
     return _format_currenterror_msg(coord.get_message(CIRCUIT_VR70, "Currenterror"))
+
+
+def _get_vr71_error(coord: SaunierGeniaCoordinator) -> str | None:
+    """Format vr_71 Currenterror (error..error_4), returning 'OK' when all slots are '-' or 0."""
+    return _format_currenterror_msg(coord.get_message(CIRCUIT_VR71, "Currenterror"))
+
+
+def _make_zone_actual_desired_getter(
+    zone: int,
+) -> Callable[[SaunierGeniaCoordinator], float | None]:
+    """Return a sentinel-filtered desired room temperature getter for Zone 2 or 3."""
+
+    def _getter(coord: SaunierGeniaCoordinator) -> float | None:
+        val = coord.get_float(CIRCUIT_BASS3, f"Z{zone}ActualRoomTempDesired", "value")
+        if val is None:
+            return None
+        op_mode = (
+            coord.get_str(CIRCUIT_BASS3, f"Z{zone}OpMode", "value") or ""
+        ).lower()
+        if op_mode == "off" and val <= SENTINEL_HEATING_THRESHOLD:
+            return None
+        return round(val, 1)
+
+    return _getter
+
+
+def _make_zone_room_humidity_getter(
+    zone: int,
+) -> Callable[[SaunierGeniaCoordinator], float | None]:
+    """Return a filtered room humidity getter for Zone 2 or 3."""
+
+    def _getter(coord: SaunierGeniaCoordinator) -> float | None:
+        val = coord.get_float(CIRCUIT_BASS3, f"Z{zone}RoomHumidity", "value")
+        if val is None or val <= 0.0 or val > 100.0:
+            return None
+        return round(val, 1)
+
+    return _getter
+
+
+def _make_zone_quick_veto_remaining_getter(
+    zone: int,
+) -> Callable[[SaunierGeniaCoordinator], int | None]:
+    """Return remaining Quick Veto minutes getter for Zone 2 or 3."""
+
+    def _getter(coord: SaunierGeniaCoordinator) -> int | None:
+        return coord.get_zone_quick_veto_remaining_minutes(zone)
+
+    return _getter
+
+
+def _build_secondary_zone_sensors(
+    zone: int,
+) -> tuple[SaunierGeniaSensorEntityDescription, ...]:
+    """Generate sensor entity descriptions for heating zone 2 or 3."""
+    return (
+        SaunierGeniaSensorEntityDescription(
+            key=f"z{zone}_room_temp",
+            translation_key=f"z{zone}_room_temp",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Z{zone}RoomTemp",
+            field="value",
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=SensorDeviceClass.TEMPERATURE,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=1,
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"z{zone}_room_humidity",
+            translation_key=f"z{zone}_room_humidity",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Z{zone}RoomHumidity",
+            field="value",
+            native_unit_of_measurement=PERCENTAGE,
+            device_class=SensorDeviceClass.HUMIDITY,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value_fn=_make_zone_room_humidity_getter(zone),
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"z{zone}_actual_room_temp_desired",
+            translation_key=f"z{zone}_actual_room_temp_desired",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Z{zone}ActualRoomTempDesired",
+            field="value",
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=SensorDeviceClass.TEMPERATURE,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=1,
+            value_fn=_make_zone_actual_desired_getter(zone),
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"hc{zone}_flow_temp",
+            translation_key=f"hc{zone}_flow_temp",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Hc{zone}FlowTemp",
+            field="value",
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=SensorDeviceClass.TEMPERATURE,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=1,
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"hc{zone}_actual_flow_temp_desired",
+            translation_key=f"hc{zone}_actual_flow_temp_desired",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Hc{zone}ActualFlowTempDesired",
+            field="value",
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=SensorDeviceClass.TEMPERATURE,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=1,
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"z{zone}_status",
+            translation_key=f"z{zone}_status",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Z{zone}Status",
+            field="value",
+            device_class=SensorDeviceClass.ENUM,
+            options=Z1_STATUS_OPTIONS,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"hc{zone}_circuit_type",
+            translation_key=f"hc{zone}_circuit_type",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Hc{zone}CircuitType",
+            field="mctype",
+            device_class=SensorDeviceClass.ENUM,
+            options=HC1_CIRCUIT_TYPE_OPTIONS,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"hc{zone}_heat_curve_adaptation",
+            translation_key=f"hc{zone}_heat_curve_adaptation",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Hc{zone}HeatCurveAdaption",
+            field="value",
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            suggested_display_precision=2,
+            entity_registry_enabled_default=False,
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"hc{zone}_mixer_movement",
+            translation_key=f"hc{zone}_mixer_movement",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Hc{zone}MixerMovement",
+            field="value",
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            suggested_display_precision=0,
+            entity_registry_enabled_default=False,
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"z{zone}_quick_veto_remaining_time",
+            translation_key=f"z{zone}_quick_veto_remaining_time",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Z{zone}QuickVetoEndTime",
+            field="value",
+            native_unit_of_measurement=UnitOfTime.MINUTES,
+            device_class=SensorDeviceClass.DURATION,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            is_integer=True,
+            value_fn=_make_zone_quick_veto_remaining_getter(zone),
+            min_zone=zone,
+        ),
+    )
+
+
+def _build_vr71_sensors() -> tuple[SaunierGeniaSensorEntityDescription, ...]:
+    """Generate sensor entity descriptions for the optional VR 71 / FM5 mixer module (26.vr_71)."""
+    descs: list[SaunierGeniaSensorEntityDescription] = []
+    for s_idx in range(1, 8):
+        descs.append(
+            SaunierGeniaSensorEntityDescription(
+                key=f"vr71_sensor_s{s_idx}",
+                translation_key=f"vr71_sensor_s{s_idx}",
+                device_key=DEVICE_MIXER_MODULE,
+                circuit=CIRCUIT_VR71,
+                message="SensorData1",
+                field=f"s{s_idx}",
+                native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+                device_class=SensorDeviceClass.TEMPERATURE,
+                state_class=SensorStateClass.MEASUREMENT,
+                suggested_display_precision=1,
+                entity_registry_enabled_default=s_idx <= 6,
+                requires_vr71=True,
+            )
+        )
+    for field_name in ("s8", "s9", "s10", "s11", "s12", "sx"):
+        descs.append(
+            SaunierGeniaSensorEntityDescription(
+                key=f"vr71_sensor_{field_name}",
+                translation_key=f"vr71_sensor_{field_name}",
+                device_key=DEVICE_MIXER_MODULE,
+                circuit=CIRCUIT_VR71,
+                message="SensorData2",
+                field=field_name,
+                native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+                device_class=SensorDeviceClass.TEMPERATURE,
+                state_class=SensorStateClass.MEASUREMENT,
+                suggested_display_precision=1,
+                entity_registry_enabled_default=False,
+                requires_vr71=True,
+            )
+        )
+    for mc_idx in (1, 2, 3):
+        enabled = mc_idx <= 2
+        descs.extend(
+            [
+                SaunierGeniaSensorEntityDescription(
+                    key=f"vr71_mc{mc_idx}_flow_temp_desired",
+                    translation_key=f"vr71_mc{mc_idx}_flow_temp_desired",
+                    device_key=DEVICE_MIXER_MODULE,
+                    circuit=CIRCUIT_VR71,
+                    message=f"Mc{mc_idx}Operation",
+                    field="flowtempdesired",
+                    native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+                    device_class=SensorDeviceClass.TEMPERATURE,
+                    state_class=SensorStateClass.MEASUREMENT,
+                    suggested_display_precision=1,
+                    entity_registry_enabled_default=enabled,
+                    requires_vr71=True,
+                ),
+                SaunierGeniaSensorEntityDescription(
+                    key=f"vr71_mc{mc_idx}_mixer_position",
+                    translation_key=f"vr71_mc{mc_idx}_mixer_position",
+                    device_key=DEVICE_MIXER_MODULE,
+                    circuit=CIRCUIT_VR71,
+                    message=f"Mc{mc_idx}Operation",
+                    field="mixer",
+                    native_unit_of_measurement=PERCENTAGE,
+                    state_class=SensorStateClass.MEASUREMENT,
+                    is_integer=True,
+                    entity_registry_enabled_default=enabled,
+                    requires_vr71=True,
+                ),
+            ]
+        )
+    descs.append(
+        SaunierGeniaSensorEntityDescription(
+            key="vr71_current_error",
+            translation_key="vr71_current_error",
+            device_key=DEVICE_MIXER_MODULE,
+            circuit=CIRCUIT_VR71,
+            message="Currenterror",
+            field="error",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            value_fn=_get_vr71_error,
+            requires_vr71=True,
+        )
+    )
+    return tuple(descs)
 
 
 def _get_outdoor_error(coord: SaunierGeniaCoordinator) -> str | None:
@@ -2763,6 +3040,15 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         suggested_display_precision=0,
         entity_registry_enabled_default=False,
     ),
+    # -------------------------------------------------------------------------
+    # Section H: Optional Multi-Zone Sensors (Zones 2 & 3, gated by heating_circuits)
+    # -------------------------------------------------------------------------
+    *_build_secondary_zone_sensors(2),
+    *_build_secondary_zone_sensors(3),
+    # -------------------------------------------------------------------------
+    # Section I: Optional VR 71 / FM5 Mixer Module (26.vr_71)
+    # -------------------------------------------------------------------------
+    *_build_vr71_sensors(),
 )
 
 WEEKLY_SCHEDULE_SENSORS: tuple[tuple[str, str], ...] = (
@@ -2771,4 +3057,11 @@ WEEKLY_SCHEDULE_SENSORS: tuple[tuple[str, str], ...] = (
     ("cooling_weekly_schedule_summary", "CoolingTimer"),
     ("circulation_weekly_schedule_summary", "CirculationTimer"),
     ("silent_mode_weekly_schedule_summary", "SilentTimer"),
+)
+
+SECONDARY_WEEKLY_SCHEDULE_SENSORS: tuple[tuple[str, str, int], ...] = (
+    ("z2_weekly_schedule_summary", "Z2Timer", 2),
+    ("z2_cooling_weekly_schedule_summary", "Z2CoolingTimer", 2),
+    ("z3_weekly_schedule_summary", "Z3Timer", 3),
+    ("z3_cooling_weekly_schedule_summary", "Z3CoolingTimer", 3),
 )

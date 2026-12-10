@@ -24,7 +24,8 @@
           "indoor_model": "Modell des Innenmoduls / Hydraulikstation",
           "has_wireless_room_unit": "Funk-Raumthermostat (Funkempfänger 04.netx3)",
           "has_migo_link": "Offizielles Internet-Gateway (MiGo Link / myVAILLANT connect an eBUS f1)",
-          "has_vr70": "VR 70 Mischer- / Erweiterungsmodul (52.vr_70)"
+          "heating_circuits": "Aktive Heizkreise / Zonen",
+          "mixer_module": "Mischer- / Erweiterungsmodul (VR 70 / VR 71)"
         }
       },
       "ebusd_tcp": {
@@ -56,7 +57,8 @@
           "indoor_model": "Modell des Innenmoduls / Hydraulikstation",
           "has_wireless_room_unit": "Funk-Raumthermostat (Funkempfänger 04.netx3)",
           "has_migo_link": "Offizielles Internet-Gateway (MiGo Link / myVAILLANT connect an eBUS f1)",
-          "has_vr70": "VR 70 Mischer- / Erweiterungsmodul (52.vr_70)"
+          "heating_circuits": "Aktive Heizkreise / Zonen",
+          "mixer_module": "Mischer- / Erweiterungsmodul (VR 70 / VR 71)"
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -173,6 +175,36 @@
     "climate": {
       "zone_1_climate": {
         "name": "Klimazone 1",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Zeitgesteuert (Komfort)",
+              "manual": "Dauernd Manuell",
+              "eco": "Eco (Nachtabsenkung)",
+              "boost": "Schnell-Veto Übersteuerung",
+              "away": "Abwesend (Urlaub)",
+              "ventilation": "Stoßlüften (30 Min.)"
+            }
+          }
+        }
+      },
+      "zone_2_climate": {
+        "name": "Klimazone 2",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Zeitgesteuert (Komfort)",
+              "manual": "Dauernd Manuell",
+              "eco": "Eco (Nachtabsenkung)",
+              "boost": "Schnell-Veto Übersteuerung",
+              "away": "Abwesend (Urlaub)",
+              "ventilation": "Stoßlüften (30 Min.)"
+            }
+          }
+        }
+      },
+      "zone_3_climate": {
+        "name": "Klimazone 3",
         "state_attributes": {
           "preset_mode": {
             "state": {
@@ -307,6 +339,84 @@
       },
       "frost_override_time": {
         "name": "Frostschutz-Verzögerungszeit"
+      },
+      "hc2_heat_curve": {
+        "name": "Heizkurve Heizkreis 2"
+      },
+      "hc2_excess_temp": {
+        "name": "Überhöhung Vorlauftemperatur Heizkreis 2 (ExcessTemp)"
+      },
+      "hc2_min_flow_temp_desired": {
+        "name": "Minimale Vorlauf-Solltemperatur Heizen (Heizkreis 2)"
+      },
+      "hc2_max_flow_temp_desired": {
+        "name": "Maximale Vorlauf-Solltemperatur Heizen (Heizkreis 2)"
+      },
+      "hc2_summer_temp_limit": {
+        "name": "Sommerabschaltung Außentemperaturgrenze (Sommerbetrieb) (Heizkreis 2)"
+      },
+      "hc2_cooling_flow_temp_desired_min": {
+        "name": "Minimale Vorlauf-Solltemperatur Kühlen (Heizkreis 2)"
+      },
+      "hc2_dew_point_offset": {
+        "name": "Heizkreis 2 Taupunkt-Offset"
+      },
+      "z2_night_temp": {
+        "name": "Absenk-Raumtemperatur Zone 2 (Nacht)"
+      },
+      "z2_manual_temp": {
+        "name": "Manuelle Solltemperatur Zone 2"
+      },
+      "z2_quick_veto_temp": {
+        "name": "Schnell-Veto Solltemperatur Zone 2"
+      },
+      "z2_quick_veto_duration": {
+        "name": "Schnell-Veto Dauer Zone 2"
+      },
+      "z2_cooling_temp_time_controlled": {
+        "name": "Zeitgesteuerte Kühl-Solltemperatur Zone 2 (Absenkung)"
+      },
+      "z2_cooling_temp_manual": {
+        "name": "Manuelle Kühl-Solltemperatur Zone 2"
+      },
+      "hc3_heat_curve": {
+        "name": "Heizkurve Heizkreis 3"
+      },
+      "hc3_excess_temp": {
+        "name": "Überhöhung Vorlauftemperatur Heizkreis 3 (ExcessTemp)"
+      },
+      "hc3_min_flow_temp_desired": {
+        "name": "Minimale Vorlauf-Solltemperatur Heizen (Heizkreis 3)"
+      },
+      "hc3_max_flow_temp_desired": {
+        "name": "Maximale Vorlauf-Solltemperatur Heizen (Heizkreis 3)"
+      },
+      "hc3_summer_temp_limit": {
+        "name": "Sommerabschaltung Außentemperaturgrenze (Sommerbetrieb) (Heizkreis 3)"
+      },
+      "hc3_cooling_flow_temp_desired_min": {
+        "name": "Minimale Vorlauf-Solltemperatur Kühlen (Heizkreis 3)"
+      },
+      "hc3_dew_point_offset": {
+        "name": "Heizkreis 3 Taupunkt-Offset"
+      },
+      "z3_night_temp": {
+        "name": "Absenk-Raumtemperatur Zone 3 (Nacht)"
+      },
+      "z3_manual_temp": {
+        "name": "Manuelle Solltemperatur Zone 3"
+      },
+      "z3_quick_veto_temp": {
+        "name": "Schnell-Veto Solltemperatur Zone 3"
+      },
+      "z3_quick_veto_duration": {
+        "name": "Schnell-Veto Dauer Zone 3"
+      },
+      "z3_cooling_temp_time_controlled": {
+        "name": "Zeitgesteuerte Kühl-Solltemperatur Zone 3 (Absenkung)"
+      },
+      "z3_cooling_temp_manual": {
+        "name": "Manuelle Kühl-Solltemperatur Zone 3"
       }
     },
     "select": {
@@ -372,6 +482,72 @@
           "normal": "Normal",
           "balance": "Balance"
         }
+      },
+      "z2_op_mode": {
+        "name": "Heizbetriebsart Zone 2",
+        "state": {
+          "off": "Aus",
+          "auto": "Zeitgesteuert (Auto)",
+          "day": "Dauernd Manuell (Tag)",
+          "night": "Nachtabsenkung (Nacht)"
+        }
+      },
+      "z2_op_mode_cooling": {
+        "name": "Kühlbetriebsart Zone 2",
+        "state": {
+          "off": "Aus",
+          "auto": "Zeitgesteuert (Auto)",
+          "day": "Dauernd Manuell (Tag)",
+          "night": "Absenkung (Nacht / Eco)"
+        }
+      },
+      "hc2_auto_off_mode": {
+        "name": "Nachtabsenkungsmodus Heizkreis 2",
+        "state": {
+          "eco": "Eco (Abschaltung)",
+          "night": "Normal (Nachtabsenkung)"
+        }
+      },
+      "hc2_room_temp_switch_on": {
+        "name": "Raumaufschaltung Heizkreis 2",
+        "state": {
+          "off": "Inaktiv (Reine Heizkurve)",
+          "modulating": "Aktiv (Modulierend)",
+          "thermostat": "Erweitert (Thermostat-Abschaltung)"
+        }
+      },
+      "z3_op_mode": {
+        "name": "Heizbetriebsart Zone 3",
+        "state": {
+          "off": "Aus",
+          "auto": "Zeitgesteuert (Auto)",
+          "day": "Dauernd Manuell (Tag)",
+          "night": "Nachtabsenkung (Nacht)"
+        }
+      },
+      "z3_op_mode_cooling": {
+        "name": "Kühlbetriebsart Zone 3",
+        "state": {
+          "off": "Aus",
+          "auto": "Zeitgesteuert (Auto)",
+          "day": "Dauernd Manuell (Tag)",
+          "night": "Absenkung (Nacht / Eco)"
+        }
+      },
+      "hc3_auto_off_mode": {
+        "name": "Nachtabsenkungsmodus Heizkreis 3",
+        "state": {
+          "eco": "Eco (Abschaltung)",
+          "night": "Normal (Nachtabsenkung)"
+        }
+      },
+      "hc3_room_temp_switch_on": {
+        "name": "Raumaufschaltung Heizkreis 3",
+        "state": {
+          "off": "Inaktiv (Reine Heizkurve)",
+          "modulating": "Aktiv (Modulierend)",
+          "thermostat": "Erweitert (Thermostat-Abschaltung)"
+        }
       }
     },
     "switch": {
@@ -401,6 +577,18 @@
       },
       "hc1_cooling_enabled": {
         "name": "Heizkreis 1 Kühlung aktiviert"
+      },
+      "hc2_dew_point_monitoring": {
+        "name": "Taupunktüberwachung (Heizkreis 2)"
+      },
+      "hc2_cooling_enabled": {
+        "name": "Heizkreis 2 Kühlung aktiviert"
+      },
+      "hc3_dew_point_monitoring": {
+        "name": "Taupunktüberwachung (Heizkreis 3)"
+      },
+      "hc3_cooling_enabled": {
+        "name": "Heizkreis 3 Kühlung aktiviert"
       }
     },
     "datetime": {
@@ -437,6 +625,18 @@
       },
       "silent_mode_schedule_calendar": {
         "name": "Flüstermodus-Zeitprogramm"
+      },
+      "z2_schedule_calendar": {
+        "name": "Heizzeitprogramm Zone 2"
+      },
+      "z2_cooling_schedule_calendar": {
+        "name": "Kühlzeitprogramm Zone 2"
+      },
+      "z3_schedule_calendar": {
+        "name": "Heizzeitprogramm Zone 3"
+      },
+      "z3_cooling_schedule_calendar": {
+        "name": "Kühlzeitprogramm Zone 3"
       }
     },
     "binary_sensor": {
@@ -493,6 +693,39 @@
       },
       "solar_pump": {
         "name": "Solarpumpe"
+      },
+      "hc2_pump_status": {
+        "name": "Pumpenstatus Heizkreis 2"
+      },
+      "z2_heating_demand": {
+        "name": "Wärmeanforderung Zone 2"
+      },
+      "z2_time_slot_active": {
+        "name": "Zone 2 Heizzeitfenster aktiv"
+      },
+      "z2_cooling_time_slot_active": {
+        "name": "Zone 2 Kühlzeitfenster aktiv"
+      },
+      "hc3_pump_status": {
+        "name": "Pumpenstatus Heizkreis 3"
+      },
+      "z3_heating_demand": {
+        "name": "Wärmeanforderung Zone 3"
+      },
+      "z3_time_slot_active": {
+        "name": "Zone 3 Heizzeitfenster aktiv"
+      },
+      "z3_cooling_time_slot_active": {
+        "name": "Zone 3 Kühlzeitfenster aktiv"
+      },
+      "vr71_mc1_pump": {
+        "name": "VR 71 Mischerkreis 1 Pumpe"
+      },
+      "vr71_mc2_pump": {
+        "name": "VR 71 Mischerkreis 2 Pumpe"
+      },
+      "vr71_mc3_pump": {
+        "name": "VR 71 Mischerkreis 3 Pumpe"
       }
     },
     "sensor": {
@@ -1131,6 +1364,170 @@
       },
       "backup_heater_power": {
         "name": "Heizstab Leistung"
+      },
+      "z2_room_temp": {
+        "name": "Raumtemperatur Zone 2"
+      },
+      "z2_room_humidity": {
+        "name": "Raumluftfeuchtigkeit Zone 2"
+      },
+      "z2_actual_room_temp_desired": {
+        "name": "Effektive Raum-Solltemperatur Zone 2"
+      },
+      "hc2_flow_temp": {
+        "name": "Vorlauftemperatur Heizkreis 2"
+      },
+      "hc2_actual_flow_temp_desired": {
+        "name": "Berechnete Vorlauf-Solltemperatur Heizkreis 2"
+      },
+      "z2_status": {
+        "name": "Status Heizkreis Zone 2",
+        "state": {
+          "auto": "Automatisch (Zeitplan)",
+          "ventilation": "Lüften",
+          "veto": "Manuelle Übersteuerung (Schnell-Veto)",
+          "holidayaway": "Abwesend (Urlaub)",
+          "load": "Ladung",
+          "off": "Aus"
+        }
+      },
+      "hc2_circuit_type": {
+        "name": "Heizkreis 2 Typ",
+        "state": {
+          "inactive": "Inaktiv",
+          "mixer": "Mischerkreis",
+          "fixed": "Festwert",
+          "hwc": "Warmwasser",
+          "returnincr": "Rücklaufanhebung",
+          "pool": "Schwimmbad"
+        }
+      },
+      "hc2_heat_curve_adaptation": {
+        "name": "Heizkurven-Adaption (Heizkreis 2)"
+      },
+      "hc2_mixer_movement": {
+        "name": "Mischerbewegung Heizkreis 2"
+      },
+      "z2_quick_veto_remaining_time": {
+        "name": "Verbleibende Schnell-Veto-Dauer (Zone 2)"
+      },
+      "z2_weekly_schedule_summary": {
+        "name": "Wochenplan Heizen Zone 2"
+      },
+      "z2_cooling_weekly_schedule_summary": {
+        "name": "Wochenplan Kühlen (Zone 2)"
+      },
+      "z3_room_temp": {
+        "name": "Raumtemperatur Zone 3"
+      },
+      "z3_room_humidity": {
+        "name": "Raumluftfeuchtigkeit Zone 3"
+      },
+      "z3_actual_room_temp_desired": {
+        "name": "Effektive Raum-Solltemperatur Zone 3"
+      },
+      "hc3_flow_temp": {
+        "name": "Vorlauftemperatur Heizkreis 3"
+      },
+      "hc3_actual_flow_temp_desired": {
+        "name": "Berechnete Vorlauf-Solltemperatur Heizkreis 3"
+      },
+      "z3_status": {
+        "name": "Status Heizkreis Zone 3",
+        "state": {
+          "auto": "Automatisch (Zeitplan)",
+          "ventilation": "Lüften",
+          "veto": "Manuelle Übersteuerung (Schnell-Veto)",
+          "holidayaway": "Abwesend (Urlaub)",
+          "load": "Ladung",
+          "off": "Aus"
+        }
+      },
+      "hc3_circuit_type": {
+        "name": "Heizkreis 3 Typ",
+        "state": {
+          "inactive": "Inaktiv",
+          "mixer": "Mischerkreis",
+          "fixed": "Festwert",
+          "hwc": "Warmwasser",
+          "returnincr": "Rücklaufanhebung",
+          "pool": "Schwimmbad"
+        }
+      },
+      "hc3_heat_curve_adaptation": {
+        "name": "Heizkurven-Adaption (Heizkreis 3)"
+      },
+      "hc3_mixer_movement": {
+        "name": "Mischerbewegung Heizkreis 3"
+      },
+      "z3_quick_veto_remaining_time": {
+        "name": "Verbleibende Schnell-Veto-Dauer (Zone 3)"
+      },
+      "z3_weekly_schedule_summary": {
+        "name": "Wochenplan Heizen Zone 3"
+      },
+      "z3_cooling_weekly_schedule_summary": {
+        "name": "Wochenplan Kühlen (Zone 3)"
+      },
+      "vr71_sensor_s1": {
+        "name": "VR 71 Sensor S1"
+      },
+      "vr71_sensor_s2": {
+        "name": "VR 71 Sensor S2"
+      },
+      "vr71_sensor_s3": {
+        "name": "VR 71 Sensor S3"
+      },
+      "vr71_sensor_s4": {
+        "name": "VR 71 Sensor S4"
+      },
+      "vr71_sensor_s5": {
+        "name": "VR 71 Sensor S5"
+      },
+      "vr71_sensor_s6": {
+        "name": "VR 71 Sensor S6"
+      },
+      "vr71_sensor_s7": {
+        "name": "VR 71 Sensor S7"
+      },
+      "vr71_sensor_s8": {
+        "name": "VR 71 Sensor S8"
+      },
+      "vr71_sensor_s9": {
+        "name": "VR 71 Sensor S9"
+      },
+      "vr71_sensor_s10": {
+        "name": "VR 71 Sensor S10"
+      },
+      "vr71_sensor_s11": {
+        "name": "VR 71 Sensor S11"
+      },
+      "vr71_sensor_s12": {
+        "name": "VR 71 Sensor S12"
+      },
+      "vr71_sensor_sx": {
+        "name": "VR 71 Sensor SX"
+      },
+      "vr71_mc1_flow_temp_desired": {
+        "name": "VR 71 MC1 Vorlauf-Solltemperatur"
+      },
+      "vr71_mc1_mixer_position": {
+        "name": "VR 71 MC1 Mischerposition"
+      },
+      "vr71_mc2_flow_temp_desired": {
+        "name": "VR 71 MC2 Vorlauf-Solltemperatur"
+      },
+      "vr71_mc2_mixer_position": {
+        "name": "VR 71 MC2 Mischerposition"
+      },
+      "vr71_mc3_flow_temp_desired": {
+        "name": "VR 71 MC3 Vorlauf-Solltemperatur"
+      },
+      "vr71_mc3_mixer_position": {
+        "name": "VR 71 MC3 Mischerposition"
+      },
+      "vr71_current_error": {
+        "name": "VR 71 Aktiver Fehler"
       }
     },
     "button": {
@@ -1389,6 +1786,22 @@
           "name": "Konfigurationseintrags-ID (Optional)",
           "description": "Optionale Konfigurationseintrags-ID bei mehreren konfigurierten Instanzen."
         }
+      }
+    }
+  },
+  "selector": {
+    "heating_circuits": {
+      "options": {
+        "1": "1 Heizkreis (Zone 1)",
+        "2": "2 Heizkreise (Zonen 1 & 2)",
+        "3": "3 Heizkreise (Zonen 1, 2 & 3)"
+      }
+    },
+    "mixer_module": {
+      "options": {
+        "none": "Keines",
+        "vr_70": "VR 70 (2 Kreise, 52.vr_70)",
+        "vr_71": "VR 71 / FM5 (3 Kreise, 26.vr_71)"
       }
     }
   }

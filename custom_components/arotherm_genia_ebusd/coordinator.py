@@ -49,6 +49,7 @@ from .const import (
     CIRCUIT_NETX3,
     CIRCUIT_NETX3_ALT,
     CIRCUIT_VR70,
+    CIRCUIT_VR71,
     CIRCUIT_VWZIO,
     CONF_AUTO_COOLING_LOCK_BYPASS,
     CONF_EBUSD_TCP_HOST,
@@ -57,7 +58,6 @@ from .const import (
     CONF_FALLBACK_POLL_INTERVAL,
     CONF_FORCE_DHW_BOOST,
     CONF_HAS_MIGO_LINK,
-    CONF_HAS_VR70,
     CONF_HAS_WIRELESS_ROOM_UNIT,
     CONF_INDOOR_MODEL,
     CONF_MANUFACTURER,
@@ -79,7 +79,6 @@ from .const import (
     DEFAULT_FALLBACK_POLL_INTERVAL,
     DEFAULT_FORCE_DHW_BOOST,
     DEFAULT_HAS_MIGO_LINK,
-    DEFAULT_HAS_VR70,
     DEFAULT_HAS_WIRELESS_ROOM_UNIT,
     DEFAULT_HOLIDAY_TEMP,
     DEFAULT_INDOOR_MODEL,
@@ -134,6 +133,8 @@ from .const import (
     MANUFACTURER_VAILLANT,
     MAX_SLOTS_BY_TIMER_PREFIX,
     MESSAGE_ALIASES,
+    MIXER_MODULE_VR70,
+    MIXER_MODULE_VR71,
     OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
     OPTIONAL_OUTDOOR_LIVE_MESSAGES,
     OUTDOOR_B516_ENERGY_MESSAGES,
@@ -151,7 +152,13 @@ from .const import (
     TRANSIENT_EBUS_WRITE_ERRORS,
     UPSTREAM_DEFAULT_CSV_MESSAGES,
     VENTILATION_BOOST_DURATION_MINUTES,
+    VR71_HYDRATION_MESSAGES,
     WEEKDAYS_LIST,
+    build_zone_fallback_fast_messages,
+    build_zone_fallback_slow_messages,
+    build_zone_hydration_messages,
+    resolve_heating_circuits,
+    resolve_mixer_module,
 )
 from .ebusd_tcp import (
     LOOPBACK_HOSTS,
@@ -336,6 +343,24 @@ ACTIVE_READ_CONFIRMATION_MESSAGES: frozenset[tuple[str, str]] = frozenset(
         (CIRCUIT_BASS3.lower(), "PumpAdditionalTime"),
         (CIRCUIT_BASS3.lower(), "HolidayTemp"),
         (CIRCUIT_BASS3.lower(), "Z1ValveStatus"),
+        *{
+            (CIRCUIT_BASS3.lower(), f"Hc{z}{suffix}")
+            for z in (2, 3)
+            for suffix in (
+                "AutoOffMode",
+                "CoolingFlowTempDesiredMin",
+                "DewPointOffset",
+                "ExcessTemp",
+                "HeatCurve",
+                "MaxFlowTempDesired",
+                "MinFlowTempDesired",
+                "RoomTempSwitchOn",
+                "Status",
+                "SummerTempLimit",
+            )
+        },
+        (CIRCUIT_BASS3.lower(), "Z2ValveStatus"),
+        (CIRCUIT_BASS3.lower(), "Z3ValveStatus"),
     }
 )
 
@@ -574,9 +599,33 @@ class SaunierGeniaCoordinator:
         return bool(self.entry.data.get(CONF_HAS_MIGO_LINK, DEFAULT_HAS_MIGO_LINK))
 
     @property
+    def mixer_module(self) -> str:
+        """Return configured mixer / expansion module ('none', 'vr_70', 'vr_71')."""
+        return resolve_mixer_module(self.entry.data)
+
+    @property
     def has_vr70(self) -> bool:
         """Return True if a VR 70 mixer / expansion module (52.vr_70) is enabled."""
-        return bool(self.entry.data.get(CONF_HAS_VR70, DEFAULT_HAS_VR70))
+        return self.mixer_module == MIXER_MODULE_VR70
+
+    @property
+    def has_vr71(self) -> bool:
+        """Return True if a VR 71 mixer / expansion module (26.vr_71) is enabled."""
+        return self.mixer_module == MIXER_MODULE_VR71
+
+    @property
+    def has_mixer_module(self) -> bool:
+        """Return True if either a VR 70 or VR 71 mixer module is enabled."""
+        return self.has_vr70 or self.has_vr71
+
+    @property
+    def heating_circuits(self) -> int:
+        """Return the configured number of active heating circuits / zones (1..3)."""
+        return resolve_heating_circuits(self.entry.data)
+
+    def has_zone(self, zone: int) -> bool:
+        """Return True if the specified heating zone (1..3) is enabled."""
+        return 1 <= zone <= self.heating_circuits
 
     @property
     def force_dhw_boost(self) -> bool:
@@ -669,6 +718,7 @@ class SaunierGeniaCoordinator:
             in (
                 CIRCUIT_VWZIO,
                 CIRCUIT_VR70,
+                CIRCUIT_VR71,
                 CIRCUIT_NETX3,
                 CIRCUIT_NETX3_ALT,
                 CIRCUIT_BROADCAST,
@@ -1113,6 +1163,7 @@ class SaunierGeniaCoordinator:
             *OUTDOOR_CIRCUITS,
             CIRCUIT_VWZIO,
             CIRCUIT_VR70,
+            CIRCUIT_VR71,
             CIRCUIT_NETX3,
             CIRCUIT_NETX3_ALT,
             "Broadcast",
@@ -3458,6 +3509,19 @@ class SaunierGeniaCoordinator:
                 if not self.has_message(CIRCUIT_VR70, vr70_msg):
                     missing.append((CIRCUIT_VR70, vr70_msg))
 
+        if self.has_vr71:
+            for vr71_circuit, vr71_msg in VR71_HYDRATION_MESSAGES:
+                if not self.has_message(vr71_circuit, vr71_msg):
+                    missing.append((vr71_circuit, vr71_msg))
+
+        for zone_num in range(2, self.heating_circuits + 1):
+            for z_circuit, z_msg in build_zone_hydration_messages(zone_num):
+                if (
+                    not self.has_message(z_circuit, z_msg)
+                    and (z_circuit, z_msg) not in missing
+                ):
+                    missing.append((z_circuit, z_msg))
+
         for item in self._collect_active_timer_slot_messages(only_if_missing=True):
             if item not in missing:
                 missing.append(item)
@@ -3493,6 +3557,10 @@ class SaunierGeniaCoordinator:
         """Build daily weekly-timer slot /get targets from known <prefix>_Slots counts."""
         slot_targets: list[tuple[str, str]] = []
         for prefix in TIMER_CIRCUIT_PREFIXES.values():
+            if prefix.startswith("Z2") and self.heating_circuits < 2:
+                continue
+            if prefix.startswith("Z3") and self.heating_circuits < 3:
+                continue
             slots_data = self.get_message(CIRCUIT_BASS3, f"{prefix}_Slots")
             if not isinstance(slots_data, dict):
                 continue
@@ -3647,8 +3715,15 @@ class SaunierGeniaCoordinator:
         core_messages = list(
             dict.fromkeys([*FALLBACK_FAST_BASS3_MESSAGES, *fallback_energy_messages])
         )
+        for zone_num in range(2, self.heating_circuits + 1):
+            for item in build_zone_fallback_fast_messages(zone_num):
+                if item not in core_messages:
+                    core_messages.append(item)
         if self.has_vr70:
             core_messages.append((CIRCUIT_VR70, "SensorData"))
+        elif self.has_vr71:
+            core_messages.append((CIRCUIT_VR71, "SensorData1"))
+            core_messages.append((CIRCUIT_VR71, "SensorData2"))
         self._hydration_task = self.hass.async_create_background_task(
             self._async_force_poll_queue(core_messages),
             name=f"{self.entry.domain}_fallback_poll",
@@ -3695,8 +3770,14 @@ class SaunierGeniaCoordinator:
                 ]
             )
         )
+        for zone_num in range(2, self.heating_circuits + 1):
+            for item in build_zone_fallback_slow_messages(zone_num):
+                if item not in slow_messages:
+                    slow_messages.append(item)
         if self.has_vr70:
             slow_messages.append((CIRCUIT_VR70, "Currenterror"))
+        elif self.has_vr71:
+            slow_messages.append((CIRCUIT_VR71, "Currenterror"))
         self._hydration_task = self.hass.async_create_background_task(
             self._async_force_poll_queue(slow_messages, expand_timer_slots=True),
             name=f"{self.entry.domain}_fallback_slow_poll",
@@ -4061,10 +4142,22 @@ class SaunierGeniaCoordinator:
             ]
 
         # 1. Controller CSVs (15.*.csv) — latest v1.4.1 signature: 12-slot Z1Timer_Monday_Slot12
+        #    When multi-zone (heating_circuits >= 2) is enabled, also require Hc2CircuitType.
         if has_ctrl_csv:
             ctrl_resp = await _tcp_find("Z1Timer_Monday_Slot12")
+            ctrl_mz_resp: str | None = None
+            if (
+                self.heating_circuits >= 2
+                and ctrl_resp is not None
+                and not self._is_missing_element_err(ctrl_resp)
+                and not ctrl_resp.startswith("ERR:")
+            ):
+                ctrl_mz_resp = await _tcp_find("Hc2CircuitType")
             if self._is_missing_element_err(ctrl_resp):
                 self._missing_controller_registers.add("z1timer_monday_slot12")
+                self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
+            elif self._is_missing_element_err(ctrl_mz_resp):
+                self._missing_controller_registers.add("hc2circuittype")
                 self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
             elif ctrl_resp is not None and not ctrl_resp.startswith("ERR:"):
                 self._missing_controller_registers.clear()
@@ -6026,12 +6119,15 @@ class SaunierGeniaCoordinator:
         await self._async_clear_store(self._heating_veto_store, "heating quick veto")
         self._async_notify_message_listeners(CALC_CIRCUIT, "QuickVetoRemaining")
 
-    def is_cooling_active(self) -> bool:
-        """Return True if Zone 1 cooling mode is currently physically/logically active."""
+    def is_cooling_active(self, zone: int = 1) -> bool:
+        """Return True if cooling mode for the specified zone (1..3) is currently active."""
+        z_prefix = f"Z{zone}"
         cool_mode = (
-            self.get_str(CIRCUIT_BASS3, "Z1OpModeCooling", "value") or ""
+            self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpModeCooling", "value") or ""
         ).lower()
-        heat_mode = (self.get_str(CIRCUIT_BASS3, "Z1OpMode", "value") or "").lower()
+        heat_mode = (
+            self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpMode", "value") or ""
+        ).lower()
         if cool_mode not in ("auto", "day", "night"):
             return False
         if cool_mode == "day":
@@ -6044,6 +6140,126 @@ class SaunierGeniaCoordinator:
         if cooling_release == "off":
             return False
         return heat_mode not in ("auto", "day", "night")
+
+    def get_zone_quick_veto_remaining_minutes(self, zone: int = 1) -> int | None:
+        """Return remaining Quick Veto minutes for a zone (Zone 1 uses full tracked state; Zones 2-3 use hardware end time)."""
+        if zone == 1:
+            return self.get_quick_veto_remaining_minutes()
+        z_prefix = f"Z{zone}"
+        sf_mode = (
+            self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
+        ).lower()
+        z_status = (
+            self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or ""
+        ).lower()
+        if sf_mode != "veto" and z_status != "veto":
+            return 0
+        raw_date = self.get_str(CIRCUIT_BASS3, f"{z_prefix}QuickVetoEndDate", "value")
+        raw_time = self.get_str(CIRCUIT_BASS3, f"{z_prefix}QuickVetoEndTime", "value")
+        if not raw_date or not raw_time:
+            return None
+        try:
+            d_parts = [int(p) for p in raw_date.replace(".", ";").split(";")]
+            t_parts = [int(p) for p in raw_time.replace(":", ";").split(";")]
+            if len(d_parts) < 3 or len(t_parts) < 2:
+                return None
+            day, month, year = d_parts[0], d_parts[1], d_parts[2]
+            if year < 100:
+                year += 2000
+            if year <= 2015 or year >= 2099:
+                return None
+            hour, minute = t_parts[0], t_parts[1]
+            second = t_parts[2] if len(t_parts) >= 3 else 0
+            now_local = dt_util.now()
+            end_local = datetime(
+                year, month, day, hour, minute, second, tzinfo=now_local.tzinfo
+            )
+            remaining = int((end_local - now_local).total_seconds() // 60)
+            return max(0, remaining)
+        except (ValueError, TypeError):
+            return None
+
+    async def async_set_zone_quick_veto(
+        self,
+        zone: int = 1,
+        temperature: float | None = None,
+        duration: float | None = None,
+    ) -> None:
+        """Activate Quick Veto on the specified heating zone (1..3)."""
+        if zone == 1:
+            await self.async_set_quick_veto(temperature=temperature, duration=duration)
+            return
+        if not self.is_ebus_operational:
+            raise HomeAssistantError(
+                "Cannot execute quick veto: eBUS communication is not operational."
+            )
+        z_prefix = f"Z{zone}"
+        z_status = (
+            self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or ""
+        ).lower()
+        if z_status == "holidayaway":
+            raise HomeAssistantError(
+                "Cannot activate quick veto while Holiday / Away mode is active."
+            )
+        current_opmode = (
+            self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpMode", "value") or "auto"
+        ).lower()
+        if current_opmode == "off":
+            await self.async_write_parameter(CIRCUIT_BASS3, f"{z_prefix}OpMode", "auto")
+            await asyncio.sleep(0.3)
+
+        if temperature is not None:
+            target_temp = round(float(temperature), 1)
+        else:
+            current_target = self.get_float(
+                CIRCUIT_BASS3, f"{z_prefix}ActualRoomTempDesired", "value"
+            )
+            manual_temp = self.get_float(
+                CIRCUIT_BASS3, f"{z_prefix}ManualTemp", "value"
+            )
+            if current_target is not None and current_target > 5.5:
+                target_temp = round(current_target + self.quick_veto_boost_delta, 1)
+            elif manual_temp is not None and manual_temp > 5.0:
+                target_temp = round(manual_temp, 1)
+            else:
+                target_temp = DEFAULT_COMFORT_TEMP
+        target_temp = max(10.0, min(30.0, target_temp))
+
+        if duration is not None:
+            dur_val = round(float(duration), 1)
+        else:
+            configured_dur = self.get_float(
+                CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value"
+            )
+            dur_val = (
+                configured_dur
+                if configured_dur and configured_dur > 0
+                else DEFAULT_QUICK_VETO_DURATION
+            )
+        dur_val = max(0.5, min(12.0, dur_val))
+
+        await self.async_write_parameter(
+            CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", target_temp
+        )
+        await asyncio.sleep(0.3)
+        await self.async_write_parameter(
+            CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", dur_val
+        )
+        await asyncio.sleep(0.3)
+        await self.async_write_parameter(CIRCUIT_BASS3, f"{z_prefix}SFMode", "veto")
+
+    async def async_cancel_zone_quick_veto(
+        self, zone: int = 1, *, restore_opmode: bool = True
+    ) -> None:
+        """Cancel Quick Veto on the specified heating zone (1..3)."""
+        if zone == 1:
+            await self.async_cancel_quick_veto(restore_opmode=restore_opmode)
+            return
+        if not self.is_ebus_operational:
+            raise HomeAssistantError(
+                "Cannot cancel quick veto: eBUS communication is not operational."
+            )
+        await self.async_write_parameter(CIRCUIT_BASS3, f"Z{zone}SFMode", "auto")
 
     async def async_set_cooling_quick_veto(
         self,

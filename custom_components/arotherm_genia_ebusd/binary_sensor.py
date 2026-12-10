@@ -23,6 +23,7 @@ from .const import (
     CIRCUIT_GLOBAL,
     CIRCUIT_HMUX0,
     CIRCUIT_VR70,
+    CIRCUIT_VR71,
     CIRCUIT_VWZIO,
     CONTROLLER_CIRCUITS,
     DEVICE_CLIMATE_CONTROLLER,
@@ -41,6 +42,7 @@ from .sensor_descriptions import (
     _get_controller_error,
     _get_outdoor_error,
     _get_vr70_error,
+    _get_vr71_error,
     _get_vwzio_error,
 )
 
@@ -56,6 +58,8 @@ class SaunierGeniaBinarySensorEntityDescription(BinarySensorEntityDescription):
     is_on_fn: Callable[[SaunierGeniaCoordinator], bool | None]
     attr_fn: Callable[[SaunierGeniaCoordinator], dict[str, Any]] | None = None
     requires_vr70: bool = False
+    requires_vr71: bool = False
+    min_zone: int = 1
     unique_id_suffix: str | None = None
 
 
@@ -246,6 +250,42 @@ def _check_vr70_mc2_pump(coord: SaunierGeniaCoordinator) -> bool | None:
     return val.lower() in ("on", "1", "true", "yes")
 
 
+def _make_vr71_mc_pump_checker(
+    mc_idx: int,
+) -> Callable[[SaunierGeniaCoordinator], bool | None]:
+    """Return a pump status checker for VR 71 mixer circuit 1..3."""
+
+    def _checker(coord: SaunierGeniaCoordinator) -> bool | None:
+        val = coord.get_str(CIRCUIT_VR71, f"Mc{mc_idx}Operation", "pump")
+        if val is None:
+            return None
+        return val.lower() in ("on", "1", "true", "yes")
+
+    return _checker
+
+
+def _make_zone_bool_checker(
+    message: str, field: str = "value"
+) -> Callable[[SaunierGeniaCoordinator], bool | None]:
+    """Return a boolean checker for a controller Z<n>/Hc<n> binary register."""
+
+    def _checker(coord: SaunierGeniaCoordinator) -> bool | None:
+        val = coord.get_str(CIRCUIT_BASS3, message, field)
+        if val is None:
+            return None
+        return val.lower() in ("on", "1", "true", "yes")
+
+    return _checker
+
+
+def _get_mixer_error(coord: SaunierGeniaCoordinator) -> str | None:
+    """Return Currenterror from whichever mixer module (VR 70 or VR 71) has reported."""
+    vr71_err = _get_vr71_error(coord)
+    if vr71_err is not None:
+        return vr71_err
+    return _get_vr70_error(coord)
+
+
 def _check_solar_pump(coord: SaunierGeniaCoordinator) -> bool | None:
     """Return True if the solar thermal circuit pump is running."""
     val = coord.get_str(CIRCUIT_BASS3, "SolarPump", "value")
@@ -260,7 +300,7 @@ def _check_active_fault(coord: SaunierGeniaCoordinator) -> bool | None:
         _get_outdoor_error(coord),
         _get_controller_error(coord),
         _get_vwzio_error(coord),
-        _get_vr70_error(coord),
+        _get_mixer_error(coord),
     )
     reported = [s for s in statuses if s is not None]
     hmu_status = coord.get_str(CIRCUIT_HMUX0, "HMUStatusCode", "status")
@@ -277,7 +317,7 @@ def _get_active_fault_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
         "outdoor_unit": _get_outdoor_error(coord),
         "climate_controller": _get_controller_error(coord),
         "hydraulic_interface": _get_vwzio_error(coord),
-        "mixer_module": _get_vr70_error(coord),
+        "mixer_module": _get_mixer_error(coord),
         "hmu_fault_status": _get_hmu_fault_status(coord),
     }
     return {k: v for k, v in attrs.items() if v is not None}
@@ -290,7 +330,7 @@ def _evaluate_system_health(
     outdoor_err = _get_outdoor_error(coord)
     controller_err = _get_controller_error(coord)
     hydraulic_err = _get_vwzio_error(coord)
-    vr70_err = _get_vr70_error(coord)
+    vr70_err = _get_mixer_error(coord)
     hmu_raw = coord.get_str(CIRCUIT_HMUX0, "HMUStatusCode", "status")
     hmu_fault = _get_hmu_fault_status(coord)
     pressure = _get_system_water_pressure(coord)
@@ -565,6 +605,72 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         entity_registry_enabled_default=False,
         is_on_fn=_check_solar_pump,
     ),
+    *(
+        SaunierGeniaBinarySensorEntityDescription(
+            key=f"vr71_mc{mc_idx}_pump",
+            translation_key=f"vr71_mc{mc_idx}_pump",
+            device_key=DEVICE_MIXER_MODULE,
+            circuit=CIRCUIT_VR71,
+            message=f"Mc{mc_idx}Operation",
+            field="pump",
+            device_class=BinarySensorDeviceClass.RUNNING,
+            entity_registry_enabled_default=mc_idx <= 2,
+            is_on_fn=_make_vr71_mc_pump_checker(mc_idx),
+            requires_vr71=True,
+        )
+        for mc_idx in (1, 2, 3)
+    ),
+    *(
+        desc
+        for zone in (2, 3)
+        for desc in (
+            SaunierGeniaBinarySensorEntityDescription(
+                key=f"hc{zone}_pump_status",
+                translation_key=f"hc{zone}_pump_status",
+                device_key=DEVICE_CLIMATE_CONTROLLER,
+                circuit=CIRCUIT_BASS3,
+                message=f"Hc{zone}PumpStatus",
+                field="value",
+                device_class=BinarySensorDeviceClass.RUNNING,
+                is_on_fn=_make_zone_bool_checker(f"Hc{zone}PumpStatus"),
+                min_zone=zone,
+            ),
+            SaunierGeniaBinarySensorEntityDescription(
+                key=f"z{zone}_heating_demand",
+                translation_key=f"z{zone}_heating_demand",
+                device_key=DEVICE_CLIMATE_CONTROLLER,
+                circuit=CIRCUIT_BASS3,
+                message=f"Z{zone}HeatingState",
+                field="value",
+                device_class=BinarySensorDeviceClass.HEAT,
+                is_on_fn=_make_zone_bool_checker(f"Z{zone}HeatingState"),
+                min_zone=zone,
+            ),
+            SaunierGeniaBinarySensorEntityDescription(
+                key=f"z{zone}_time_slot_active",
+                translation_key=f"z{zone}_time_slot_active",
+                device_key=DEVICE_CLIMATE_CONTROLLER,
+                circuit=CIRCUIT_BASS3,
+                message=f"Z{zone}TimeSlotActive",
+                field="value",
+                entity_category=EntityCategory.DIAGNOSTIC,
+                is_on_fn=_make_zone_bool_checker(f"Z{zone}TimeSlotActive"),
+                min_zone=zone,
+            ),
+            SaunierGeniaBinarySensorEntityDescription(
+                key=f"z{zone}_cooling_time_slot_active",
+                translation_key=f"z{zone}_cooling_time_slot_active",
+                device_key=DEVICE_CLIMATE_CONTROLLER,
+                circuit=CIRCUIT_BASS3,
+                message=f"Z{zone}CoolingTimeSlotActive",
+                field="value",
+                entity_category=EntityCategory.DIAGNOSTIC,
+                entity_registry_enabled_default=False,
+                is_on_fn=_make_zone_bool_checker(f"Z{zone}CoolingTimeSlotActive"),
+                min_zone=zone,
+            ),
+        )
+    ),
 )
 
 
@@ -575,12 +681,17 @@ async def async_setup_entry(
 ) -> None:
     """Set up Saunier Duval eBUSd Binary Sensor entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    active_zones = getattr(coordinator, "heating_circuits", 1)
     # Entity Factory: Instantiate diagnostic binary sensors (compressor state, primary pump,
-    # heating demand, cooling lock release, physical eBUS bus signal quality, and optional VR 70 pumps).
+    # heating demand, cooling lock release, physical eBUS bus signal quality, multi-zone, and VR 70/71 pumps).
     async_add_entities(
         SaunierGeniaBinarySensor(coordinator, description)
         for description in BINARY_SENSOR_DESCRIPTIONS
         if not (description.requires_vr70 and not coordinator.has_vr70)
+        and not (
+            description.requires_vr71 and not getattr(coordinator, "has_vr71", False)
+        )
+        and description.min_zone <= active_zones
     )
 
 
@@ -610,6 +721,7 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
             subs.extend([(c, "Currenterror") for c in CONTROLLER_CIRCUITS])
             subs.append((CIRCUIT_VWZIO, "Currenterror"))
             subs.append((CIRCUIT_VR70, "Currenterror"))
+            subs.append((CIRCUIT_VR71, "Currenterror"))
         elif description.key == "system_health_alert":
             subs.extend([(c, "Currenterror") for c in OUTDOOR_CIRCUITS])
             subs.extend([(c, "HMUStatusCode") for c in OUTDOOR_CIRCUITS])
@@ -617,6 +729,7 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
             subs.extend([(c, "Currenterror") for c in CONTROLLER_CIRCUITS])
             subs.append((CIRCUIT_VWZIO, "Currenterror"))
             subs.append((CIRCUIT_VR70, "Currenterror"))
+            subs.append((CIRCUIT_VR71, "Currenterror"))
             subs.append((CIRCUIT_BASS3, "WaterPressure"))
             subs.append((CIRCUIT_GLOBAL, "running"))
             subs.append((CIRCUIT_GLOBAL, "signal"))

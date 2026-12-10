@@ -28,6 +28,35 @@ class SaunierGeniaSwitchEntityDescription(SwitchEntityDescription):
     field: str = "value"
     payload_on: str = "on"
     payload_off: str = "off"
+    min_zone: int = 1
+
+
+def _build_secondary_zone_switches(
+    zone: int,
+) -> tuple[SaunierGeniaSwitchEntityDescription, ...]:
+    """Generate switch entity descriptions for heating zone 2 or 3."""
+    return (
+        SaunierGeniaSwitchEntityDescription(
+            key=f"hc{zone}_dew_point_monitoring",
+            translation_key=f"hc{zone}_dew_point_monitoring",
+            message=f"Hc{zone}DewPointMonitoring",
+            field="value",
+            payload_on="on",
+            payload_off="off",
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+        SaunierGeniaSwitchEntityDescription(
+            key=f"hc{zone}_cooling_enabled",
+            translation_key=f"hc{zone}_cooling_enabled",
+            message=f"Hc{zone}CoolingEnabled",
+            field="value",
+            payload_on="on",
+            payload_off="off",
+            entity_category=EntityCategory.CONFIG,
+            min_zone=zone,
+        ),
+    )
 
 
 STANDARD_SWITCH_DESCRIPTIONS: tuple[SaunierGeniaSwitchEntityDescription, ...] = (
@@ -77,6 +106,8 @@ STANDARD_SWITCH_DESCRIPTIONS: tuple[SaunierGeniaSwitchEntityDescription, ...] = 
         entity_category=EntityCategory.CONFIG,
         entity_registry_enabled_default=False,
     ),
+    *_build_secondary_zone_switches(2),
+    *_build_secondary_zone_switches(3),
 )
 
 
@@ -87,10 +118,11 @@ async def async_setup_entry(
 ) -> None:
     """Set up Saunier Duval MiPro Sense Switch entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    active_zones = getattr(coordinator, "heating_circuits", 1)
     # Entity Factory:
     # 1. DHW Boost switch: orchestrates one-time tank loading with automatic hysteresis bypass.
     # 2. Cooling Season switch: manual control over Lock 1 (calendar start/end dates).
-    # 3. Standard configuration switches (adaptive curve, parallel loading, global standby).
+    # 3. Standard configuration switches (adaptive curve, parallel loading, global standby, multi-zone cooling).
     entities: list[SwitchEntity] = [
         SaunierGeniaDhwBoostSwitch(coordinator),
         SaunierGeniaCoolingSeasonSwitch(coordinator),
@@ -99,6 +131,7 @@ async def async_setup_entry(
         *(
             SaunierGeniaStandardSwitch(coordinator, description)
             for description in STANDARD_SWITCH_DESCRIPTIONS
+            if description.min_zone <= active_zones
         ),
     ]
     async_add_entities(entities)
@@ -273,6 +306,13 @@ class SaunierGeniaCoolingSeasonSwitch(SaunierGeniaEntity, SwitchEntity):
             await self.coordinator.async_write_parameter(
                 CIRCUIT_BASS3, "Z1OpModeCooling", "off"
             )
+            for extra_zone in range(
+                2, getattr(self.coordinator, "heating_circuits", 1) + 1
+            ):
+                await asyncio.sleep(0.3)
+                await self.coordinator.async_write_parameter(
+                    CIRCUIT_BASS3, f"Z{extra_zone}OpModeCooling", "off"
+                )
 
 
 class SaunierGeniaHolidayModeSwitch(SaunierGeniaEntity, SwitchEntity):

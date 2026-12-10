@@ -14,6 +14,9 @@ from .const import (
     DEFAULT_EBUSD_TCP_PORT,
     MANUFACTURER_SAUNIER_DUVAL,
     MANUFACTURER_VAILLANT,
+    MIXER_MODULE_NONE,
+    MIXER_MODULE_VR70,
+    MIXER_MODULE_VR71,
 )
 
 if TYPE_CHECKING:
@@ -431,6 +434,9 @@ class EbusdBusHardware:
     has_migo_link: bool | None = None
     has_wireless_room_unit: bool | None = None
     has_vr70: bool | None = None
+    has_vr71: bool | None = None
+    mixer_module: str | None = None
+    heating_circuits: int | None = None
     manufacturer: str | None = None
 
 
@@ -493,6 +499,17 @@ def parse_ebusd_info_hardware(
         for addr, (dev_id, loaded_csv) in scanned_devices.items()
         if addr in ("52", "53")
     )
+    has_vr71 = any(
+        "VR_71" in dev_id or "vr_71" in loaded_csv
+        for addr, (dev_id, loaded_csv) in scanned_devices.items()
+        if addr in ("26", "27")
+    )
+    if has_vr71:
+        mixer_module = MIXER_MODULE_VR71
+    elif has_vr70:
+        mixer_module = MIXER_MODULE_VR70
+    else:
+        mixer_module = MIXER_MODULE_NONE
 
     manufacturer: str | None = None
     ctrl_id = scanned_devices.get("15", ("", ""))[0]
@@ -506,8 +523,85 @@ def parse_ebusd_info_hardware(
         has_migo_link=has_migo_link,
         has_wireless_room_unit=has_wireless_room_unit,
         has_vr70=has_vr70,
+        has_vr71=has_vr71,
+        mixer_module=mixer_module,
         manufacturer=manufacturer,
     )
+
+
+async def _async_tcp_read_single_line(
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    command: str,
+    timeout: float,
+) -> str | None:
+    """Send a single eBUSd TCP command and return the first non-empty response line."""
+    try:
+        writer.write(f"{command}\n".encode("ascii"))
+        await asyncio.wait_for(writer.drain(), timeout=timeout)
+        first_line: str | None = None
+        for _ in range(4):
+            raw = await asyncio.wait_for(reader.readline(), timeout=timeout)
+            if not raw:
+                break
+            text = raw.decode("ascii", errors="replace").strip()
+            if not text:
+                if first_line is not None:
+                    break
+                continue
+            if first_line is None:
+                first_line = text
+        return first_line
+    except (TimeoutError, OSError):
+        return None
+
+
+def _is_circuit_type_active(raw_value: str | None) -> bool | None:
+    """Return True if an Hc*CircuitType response denotes an active circuit, False if inactive, None if unknown."""
+    if not raw_value:
+        return None
+    low = raw_value.strip().lower()
+    if low.startswith("err:"):
+        return None
+    first_token = low.split(";", 1)[0].strip()
+    if first_token in ("inactive", "0"):
+        return False
+    if first_token in (
+        "mixer",
+        "fixed",
+        "hwc",
+        "returnincr",
+        "pool",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+    ):
+        return True
+    return None
+
+
+async def _async_probe_active_heating_circuits(
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    timeout: float,
+) -> int | None:
+    """Probe Hc2CircuitType (and Hc3CircuitType if Hc2 is active) over an open eBUSd TCP session."""
+    hc2_raw = await _async_tcp_read_single_line(
+        reader, writer, "read Hc2CircuitType", timeout
+    )
+    hc2_active = _is_circuit_type_active(hc2_raw)
+    if hc2_active is None:
+        return None
+    if not hc2_active:
+        return 1
+
+    hc3_raw = await _async_tcp_read_single_line(
+        reader, writer, "read Hc3CircuitType", timeout
+    )
+    hc3_active = _is_circuit_type_active(hc3_raw)
+    return 3 if hc3_active is True else 2
 
 
 async def async_probe_ebusd_bus_hardware(
@@ -549,14 +643,31 @@ async def async_probe_ebusd_bus_hardware(
 
             if is_ebusd:
                 detected = parse_ebusd_info_hardware(lines, (cand_host, cand_port))
+                detected_circuits: int | None = None
+                if detected.manufacturer is not None:
+                    detected_circuits = await _async_probe_active_heating_circuits(
+                        reader, writer, timeout
+                    )
+                if detected_circuits is not None:
+                    detected = EbusdBusHardware(
+                        endpoint=detected.endpoint,
+                        has_migo_link=detected.has_migo_link,
+                        has_wireless_room_unit=detected.has_wireless_room_unit,
+                        has_vr70=detected.has_vr70,
+                        has_vr71=detected.has_vr71,
+                        mixer_module=detected.mixer_module,
+                        heating_circuits=detected_circuits,
+                        manufacturer=detected.manufacturer,
+                    )
                 _LOGGER.info(
-                    "Auto-detected eBUSd hardware at %s:%s (manufacturer=%s, gateway=%s, wireless=%s, vr70=%s)",
+                    "Auto-detected eBUSd hardware at %s:%s (manufacturer=%s, gateway=%s, wireless=%s, mixer=%s, circuits=%s)",
                     cand_host,
                     cand_port,
                     detected.manufacturer,
                     detected.has_migo_link,
                     detected.has_wireless_room_unit,
-                    detected.has_vr70,
+                    detected.mixer_module,
+                    detected.heating_circuits,
                 )
                 return detected
         except (TimeoutError, OSError):

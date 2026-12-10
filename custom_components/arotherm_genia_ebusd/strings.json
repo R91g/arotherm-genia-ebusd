@@ -24,7 +24,8 @@
           "indoor_model": "Indoor hydraulic interface / module model",
           "has_wireless_room_unit": "Wireless room thermostat (04.netx3 radio receiver)",
           "has_migo_link": "Official cloud gateway (MiGo Link / myVAILLANT connect on eBUS f1)",
-          "has_vr70": "VR 70 mixer / expansion module (52.vr_70)"
+          "heating_circuits": "Active heating circuits / zones",
+          "mixer_module": "Mixer / expansion module (VR 70 / VR 71)"
         }
       },
       "ebusd_tcp": {
@@ -56,7 +57,8 @@
           "indoor_model": "Indoor hydraulic interface / module model",
           "has_wireless_room_unit": "Wireless room thermostat (04.netx3 radio receiver)",
           "has_migo_link": "Official cloud gateway (MiGo Link / myVAILLANT connect on eBUS f1)",
-          "has_vr70": "VR 70 mixer / expansion module (52.vr_70)"
+          "heating_circuits": "Active heating circuits / zones",
+          "mixer_module": "Mixer / expansion module (VR 70 / VR 71)"
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -173,6 +175,36 @@
     "climate": {
       "zone_1_climate": {
         "name": "Zone 1 Climate",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Scheduled (Comfort)",
+              "manual": "Continuous Manual",
+              "eco": "Eco (Night setback)",
+              "boost": "Quick Veto Override",
+              "away": "Away (Holiday)",
+              "ventilation": "Intensive Ventilation (30 min)"
+            }
+          }
+        }
+      },
+      "zone_2_climate": {
+        "name": "Zone 2 Climate",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Scheduled (Comfort)",
+              "manual": "Continuous Manual",
+              "eco": "Eco (Night setback)",
+              "boost": "Quick Veto Override",
+              "away": "Away (Holiday)",
+              "ventilation": "Intensive Ventilation (30 min)"
+            }
+          }
+        }
+      },
+      "zone_3_climate": {
+        "name": "Zone 3 Climate",
         "state_attributes": {
           "preset_mode": {
             "state": {
@@ -307,6 +339,84 @@
       },
       "frost_override_time": {
         "name": "Frost Protection Override Delay"
+      },
+      "hc2_heat_curve": {
+        "name": "Circuit 2 Heating Curve"
+      },
+      "hc2_excess_temp": {
+        "name": "Circuit 2 Flow Excess Temperature (ExcessTemp)"
+      },
+      "hc2_min_flow_temp_desired": {
+        "name": "Minimum Heating Flow Setpoint (Circuit 2)"
+      },
+      "hc2_max_flow_temp_desired": {
+        "name": "Maximum Heating Flow Setpoint (Circuit 2)"
+      },
+      "hc2_summer_temp_limit": {
+        "name": "Summer Switch-Off Outside Temperature Limit (Circuit 2)"
+      },
+      "hc2_cooling_flow_temp_desired_min": {
+        "name": "Minimum Cooling Flow Setpoint (Circuit 2)"
+      },
+      "hc2_dew_point_offset": {
+        "name": "Circuit 2 Dew Point Offset"
+      },
+      "z2_night_temp": {
+        "name": "Zone 2 Night Setback Temperature (Night)"
+      },
+      "z2_manual_temp": {
+        "name": "Zone 2 Manual Heating Setpoint"
+      },
+      "z2_quick_veto_temp": {
+        "name": "Zone 2 Quick Veto Setpoint"
+      },
+      "z2_quick_veto_duration": {
+        "name": "Zone 2 Quick Veto Duration"
+      },
+      "z2_cooling_temp_time_controlled": {
+        "name": "Zone 2 Time-Controlled Cooling Setpoint (Setback)"
+      },
+      "z2_cooling_temp_manual": {
+        "name": "Zone 2 Manual Cooling Setpoint"
+      },
+      "hc3_heat_curve": {
+        "name": "Circuit 3 Heating Curve"
+      },
+      "hc3_excess_temp": {
+        "name": "Circuit 3 Flow Excess Temperature (ExcessTemp)"
+      },
+      "hc3_min_flow_temp_desired": {
+        "name": "Minimum Heating Flow Setpoint (Circuit 3)"
+      },
+      "hc3_max_flow_temp_desired": {
+        "name": "Maximum Heating Flow Setpoint (Circuit 3)"
+      },
+      "hc3_summer_temp_limit": {
+        "name": "Summer Switch-Off Outside Temperature Limit (Circuit 3)"
+      },
+      "hc3_cooling_flow_temp_desired_min": {
+        "name": "Minimum Cooling Flow Setpoint (Circuit 3)"
+      },
+      "hc3_dew_point_offset": {
+        "name": "Circuit 3 Dew Point Offset"
+      },
+      "z3_night_temp": {
+        "name": "Zone 3 Night Setback Temperature (Night)"
+      },
+      "z3_manual_temp": {
+        "name": "Zone 3 Manual Heating Setpoint"
+      },
+      "z3_quick_veto_temp": {
+        "name": "Zone 3 Quick Veto Setpoint"
+      },
+      "z3_quick_veto_duration": {
+        "name": "Zone 3 Quick Veto Duration"
+      },
+      "z3_cooling_temp_time_controlled": {
+        "name": "Zone 3 Time-Controlled Cooling Setpoint (Setback)"
+      },
+      "z3_cooling_temp_manual": {
+        "name": "Zone 3 Manual Cooling Setpoint"
       }
     },
     "select": {
@@ -372,6 +482,72 @@
           "normal": "Normal",
           "balance": "Balance"
         }
+      },
+      "z2_op_mode": {
+        "name": "Zone 2 Heating Operation Mode",
+        "state": {
+          "off": "Off",
+          "auto": "Time-Controlled (Auto)",
+          "day": "Continuous Manual (Day)",
+          "night": "Night Setback (Night)"
+        }
+      },
+      "z2_op_mode_cooling": {
+        "name": "Zone 2 Cooling Operation Mode",
+        "state": {
+          "off": "Off",
+          "auto": "Time-Controlled (Auto)",
+          "day": "Continuous Manual (Day)",
+          "night": "Setback (Night / Eco)"
+        }
+      },
+      "hc2_auto_off_mode": {
+        "name": "Circuit 2 Night Lowering Mode",
+        "state": {
+          "eco": "Eco (Switch-off)",
+          "night": "Normal (Night setback)"
+        }
+      },
+      "hc2_room_temp_switch_on": {
+        "name": "Circuit 2 Room Temperature Modulation",
+        "state": {
+          "off": "Inactive (Weather curve only)",
+          "modulating": "Active (Modulating)",
+          "thermostat": "Expanded (Thermostat cut-off)"
+        }
+      },
+      "z3_op_mode": {
+        "name": "Zone 3 Heating Operation Mode",
+        "state": {
+          "off": "Off",
+          "auto": "Time-Controlled (Auto)",
+          "day": "Continuous Manual (Day)",
+          "night": "Night Setback (Night)"
+        }
+      },
+      "z3_op_mode_cooling": {
+        "name": "Zone 3 Cooling Operation Mode",
+        "state": {
+          "off": "Off",
+          "auto": "Time-Controlled (Auto)",
+          "day": "Continuous Manual (Day)",
+          "night": "Setback (Night / Eco)"
+        }
+      },
+      "hc3_auto_off_mode": {
+        "name": "Circuit 3 Night Lowering Mode",
+        "state": {
+          "eco": "Eco (Switch-off)",
+          "night": "Normal (Night setback)"
+        }
+      },
+      "hc3_room_temp_switch_on": {
+        "name": "Circuit 3 Room Temperature Modulation",
+        "state": {
+          "off": "Inactive (Weather curve only)",
+          "modulating": "Active (Modulating)",
+          "thermostat": "Expanded (Thermostat cut-off)"
+        }
       }
     },
     "switch": {
@@ -401,6 +577,18 @@
       },
       "hc1_cooling_enabled": {
         "name": "Circuit 1 Cooling Enabled"
+      },
+      "hc2_dew_point_monitoring": {
+        "name": "Dew Point Monitoring (Circuit 2)"
+      },
+      "hc2_cooling_enabled": {
+        "name": "Circuit 2 Cooling Enabled"
+      },
+      "hc3_dew_point_monitoring": {
+        "name": "Dew Point Monitoring (Circuit 3)"
+      },
+      "hc3_cooling_enabled": {
+        "name": "Circuit 3 Cooling Enabled"
       }
     },
     "datetime": {
@@ -437,6 +625,18 @@
       },
       "silent_mode_schedule_calendar": {
         "name": "Silent Mode Schedule"
+      },
+      "z2_schedule_calendar": {
+        "name": "Zone 2 Heating Schedule"
+      },
+      "z2_cooling_schedule_calendar": {
+        "name": "Zone 2 Cooling Schedule"
+      },
+      "z3_schedule_calendar": {
+        "name": "Zone 3 Heating Schedule"
+      },
+      "z3_cooling_schedule_calendar": {
+        "name": "Zone 3 Cooling Schedule"
       }
     },
     "binary_sensor": {
@@ -493,6 +693,39 @@
       },
       "solar_pump": {
         "name": "Solar Pump"
+      },
+      "hc2_pump_status": {
+        "name": "Circuit 2 Pump Status"
+      },
+      "z2_heating_demand": {
+        "name": "Zone 2 Heating Demand"
+      },
+      "z2_time_slot_active": {
+        "name": "Zone 2 Heating Time Slot Active"
+      },
+      "z2_cooling_time_slot_active": {
+        "name": "Zone 2 Cooling Time Slot Active"
+      },
+      "hc3_pump_status": {
+        "name": "Circuit 3 Pump Status"
+      },
+      "z3_heating_demand": {
+        "name": "Zone 3 Heating Demand"
+      },
+      "z3_time_slot_active": {
+        "name": "Zone 3 Heating Time Slot Active"
+      },
+      "z3_cooling_time_slot_active": {
+        "name": "Zone 3 Cooling Time Slot Active"
+      },
+      "vr71_mc1_pump": {
+        "name": "VR 71 MC1 Circulation Pump"
+      },
+      "vr71_mc2_pump": {
+        "name": "VR 71 MC2 Circulation Pump"
+      },
+      "vr71_mc3_pump": {
+        "name": "VR 71 MC3 Circulation Pump"
       }
     },
     "sensor": {
@@ -1131,6 +1364,170 @@
       },
       "backup_heater_power": {
         "name": "Backup Heater Power"
+      },
+      "z2_room_temp": {
+        "name": "Zone 2 Room Temperature"
+      },
+      "z2_room_humidity": {
+        "name": "Zone 2 Room Humidity"
+      },
+      "z2_actual_room_temp_desired": {
+        "name": "Zone 2 Effective Room Setpoint"
+      },
+      "hc2_flow_temp": {
+        "name": "Circuit 2 Flow Temperature"
+      },
+      "hc2_actual_flow_temp_desired": {
+        "name": "Circuit 2 Calculated Flow Setpoint"
+      },
+      "z2_status": {
+        "name": "Zone 2 Circuit Status",
+        "state": {
+          "auto": "Automatic (Scheduled)",
+          "ventilation": "Ventilation",
+          "veto": "Manual Override (Quick Veto)",
+          "holidayaway": "Holiday Away",
+          "load": "Loading",
+          "off": "Off"
+        }
+      },
+      "hc2_circuit_type": {
+        "name": "Heating Circuit 2 Type",
+        "state": {
+          "inactive": "Inactive",
+          "mixer": "Mixer",
+          "fixed": "Fixed Value",
+          "hwc": "DHW",
+          "returnincr": "Return Increase",
+          "pool": "Pool"
+        }
+      },
+      "hc2_heat_curve_adaptation": {
+        "name": "Heating Curve Adaptation (Circuit 2)"
+      },
+      "hc2_mixer_movement": {
+        "name": "Heating Circuit 2 Mixer Movement"
+      },
+      "z2_quick_veto_remaining_time": {
+        "name": "Quick Veto Remaining Time (Zone 2)"
+      },
+      "z2_weekly_schedule_summary": {
+        "name": "Zone 2 Heating Weekly Schedule"
+      },
+      "z2_cooling_weekly_schedule_summary": {
+        "name": "Cooling Weekly Schedule (Zone 2)"
+      },
+      "z3_room_temp": {
+        "name": "Zone 3 Room Temperature"
+      },
+      "z3_room_humidity": {
+        "name": "Zone 3 Room Humidity"
+      },
+      "z3_actual_room_temp_desired": {
+        "name": "Zone 3 Effective Room Setpoint"
+      },
+      "hc3_flow_temp": {
+        "name": "Circuit 3 Flow Temperature"
+      },
+      "hc3_actual_flow_temp_desired": {
+        "name": "Circuit 3 Calculated Flow Setpoint"
+      },
+      "z3_status": {
+        "name": "Zone 3 Circuit Status",
+        "state": {
+          "auto": "Automatic (Scheduled)",
+          "ventilation": "Ventilation",
+          "veto": "Manual Override (Quick Veto)",
+          "holidayaway": "Holiday Away",
+          "load": "Loading",
+          "off": "Off"
+        }
+      },
+      "hc3_circuit_type": {
+        "name": "Heating Circuit 3 Type",
+        "state": {
+          "inactive": "Inactive",
+          "mixer": "Mixer",
+          "fixed": "Fixed Value",
+          "hwc": "DHW",
+          "returnincr": "Return Increase",
+          "pool": "Pool"
+        }
+      },
+      "hc3_heat_curve_adaptation": {
+        "name": "Heating Curve Adaptation (Circuit 3)"
+      },
+      "hc3_mixer_movement": {
+        "name": "Heating Circuit 3 Mixer Movement"
+      },
+      "z3_quick_veto_remaining_time": {
+        "name": "Quick Veto Remaining Time (Zone 3)"
+      },
+      "z3_weekly_schedule_summary": {
+        "name": "Zone 3 Heating Weekly Schedule"
+      },
+      "z3_cooling_weekly_schedule_summary": {
+        "name": "Cooling Weekly Schedule (Zone 3)"
+      },
+      "vr71_sensor_s1": {
+        "name": "VR 71 Sensor S1"
+      },
+      "vr71_sensor_s2": {
+        "name": "VR 71 Sensor S2"
+      },
+      "vr71_sensor_s3": {
+        "name": "VR 71 Sensor S3"
+      },
+      "vr71_sensor_s4": {
+        "name": "VR 71 Sensor S4"
+      },
+      "vr71_sensor_s5": {
+        "name": "VR 71 Sensor S5"
+      },
+      "vr71_sensor_s6": {
+        "name": "VR 71 Sensor S6"
+      },
+      "vr71_sensor_s7": {
+        "name": "VR 71 Sensor S7"
+      },
+      "vr71_sensor_s8": {
+        "name": "VR 71 Sensor S8"
+      },
+      "vr71_sensor_s9": {
+        "name": "VR 71 Sensor S9"
+      },
+      "vr71_sensor_s10": {
+        "name": "VR 71 Sensor S10"
+      },
+      "vr71_sensor_s11": {
+        "name": "VR 71 Sensor S11"
+      },
+      "vr71_sensor_s12": {
+        "name": "VR 71 Sensor S12"
+      },
+      "vr71_sensor_sx": {
+        "name": "VR 71 Sensor SX"
+      },
+      "vr71_mc1_flow_temp_desired": {
+        "name": "VR 71 MC1 Target Flow Temperature"
+      },
+      "vr71_mc1_mixer_position": {
+        "name": "VR 71 MC1 Mixer Position"
+      },
+      "vr71_mc2_flow_temp_desired": {
+        "name": "VR 71 MC2 Target Flow Temperature"
+      },
+      "vr71_mc2_mixer_position": {
+        "name": "VR 71 MC2 Mixer Position"
+      },
+      "vr71_mc3_flow_temp_desired": {
+        "name": "VR 71 MC3 Target Flow Temperature"
+      },
+      "vr71_mc3_mixer_position": {
+        "name": "VR 71 MC3 Mixer Position"
+      },
+      "vr71_current_error": {
+        "name": "VR 71 Active Error"
       }
     },
     "button": {
@@ -1389,6 +1786,22 @@
           "name": "Config Entry ID (Optional)",
           "description": "Optional config entry ID when multiple integration instances are configured."
         }
+      }
+    }
+  },
+  "selector": {
+    "heating_circuits": {
+      "options": {
+        "1": "1 heating circuit (Zone 1)",
+        "2": "2 heating circuits (Zones 1 & 2)",
+        "3": "3 heating circuits (Zones 1, 2 & 3)"
+      }
+    },
+    "mixer_module": {
+      "options": {
+        "none": "None",
+        "vr_70": "VR 70 / RED-3 (2 circuits, 52.vr_70)",
+        "vr_71": "VR 71 / FM5 / RED-5 (3 circuits, 26.vr_71)"
       }
     }
   }
