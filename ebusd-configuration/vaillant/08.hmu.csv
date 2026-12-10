@@ -60,7 +60,7 @@ r9;u,,,YieldHwc,cumulative hot water energy yield,,,b51a,05ff3216,ign,,IGN:3,,,,
 r9;u,,,CopHwc,cumulative hot water COP,,,b51a,05ff3217,ign,,IGN:3,,,,value,,UIN,10,,
 r;u,,,YieldCoolingMonth,cooling energy yield this month,,,b51a,05ff322a,ign,,IGN:3,,,,value,,UIN,10,kWh,
 r;u,,,CopCoolingMonth,cooling COP this month,,,b51a,05ff322b,ign,,IGN:3,,,,value,,UIN,10,,
-r9;u,,,YieldCooling,cumulative cooling energy yield,,,b51a,05ff322c,ign,,IGN:3,,,,value,,UIN,10,kWh,
+r9;u,,,YieldCooling,cumulative cooling energy yield,,,b51a,05ff322c,ign,,IGN:3,,,,value,,ULG,,kWh,
 r9;u,,,CopCooling,cumulative cooling COP,,,b51a,05ff322d,ign,,IGN:3,,,,value,,UIN,10,,
 r9;u,,,TotalEnergyUsage,total electrical energy usage,,,b51a,05ff324d,ign,,IGN:3,,,,value,,ULG,,kWh,
 
