@@ -946,6 +946,7 @@ _SECONDARY_ZONE_FAST_SUFFIXES: tuple[tuple[str, str], ...] = (
 
 _SECONDARY_ZONE_SLOW_SUFFIXES: tuple[tuple[str, str], ...] = (
     ("Hc", "CircuitType"),
+    ("Hc", "Status"),
     ("Hc", "HeatCurve"),
     ("Hc", "ExcessTemp"),
     ("Hc", "MinFlowTempDesired"),
@@ -1214,6 +1215,14 @@ HC1_CIRCUIT_TYPE_OPTIONS: list[str] = [
     "hwc",
     "returnincr",
     "pool",
+]
+
+ROOM_ZONE_MAPPING_OPTIONS: list[str] = [
+    "none",
+    "vrc700",
+    "vr91_1",
+    "vr91_2",
+    "vr91_3",
 ]
 
 MULTI_RELAY_SETTING_OPTIONS: list[str] = [

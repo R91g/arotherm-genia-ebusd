@@ -1148,6 +1148,12 @@
       "hc2_circuit_type": {
         "default": "mdi:pipe-valve"
       },
+      "hc2_status": {
+        "default": "mdi:information-outline"
+      },
+      "z2_room_zone_mapping": {
+        "default": "mdi:home-thermometer-outline"
+      },
       "hc2_heat_curve_adaptation": {
         "default": "mdi:chart-line-variant"
       },
@@ -1191,6 +1197,12 @@
       },
       "hc3_circuit_type": {
         "default": "mdi:pipe-valve"
+      },
+      "hc3_status": {
+        "default": "mdi:information-outline"
+      },
+      "z3_room_zone_mapping": {
+        "default": "mdi:home-thermometer-outline"
       },
       "hc3_heat_curve_adaptation": {
         "default": "mdi:chart-line-variant"

@@ -2,13 +2,13 @@ set_weekly_timer:
   name: Set Weekly Schedule Timer (b5 55)
   description: >
     Configures a weekly schedule time slot on the climate controller (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3)
-    for Zone 1 Heating, Domestic Hot Water (DHW), Cooling, Circulation, or Silent Mode. Supports up to 12 daily slots
+    for Zone 1–3 Heating, Domestic Hot Water (DHW), Zone 1–3 Cooling, Circulation, or Silent Mode. Supports up to 12 daily slots
     for heating, cooling, and silent mode, and up to 3 daily slots for DHW and circulation, plus deleting individual
     slots or clearing the entire day.
   fields:
     circuit_type:
       name: Circuit Type
-      description: "Schedule circuit to modify: 'heating' (Zone 1 Heating), 'dhw' (Domestic Hot Water), 'cooling' (Cooling), 'circulation' (Circulation), or 'silent' (Silent Mode)."
+      description: "Schedule circuit to modify: 'heating' (Z1Timer), 'heating_z2' (Z2Timer), 'heating_z3' (Z3Timer), 'dhw' (HwcTimer), 'cooling' (CoolingTimer), 'cooling_z2' (Z2CoolingTimer), 'cooling_z3' (Z3CoolingTimer), 'circulation' (CirculationTimer), or 'silent' (SilentTimer)."
       required: true
       example: "dhw"
       selector:
@@ -505,13 +505,13 @@ read_time_program:
   name: Read Weekly Time Program
   description: >
     Reads the full 7-day weekly schedule for a controller time program
-    (Z1Timer, HwcTimer, CoolingTimer, CirculationTimer, or SilentTimer),
+    (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer, or SilentTimer),
     hydrating missing slots from the eBUS when needed and returning structured JSON
     compatible with schedule UI cards (e.g. ebusd-time-program).
   fields:
     program:
       name: Time Program
-      description: "Controller time program prefix: 'Z1Timer', 'HwcTimer', 'CoolingTimer', 'CirculationTimer', or 'SilentTimer'."
+      description: "Controller time program prefix: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer', or 'SilentTimer'."
       required: true
       example: "Z1Timer"
       selector:
@@ -552,7 +552,7 @@ write_time_program:
   fields:
     program:
       name: Time Program
-      description: "Controller time program prefix: 'Z1Timer', 'HwcTimer', 'CoolingTimer', 'CirculationTimer', or 'SilentTimer'."
+      description: "Controller time program prefix: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer', or 'SilentTimer'."
       required: true
       example: "Z1Timer"
       selector:
@@ -602,7 +602,7 @@ write_time_program:
               value: "sunday"
     slots:
       name: Time Slots
-      description: "List of time slots ({start, end, temperature?}) in HH:MM format (up to 12 for Z1Timer/CoolingTimer/SilentTimer, up to 3 for HwcTimer/CirculationTimer). Pass an empty list [] to clear the day."
+      description: "List of time slots ({start, end, temperature?}) in HH:MM format (up to 12 for Z1Timer/Z2Timer/Z3Timer/CoolingTimer/Z2CoolingTimer/Z3CoolingTimer/SilentTimer, up to 3 for HwcTimer/CirculationTimer). Pass an empty list [] to clear the day."
       required: true
       example:
         - start: "14:00"

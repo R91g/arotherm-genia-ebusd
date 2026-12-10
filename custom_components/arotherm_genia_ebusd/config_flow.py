@@ -70,7 +70,6 @@ from .const import (
     INDOOR_MODELS_SAUNIER,
     MANUFACTURER_VAILLANT,
     MANUFACTURERS,
-    MIXER_MODULE_NONE,
     MIXER_MODULE_VR70,
     MIXER_MODULES,
     OUTDOOR_MODELS_BY_MANUFACTURER,
@@ -622,48 +621,12 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
         if default_indoor not in indoor_models:
             default_indoor = indoor_models[0]
 
-        needs_probe = (
-            CONF_MIXER_MODULE not in entry.data and CONF_HAS_VR70 not in entry.data
-        ) or CONF_HEATING_CIRCUITS not in entry.data
-        detected_hw: EbusdBusHardware | None = None
-        if needs_probe:
-            existing_host = (
-                str(entry.options.get(CONF_EBUSD_TCP_HOST) or "").strip() or None
-            )
-            existing_port = int(
-                entry.options.get(CONF_EBUSD_TCP_PORT, DEFAULT_EBUSD_TCP_PORT)
-                or DEFAULT_EBUSD_TCP_PORT
-            )
-            detected_hw = await self._async_detect_bus_hardware_once(
-                configured_host=existing_host,
-                port=existing_port,
-            )
-
-        if CONF_MIXER_MODULE in entry.data or CONF_HAS_VR70 in entry.data:
-            default_mixer = resolve_mixer_module(entry.data)
-            if (
-                CONF_MIXER_MODULE not in entry.data
-                and default_mixer == MIXER_MODULE_NONE
-                and detected_hw is not None
-                and detected_hw.mixer_module in MIXER_MODULES
-            ):
-                default_mixer = str(detected_hw.mixer_module)
-        elif detected_hw is not None and detected_hw.mixer_module in MIXER_MODULES:
-            default_mixer = str(detected_hw.mixer_module)
-        elif detected_hw is not None and detected_hw.has_vr70 is True:
-            default_mixer = MIXER_MODULE_VR70
-        else:
-            default_mixer = DEFAULT_MIXER_MODULE
-
-        if CONF_HEATING_CIRCUITS in entry.data:
-            default_circuits = resolve_heating_circuits(entry.data)
-        elif (
-            detected_hw is not None
-            and detected_hw.heating_circuits in SUPPORTED_HEATING_CIRCUITS
-        ):
-            default_circuits = detected_hw.heating_circuits
-        else:
-            default_circuits = DEFAULT_HEATING_CIRCUITS
+        # Never auto-probe or auto-bump heating_circuits / mixer_module during Reconfigure:
+        # existing entries (including v1.4.1 upgrades without CONF_HEATING_CIRCUITS) must
+        # keep their configured single-zone/mixer defaults with zero active bus read traffic
+        # unless the user explicitly changes the selector.
+        default_mixer = resolve_mixer_module(entry.data)
+        default_circuits = resolve_heating_circuits(entry.data)
 
         schema = vol.Schema(
             {

@@ -125,6 +125,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             (CIRCUIT_BASS3, f"{z}CoolingTemp"),
             (CIRCUIT_BASS3, f"{z}CoolingTempDesired"),
             (CIRCUIT_BASS3, f"{hc}PumpStatus"),
+            (CIRCUIT_BASS3, f"{hc}CoolingEnabled"),
             (CIRCUIT_BASS3, "CoolingReleaseStatus"),
             (CIRCUIT_BASS3, "CoolingStartDate"),
             (CIRCUIT_BASS3, "CoolingEndDate"),
@@ -153,6 +154,8 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                     (CALC_CIRCUIT, "QuickVetoRemaining"),
                 ]
             )
+        else:
+            subscriptions.append((CALC_CIRCUIT, f"Z{zone}QuickVetoRemaining"))
 
         super().__init__(
             coordinator=coordinator,
@@ -219,8 +222,32 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         return self.coordinator.is_cooling_active(zone=self._zone)
 
     def _is_cooling_veto_active_for_zone(self) -> bool:
-        """Return True if Zone 1 cooling quick veto is active."""
-        return self._zone == 1 and self.coordinator.cooling_quick_veto_active
+        """Return True if cooling quick veto is active for this zone."""
+        if hasattr(self.coordinator, "is_cooling_quick_veto_active"):
+            return self.coordinator.is_cooling_quick_veto_active(self._zone)
+        return self._zone == 1 and bool(
+            getattr(self.coordinator, "cooling_quick_veto_active", False)
+        )
+
+    def _get_cooling_veto_target_temp_for_zone(self) -> float | None:
+        """Return active cooling quick veto target temperature for this zone."""
+        if hasattr(self.coordinator, "get_cooling_quick_veto_target_temp"):
+            return self.coordinator.get_cooling_quick_veto_target_temp(self._zone)
+        return (
+            getattr(self.coordinator, "cooling_quick_veto_target_temp", None)
+            if self._zone == 1
+            else None
+        )
+
+    def _get_pre_cooling_veto_temp_for_zone(self) -> float | None:
+        """Return pre-veto cooling target temperature for this zone."""
+        if hasattr(self.coordinator, "get_pre_cooling_veto_temp"):
+            return self.coordinator.get_pre_cooling_veto_temp(self._zone)
+        return (
+            getattr(self.coordinator, "pre_cooling_veto_temp", None)
+            if self._zone == 1
+            else None
+        )
 
     def _any_other_zone_cooling(self) -> bool:
         """Return True if another configured heating zone is currently in cooling mode."""
@@ -436,11 +463,10 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         if current_preset == PRESET_VENTILATION:
             return None
 
-        if (
-            self._is_cooling_veto_active_for_zone()
-            and self.coordinator.cooling_quick_veto_target_temp is not None
-        ):
-            return self.coordinator.cooling_quick_veto_target_temp
+        if self._is_cooling_veto_active_for_zone():
+            veto_target = self._get_cooling_veto_target_temp_for_zone()
+            if veto_target is not None:
+                return veto_target
 
         if self._is_cooling_active():
             val = self.coordinator.get_float(
@@ -795,15 +821,16 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         z_status = (
             self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}Status", "value") or ""
         ).lower()
-        return (
-            sf_mode == "veto"
-            or z_status == "veto"
-            or (
+        tracked = (
+            self.coordinator.is_heating_veto_tracked(self._zone)
+            if hasattr(self.coordinator, "is_heating_veto_tracked")
+            else (
                 self._zone == 1
                 and getattr(self.coordinator, "_heating_veto_end_time", None)
                 is not None
             )
         )
+        return sf_mode == "veto" or z_status == "veto" or tracked
 
     async def _async_clear_active_vetos(
         self,
@@ -813,37 +840,67 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         restore_cooling_temp: bool,
     ) -> bool:
         """Cancel any active or pending cooling/heating quick veto and reset boost memory."""
-        if self._zone != 1:
-            if self._is_heating_veto_active():
+        pending_cv = (
+            self.coordinator.is_pending_cooling_veto_restore(self._zone)
+            if hasattr(self.coordinator, "is_pending_cooling_veto_restore")
+            else (
+                self._zone == 1
+                and bool(
+                    getattr(self.coordinator, "pending_cooling_veto_restore", False)
+                )
+            )
+        )
+        was_cooling_veto = self._is_cooling_veto_active_for_zone() or pending_cv
+        if was_cooling_veto:
+            if self._zone == 1:
+                await self.coordinator.async_cancel_cooling_quick_veto(
+                    restore=restore_cooling_opmode,
+                    restore_temp=restore_cooling_temp,
+                )
+            else:
+                await self.coordinator.async_cancel_cooling_quick_veto(
+                    restore=restore_cooling_opmode,
+                    restore_temp=restore_cooling_temp,
+                    zone=self._zone,
+                )
+
+        pending_hv = (
+            self.coordinator.is_pending_heating_veto_restore(self._zone)
+            if hasattr(self.coordinator, "is_pending_heating_veto_restore")
+            else (
+                self._zone == 1
+                and bool(
+                    getattr(self.coordinator, "pending_heating_veto_restore", False)
+                )
+            )
+        )
+        if self._is_heating_veto_active():
+            if self._zone == 1:
+                await self.coordinator.async_cancel_quick_veto(
+                    restore_opmode=restore_heating_opmode
+                )
+            else:
                 await self.coordinator.async_cancel_zone_quick_veto(
                     zone=self._zone,
                     restore_opmode=restore_heating_opmode,
                 )
-                await asyncio.sleep(0.3)
-            self._pre_boost_hvac_mode = None
-            self._pre_boost_preset_mode = None
-            return False
-
-        was_cooling_veto = self.coordinator.cooling_quick_veto_active or bool(
-            getattr(self.coordinator, "pending_cooling_veto_restore", False)
-        )
-        if was_cooling_veto:
-            await self.coordinator.async_cancel_cooling_quick_veto(
-                restore=restore_cooling_opmode,
-                restore_temp=restore_cooling_temp,
-            )
-
-        if self._is_heating_veto_active():
-            await self.coordinator.async_cancel_quick_veto(
-                restore_opmode=restore_heating_opmode
-            )
             await asyncio.sleep(0.3)
-        elif getattr(self.coordinator, "pending_heating_veto_restore", False):
+        elif pending_hv:
             if restore_heating_opmode:
-                await self.coordinator.async_cancel_quick_veto(restore_opmode=True)
+                if self._zone == 1:
+                    await self.coordinator.async_cancel_quick_veto(restore_opmode=True)
+                else:
+                    await self.coordinator.async_cancel_zone_quick_veto(
+                        zone=self._zone, restore_opmode=True
+                    )
                 await asyncio.sleep(0.3)
             elif hasattr(self.coordinator, "async_discard_pending_heating_restore"):
-                await self.coordinator.async_discard_pending_heating_restore()
+                if self._zone == 1:
+                    await self.coordinator.async_discard_pending_heating_restore()
+                else:
+                    await self.coordinator.async_discard_pending_heating_restore(
+                        zone=self._zone
+                    )
 
         self._pre_boost_hvac_mode = None
         self._pre_boost_preset_mode = None
@@ -1009,19 +1066,29 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
         if self._is_cooling_active():
             if self._is_cooling_veto_active_for_zone():
-                await self.coordinator.async_update_cooling_quick_veto_temperature(
-                    temp_val
-                )
+                if self._zone == 1:
+                    await self.coordinator.async_update_cooling_quick_veto_temperature(
+                        temp_val
+                    )
+                else:
+                    await self.coordinator.async_update_cooling_quick_veto_temperature(
+                        temp_val, zone=self._zone
+                    )
                 return
 
             cool_mode, _ = self._read_modes()
-            if cool_mode == "auto" and self._zone == 1:
+            if cool_mode == "auto":
                 if self._pre_boost_hvac_mode is None:
                     self._pre_boost_hvac_mode = self.hvac_mode
                     self._pre_boost_preset_mode = PRESET_COMFORT
-                await self.coordinator.async_set_cooling_quick_veto(
-                    temperature=temp_val
-                )
+                if self._zone == 1:
+                    await self.coordinator.async_set_cooling_quick_veto(
+                        temperature=temp_val
+                    )
+                else:
+                    await self.coordinator.async_set_cooling_quick_veto(
+                        temperature=temp_val, zone=self._zone
+                    )
                 return
 
             self._saved_cooling_target = temp_val
@@ -1123,15 +1190,27 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             self._pre_boost_hvac_mode = self.hvac_mode
             self._pre_boost_preset_mode = current_preset
 
-            if self._zone == 1 and self._is_cooling_active():
-                await self.coordinator.async_set_cooling_quick_veto()
+            hc_cooling_disabled = (
+                self.coordinator.get_str(
+                    CIRCUIT_BASS3, f"{self._hc}CoolingEnabled", "value"
+                )
+                or ""
+            ).strip().lower() in ("off", "0", "no", "false")
+            if self._is_cooling_active():
+                if self._zone == 1:
+                    await self.coordinator.async_set_cooling_quick_veto()
+                else:
+                    await self.coordinator.async_set_cooling_quick_veto(zone=self._zone)
             elif (
-                self._zone == 1
-                and self.hvac_mode == HVACMode.OFF
+                self.hvac_mode == HVACMode.OFF
                 and self._active_season == SEASON_COOLING
+                and not hc_cooling_disabled
             ):
                 await self._async_ensure_cooling_lock_open()
-                await self.coordinator.async_set_cooling_quick_veto()
+                if self._zone == 1:
+                    await self.coordinator.async_set_cooling_quick_veto()
+                else:
+                    await self.coordinator.async_set_cooling_quick_veto(zone=self._zone)
             elif self._zone == 1:
                 await self.coordinator.async_set_quick_veto()
             else:
@@ -1139,7 +1218,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             return
 
         # Clear any active quick veto before applying the new preset
-        pre_cool_temp = getattr(self.coordinator, "pre_cooling_veto_temp", None)
+        pre_cool_temp = self._get_pre_cooling_veto_temp_for_zone()
         was_cooling_veto = await self._async_clear_active_vetos(
             restore_heating_opmode=False,
             restore_cooling_opmode=False,
@@ -1155,19 +1234,21 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 "night",
             )
             if (
-                self._zone == 1
-                and in_cooling
+                in_cooling
                 and was_cooling_veto
                 and hasattr(self.coordinator, "schedule_cooling_desired_refresh")
             ):
-                self.coordinator.schedule_cooling_desired_refresh()
+                if self._zone == 1:
+                    self.coordinator.schedule_cooling_desired_refresh()
+                else:
+                    self.coordinator.schedule_cooling_desired_refresh(zone=self._zone)
         elif preset_mode == PRESET_MANUAL:
             await self.coordinator.async_write_parameter(
                 CIRCUIT_BASS3,
                 f"{self._z}OpModeCooling" if in_cooling else f"{self._z}OpMode",
                 "day",
             )
-            if self._zone == 1 and in_cooling and was_cooling_veto:
+            if in_cooling and was_cooling_veto:
                 restore_desired = (
                     pre_cool_temp
                     if pre_cool_temp is not None
@@ -1175,7 +1256,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 )
                 await asyncio.sleep(0.3)
                 await self.coordinator.async_write_parameter(
-                    CIRCUIT_BASS3, "Z1CoolingTempDesired", restore_desired
+                    CIRCUIT_BASS3, f"{self._z}CoolingTempDesired", restore_desired
                 )
         elif preset_mode == PRESET_COMFORT:
             await self.coordinator.async_write_parameter(
@@ -1184,12 +1265,14 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 "auto",
             )
             if (
-                self._zone == 1
-                and in_cooling
+                in_cooling
                 and was_cooling_veto
                 and hasattr(self.coordinator, "schedule_cooling_desired_refresh")
             ):
-                self.coordinator.schedule_cooling_desired_refresh()
+                if self._zone == 1:
+                    self.coordinator.schedule_cooling_desired_refresh()
+                else:
+                    self.coordinator.schedule_cooling_desired_refresh(zone=self._zone)
 
     async def async_turn_on(self) -> None:
         """Turn the climate entity on (restores previous active season, defaulting to HEAT)."""

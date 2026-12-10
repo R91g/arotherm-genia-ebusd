@@ -669,42 +669,89 @@ class SaunierGeniaNumber(SaunierGeniaEntity, NumberEntity):
         ):
             await self.coordinator.async_cancel_dhw_boost_tracking(float(payload_val))
 
-        if (
-            self.entity_description.message == "Z1QuickVetoDuration"
-            and self.coordinator.cooling_quick_veto_active
-        ):
-            await self.coordinator.async_write_parameter(
-                self.entity_description.circuit,
-                self.entity_description.message,
-                payload_val,
+        msg_name = self.entity_description.message
+        veto_dur_zone: int | None = (
+            int(msg_name[1])
+            if msg_name
+            in (
+                "Z1QuickVetoDuration",
+                "Z2QuickVetoDuration",
+                "Z3QuickVetoDuration",
             )
-            if self.coordinator.cooling_quick_veto_target_temp is not None:
-                await self.coordinator.async_set_cooling_quick_veto(
-                    temperature=self.coordinator.cooling_quick_veto_target_temp,
-                    duration=float(payload_val),
+            else None
+        )
+
+        if veto_dur_zone is not None:
+            is_cv_active = (
+                self.coordinator.is_cooling_quick_veto_active(veto_dur_zone)
+                if hasattr(self.coordinator, "is_cooling_quick_veto_active")
+                else (veto_dur_zone == 1 and self.coordinator.cooling_quick_veto_active)
+            )
+            if is_cv_active:
+                await self.coordinator.async_write_parameter(
+                    self.entity_description.circuit,
+                    msg_name,
+                    payload_val,
                 )
-            else:
-                await self.coordinator.async_refresh_cooling_veto_duration(
-                    float(payload_val)
+                cv_target = (
+                    self.coordinator.get_cooling_quick_veto_target_temp(veto_dur_zone)
+                    if hasattr(self.coordinator, "get_cooling_quick_veto_target_temp")
+                    else (
+                        self.coordinator.cooling_quick_veto_target_temp
+                        if veto_dur_zone == 1
+                        else None
+                    )
                 )
-            return
+                if cv_target is not None:
+                    if veto_dur_zone == 1:
+                        await self.coordinator.async_set_cooling_quick_veto(
+                            temperature=cv_target,
+                            duration=float(payload_val),
+                        )
+                    else:
+                        await self.coordinator.async_set_cooling_quick_veto(
+                            temperature=cv_target,
+                            duration=float(payload_val),
+                            zone=veto_dur_zone,
+                        )
+                elif veto_dur_zone == 1:
+                    await self.coordinator.async_refresh_cooling_veto_duration(
+                        float(payload_val)
+                    )
+                else:
+                    await self.coordinator.async_refresh_cooling_veto_duration(
+                        float(payload_val),
+                        zone=veto_dur_zone,
+                    )
+                return
 
         await self.coordinator.async_write_parameter(
             self.entity_description.circuit,
-            self.entity_description.message,
+            msg_name,
             payload_val,
         )
-        if (
-            self.entity_description.message == "Z1QuickVetoDuration"
-            and await self.coordinator.async_confirm_heating_veto_active()
-        ):
-            await asyncio.sleep(0.3)
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "Z1SFMode", "veto"
+        if veto_dur_zone is not None:
+            hv_active = (
+                await self.coordinator.async_confirm_heating_veto_active()
+                if veto_dur_zone == 1
+                else await self.coordinator.async_confirm_heating_veto_active(
+                    veto_dur_zone
+                )
             )
-            await self.coordinator.async_refresh_heating_veto_duration(
-                float(payload_val)
-            )
+            if hv_active:
+                await asyncio.sleep(0.3)
+                await self.coordinator.async_write_parameter(
+                    CIRCUIT_BASS3, f"Z{veto_dur_zone}SFMode", "veto"
+                )
+                if veto_dur_zone == 1:
+                    await self.coordinator.async_refresh_heating_veto_duration(
+                        float(payload_val)
+                    )
+                else:
+                    await self.coordinator.async_refresh_heating_veto_duration(
+                        float(payload_val),
+                        zone=veto_dur_zone,
+                    )
 
 
 class _SaunierGeniaBoostDeltaNumber(SaunierGeniaEntity, RestoreNumber):

@@ -97,6 +97,12 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
         description: SaunierGeniaSensorEntityDescription,
     ) -> None:
         """Initialize the sensor entity."""
+        raw_hc = getattr(coordinator, "heating_circuits", 1)
+        hc_count = (
+            max(1, min(3, raw_hc))
+            if isinstance(raw_hc, int) and not isinstance(raw_hc, bool)
+            else 1
+        )
         subs = [(description.circuit, description.message)]
         if description.fallback_circuit and description.fallback_message:
             subs.append((description.fallback_circuit, description.fallback_message))
@@ -109,17 +115,29 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
         elif description.key == "z2_quick_veto_remaining_time":
             subs.extend(
                 [
+                    (CALC_CIRCUIT, "Z2QuickVetoRemaining"),
                     (CIRCUIT_BASS3, "Z2SFMode"),
                     (CIRCUIT_BASS3, "Z2Status"),
+                    (CIRCUIT_BASS3, "Z2QuickVetoDuration"),
+                    (CIRCUIT_BASS3, "Z2QuickVetoTemp"),
                     (CIRCUIT_BASS3, "Z2QuickVetoEndDate"),
+                    (CIRCUIT_BASS3, "Z2CoolingTempDesired"),
+                    (CIRCUIT_BASS3, "Z2CoolingManualTemp"),
+                    (CIRCUIT_BASS3, "Z2OpModeCooling"),
                 ]
             )
         elif description.key == "z3_quick_veto_remaining_time":
             subs.extend(
                 [
+                    (CALC_CIRCUIT, "Z3QuickVetoRemaining"),
                     (CIRCUIT_BASS3, "Z3SFMode"),
                     (CIRCUIT_BASS3, "Z3Status"),
+                    (CIRCUIT_BASS3, "Z3QuickVetoDuration"),
+                    (CIRCUIT_BASS3, "Z3QuickVetoTemp"),
                     (CIRCUIT_BASS3, "Z3QuickVetoEndDate"),
+                    (CIRCUIT_BASS3, "Z3CoolingTempDesired"),
+                    (CIRCUIT_BASS3, "Z3CoolingManualTemp"),
+                    (CIRCUIT_BASS3, "Z3OpModeCooling"),
                 ]
             )
         elif description.key == "holiday_duration_remaining":
@@ -137,13 +155,19 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                 [
                     (CIRCUIT_BASS3, "CoolingStartDate"),
                     (CIRCUIT_BASS3, "CoolingReleaseStatus"),
-                    (CIRCUIT_BASS3, "Z1OpModeCooling"),
+                    *(
+                        (CIRCUIT_BASS3, f"Z{z}OpModeCooling")
+                        for z in range(1, hc_count + 1)
+                    ),
                 ]
             )
         elif description.key == "vwzio_secondary_circuit_status":
             subs.extend(
                 [
-                    (CIRCUIT_BASS3, "Hc1PumpStatus"),
+                    *(
+                        (CIRCUIT_BASS3, f"Hc{z}PumpStatus")
+                        for z in range(1, hc_count + 1)
+                    ),
                     (CIRCUIT_BASS3, "CoolingReleaseStatus"),
                 ]
             )
@@ -328,6 +352,13 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             )
         if val_float is not None:
             return val_float
+
+        if (
+            desc.device_class == SensorDeviceClass.TEMPERATURE
+            or desc.state_class is not None
+            or desc.native_unit_of_measurement is not None
+        ):
+            return None
 
         return self.coordinator.get_field(desc.circuit, desc.message, desc.field)
 

@@ -557,28 +557,26 @@ async def _async_tcp_read_single_line(
 
 
 def _is_circuit_type_active(raw_value: str | None) -> bool | None:
-    """Return True if an Hc*CircuitType response denotes an active circuit, False if inactive, None if unknown."""
+    """Return True if an Hc*CircuitType response denotes an active heating zone (mixer/fixed), False if inactive/non-zone, None if unknown."""
     if not raw_value:
         return None
     low = raw_value.strip().lower()
     if low.startswith("err:"):
         return None
     first_token = low.split(";", 1)[0].strip()
-    if first_token in ("inactive", "0"):
-        return False
+    if first_token in ("mixer", "fixed", "1", "2"):
+        return True
     if first_token in (
-        "mixer",
-        "fixed",
+        "inactive",
         "hwc",
         "returnincr",
         "pool",
-        "1",
-        "2",
+        "0",
         "3",
         "4",
         "5",
     ):
-        return True
+        return False
     return None
 
 
@@ -587,21 +585,21 @@ async def _async_probe_active_heating_circuits(
     writer: asyncio.StreamWriter,
     timeout: float,
 ) -> int | None:
-    """Probe Hc2CircuitType (and Hc3CircuitType if Hc2 is active) over an open eBUSd TCP session."""
+    """Probe Hc2CircuitType and Hc3CircuitType over an open eBUSd TCP session."""
     hc2_raw = await _async_tcp_read_single_line(
         reader, writer, "read Hc2CircuitType", timeout
     )
     hc2_active = _is_circuit_type_active(hc2_raw)
     if hc2_active is None:
         return None
-    if not hc2_active:
-        return 1
 
     hc3_raw = await _async_tcp_read_single_line(
         reader, writer, "read Hc3CircuitType", timeout
     )
     hc3_active = _is_circuit_type_active(hc3_raw)
-    return 3 if hc3_active is True else 2
+    if hc3_active is True:
+        return 3
+    return 2 if hc2_active is True else 1
 
 
 async def async_probe_ebusd_bus_hardware(

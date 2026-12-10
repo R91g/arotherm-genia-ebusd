@@ -1402,6 +1402,19 @@
           "pool": "Schwimmbad"
         }
       },
+      "hc2_status": {
+        "name": "Heizkreis 2 Statuscode"
+      },
+      "z2_room_zone_mapping": {
+        "name": "Zone 2 Raumfühler-Zuordnung",
+        "state": {
+          "none": "Keine",
+          "vrc700": "Hauptregler (VRC 720 / MiPro Sense)",
+          "vr91_1": "Fernbedienung 1 (VR 92 / MiPro Sense R #1)",
+          "vr91_2": "Fernbedienung 2 (VR 92 / MiPro Sense R #2)",
+          "vr91_3": "Fernbedienung 3 (VR 92 / MiPro Sense R #3)"
+        }
+      },
       "hc2_heat_curve_adaptation": {
         "name": "Heizkurven-Adaption (Heizkreis 2)"
       },
@@ -1452,6 +1465,19 @@
           "hwc": "Warmwasser",
           "returnincr": "Rücklaufanhebung",
           "pool": "Schwimmbad"
+        }
+      },
+      "hc3_status": {
+        "name": "Heizkreis 3 Statuscode"
+      },
+      "z3_room_zone_mapping": {
+        "name": "Zone 3 Raumfühler-Zuordnung",
+        "state": {
+          "none": "Keine",
+          "vrc700": "Hauptregler (VRC 720 / MiPro Sense)",
+          "vr91_1": "Fernbedienung 1 (VR 92 / MiPro Sense R #1)",
+          "vr91_2": "Fernbedienung 2 (VR 92 / MiPro Sense R #2)",
+          "vr91_3": "Fernbedienung 3 (VR 92 / MiPro Sense R #3)"
         }
       },
       "hc3_heat_curve_adaptation": {
@@ -1754,11 +1780,11 @@
     },
     "read_time_program": {
       "name": "Wochenzeitprogramm lesen",
-      "description": "Liest den vollständigen 7-Tage-Wochenzeitplan eines Regler-Zeitprogramms (Z1Timer, HwcTimer, CoolingTimer, CirculationTimer oder SilentTimer), liest fehlende Zeitfenster bei Bedarf vom eBUS nach und gibt strukturiertes JSON für Zeitplan-Karten zurück.",
+      "description": "Liest den vollständigen 7-Tage-Wochenzeitplan eines Regler-Zeitprogramms (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer oder SilentTimer), liest fehlende Zeitfenster bei Bedarf vom eBUS nach und gibt strukturiertes JSON für Zeitplan-Karten zurück.",
       "fields": {
         "program": {
           "name": "Zeitprogramm",
-          "description": "Präfix des Regler-Zeitprogramms: 'Z1Timer', 'HwcTimer', 'CoolingTimer', 'CirculationTimer' oder 'SilentTimer'."
+          "description": "Präfix des Regler-Zeitprogramms: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' oder 'SilentTimer'."
         },
         "entry_id": {
           "name": "Konfigurationseintrags-ID (Optional)",
@@ -1772,7 +1798,7 @@
       "fields": {
         "program": {
           "name": "Zeitprogramm",
-          "description": "Präfix des Regler-Zeitprogramms: 'Z1Timer', 'HwcTimer', 'CoolingTimer', 'CirculationTimer' oder 'SilentTimer'."
+          "description": "Präfix des Regler-Zeitprogramms: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' oder 'SilentTimer'."
         },
         "days": {
           "name": "Wochentage",

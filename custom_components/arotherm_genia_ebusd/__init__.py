@@ -48,6 +48,7 @@ from .const import (
     DEFAULT_HOLIDAY_TEMP,
     DEFAULT_MAX_TIMER_SLOTS,
     DEPRECATED_UNIQUE_ID_SUFFIXES,
+    DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
     MAX_SLOTS_BY_TIMER_PREFIX,
@@ -76,6 +77,7 @@ from .const import (
 )
 from .coordinator import SaunierGeniaCoordinator
 from .ebusd_tcp import async_open_ebusd_tcp_connection
+from .entity import build_device_info
 from .time_programs import (
     READ_TIME_PROGRAM_SCHEMA,
     WRITE_TIME_PROGRAM_SCHEMA,
@@ -368,6 +370,99 @@ def _async_migrate_legacy_device_names(hass: HomeAssistant, entry: ConfigEntry) 
             dev_reg.async_update_device(device_entry.id, name=new_name)
 
 
+def _async_cleanup_unconfigured_hardware_registry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: SaunierGeniaCoordinator,
+) -> None:
+    """Purge orphan Z2/Z3/VR70/VR71 entities and mixer device when circuits or modules are removed."""
+    ent_reg = er.async_get(hass)
+    removed_prefixes: list[str] = []
+    if coordinator.heating_circuits < 3:
+        removed_prefixes.extend(
+            (
+                "climate_zone_3",
+                "calendar_z3",
+                "bass3_z3",
+                "bass3_hc3",
+                "binary_bass3_z3",
+                "binary_bass3_hc3",
+                "number_bass3_z3",
+                "number_bass3_hc3",
+                "select_bass3_z3",
+                "select_bass3_hc3",
+                "switch_bass3_z3",
+                "switch_bass3_hc3",
+            )
+        )
+    if coordinator.heating_circuits < 2:
+        removed_prefixes.extend(
+            (
+                "climate_zone_2",
+                "calendar_z2",
+                "bass3_z2",
+                "bass3_hc2",
+                "binary_bass3_z2",
+                "binary_bass3_hc2",
+                "number_bass3_z2",
+                "number_bass3_hc2",
+                "select_bass3_z2",
+                "select_bass3_hc2",
+                "switch_bass3_z2",
+                "switch_bass3_hc2",
+            )
+        )
+    if not coordinator.has_vr70:
+        removed_prefixes.extend(("vr_70_", "binary_vr_70_"))
+    if not coordinator.has_vr71:
+        removed_prefixes.extend(("vr_71_", "binary_vr_71_"))
+
+    prefix_tuple = tuple(removed_prefixes)
+    entry_prefix = f"{entry.entry_id}_".lower()
+    if prefix_tuple:
+        for reg_entry in list(
+            er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+        ):
+            uid_low = (reg_entry.unique_id or "").lower()
+            if not uid_low.startswith(entry_prefix):
+                continue
+            suffix = uid_low[len(entry_prefix) :]
+            if suffix.startswith(prefix_tuple):
+                _LOGGER.info(
+                    "Removing unconfigured multi-zone/mixer entity %s (unique_id=%s)",
+                    reg_entry.entity_id,
+                    reg_entry.unique_id,
+                )
+                ent_reg.async_remove(reg_entry.entity_id)
+
+    dev_reg = dr.async_get(hass)
+    mixer_identifier = (DOMAIN, f"{entry.entry_id}_{DEVICE_MIXER_MODULE}")
+    mixer_device = dev_reg.async_get_device(identifiers={mixer_identifier})
+    if mixer_device is not None:
+        if not coordinator.has_vr70 and not coordinator.has_vr71:
+            _LOGGER.info(
+                "Removing unconfigured mixer module device %s (device_id=%s)",
+                mixer_device.name,
+                mixer_device.id,
+            )
+            dev_reg.async_remove_device(mixer_device.id)
+        else:
+            dev_info = build_device_info(coordinator, DEVICE_MIXER_MODULE)
+            update_kwargs: dict[str, Any] = {}
+            new_model = dev_info.get("model")
+            if new_model and new_model != mixer_device.model:
+                update_kwargs["model"] = new_model
+            new_name = dev_info.get("name")
+            if (
+                mixer_device.name_by_user is None
+                and new_name
+                and new_name != mixer_device.name
+            ):
+                update_kwargs["name"] = new_name
+            if update_kwargs:
+                dev_reg.async_update_device(mixer_device.id, **update_kwargs)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Saunier Duval GeniaAir Max ES & MiPro Sense from a config entry."""
     # 1. Initialize and connect the centralized eBUSd MQTT coordinator
@@ -376,8 +471,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
-    # 2. Clean up deprecated b5 16 entities before forwarding platform setups
+    # 2. Clean up deprecated b5 16 entities and unconfigured multi-zone/mixer hardware before forwarding setups
     _async_cleanup_deprecated_entities(hass, entry)
+    _async_cleanup_unconfigured_hardware_registry(hass, entry, coordinator)
     _async_migrate_legacy_device_names(hass, entry)
     _async_sync_tcp_diagnostic_entities(hass, entry, reload_on_change=False)
     _async_sync_schedule_calendar_entities(hass, entry, reload_on_change=False)

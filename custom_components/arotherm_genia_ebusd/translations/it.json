@@ -1402,6 +1402,19 @@
           "pool": "Piscina"
         }
       },
+      "hc2_status": {
+        "name": "Codice stato Circuito di riscaldamento 2"
+      },
+      "z2_room_zone_mapping": {
+        "name": "Assegnazione sonda ambiente (Zona 2)",
+        "state": {
+          "none": "Nessuna",
+          "vrc700": "Regolatore principale (VRC 720 / MiPro Sense)",
+          "vr91_1": "Comando remoto 1 (VR 92 / MiPro Sense R #1)",
+          "vr91_2": "Comando remoto 2 (VR 92 / MiPro Sense R #2)",
+          "vr91_3": "Comando remoto 3 (VR 92 / MiPro Sense R #3)"
+        }
+      },
       "hc2_heat_curve_adaptation": {
         "name": "Adattamento curva climatica (Circuito 2)"
       },
@@ -1452,6 +1465,19 @@
           "hwc": "ACS",
           "returnincr": "Innalzamento ritorno",
           "pool": "Piscina"
+        }
+      },
+      "hc3_status": {
+        "name": "Codice stato Circuito di riscaldamento 3"
+      },
+      "z3_room_zone_mapping": {
+        "name": "Assegnazione sonda ambiente (Zona 3)",
+        "state": {
+          "none": "Nessuna",
+          "vrc700": "Regolatore principale (VRC 720 / MiPro Sense)",
+          "vr91_1": "Comando remoto 1 (VR 92 / MiPro Sense R #1)",
+          "vr91_2": "Comando remoto 2 (VR 92 / MiPro Sense R #2)",
+          "vr91_3": "Comando remoto 3 (VR 92 / MiPro Sense R #3)"
         }
       },
       "hc3_heat_curve_adaptation": {
@@ -1754,11 +1780,11 @@
     },
     "read_time_program": {
       "name": "Leggi programma orario settimanale",
-      "description": "Legge l'intera programmazione settimanale di 7 giorni per un programma orario della centralina (Z1Timer, HwcTimer, CoolingTimer, CirculationTimer o SilentTimer), recuperando eventuali fasce mancanti dal bus eBUS e restituendo un JSON strutturato compatibile con le schede UI delle programmazioni.",
+      "description": "Legge l'intera programmazione settimanale di 7 giorni per un programma orario della centralina (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer o SilentTimer), recuperando eventuali fasce mancanti dal bus eBUS e restituendo un JSON strutturato compatibile con le schede UI delle programmazioni.",
       "fields": {
         "program": {
           "name": "Programma orario",
-          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'HwcTimer', 'CoolingTimer', 'CirculationTimer' o 'SilentTimer'."
+          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' o 'SilentTimer'."
         },
         "entry_id": {
           "name": "ID voce di configurazione (Opzionale)",
@@ -1772,7 +1798,7 @@
       "fields": {
         "program": {
           "name": "Programma orario",
-          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'HwcTimer', 'CoolingTimer', 'CirculationTimer' o 'SilentTimer'."
+          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' o 'SilentTimer'."
         },
         "days": {
           "name": "Giorni della settimana",

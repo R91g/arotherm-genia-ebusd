@@ -15,6 +15,7 @@ Entity Organization & Device Architecture:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -71,6 +72,7 @@ from .const import (
     MULTI_INPUT_SETTING_OPTIONS,
     MULTI_RELAY_SETTING_OPTIONS,
     OUTDOOR_CIRCUITS,
+    ROOM_ZONE_MAPPING_OPTIONS,
     SENTINEL_HEATING_THRESHOLD,
     SETMODE_HC_MODES,
     SG_READY_STATUS_OPTIONS,
@@ -210,6 +212,31 @@ def _make_zone_room_humidity_getter(
     return _getter
 
 
+_ROOM_ZONE_MAPPING_CODE_MAP: dict[str, str] = {
+    "0": "none",
+    "1": "vrc700",
+    "2": "vr91_1",
+    "3": "vr91_2",
+    "4": "vr91_3",
+}
+
+
+def _make_zone_room_mapping_getter(
+    zone: int,
+) -> Callable[[SaunierGeniaCoordinator], str | None]:
+    """Return normalized room-to-zone thermostat mapping enum for Zone 2 or 3."""
+
+    def _getter(coord: SaunierGeniaCoordinator) -> str | None:
+        raw = coord.get_str(CIRCUIT_BASS3, f"Z{zone}RoomZoneMapping", "value")
+        if raw is None:
+            return None
+        cleaned = raw.strip().lower()
+        mapped = _ROOM_ZONE_MAPPING_CODE_MAP.get(cleaned, cleaned)
+        return mapped if mapped in ROOM_ZONE_MAPPING_OPTIONS else None
+
+    return _getter
+
+
 def _make_zone_quick_veto_remaining_getter(
     zone: int,
 ) -> Callable[[SaunierGeniaCoordinator], int | None]:
@@ -318,6 +345,31 @@ def _build_secondary_zone_sensors(
             min_zone=zone,
         ),
         SaunierGeniaSensorEntityDescription(
+            key=f"hc{zone}_status",
+            translation_key=f"hc{zone}_status",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Hc{zone}Status",
+            field="value",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            is_integer=True,
+            entity_registry_enabled_default=False,
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
+            key=f"z{zone}_room_zone_mapping",
+            translation_key=f"z{zone}_room_zone_mapping",
+            device_key=DEVICE_CLIMATE_CONTROLLER,
+            circuit=CIRCUIT_BASS3,
+            message=f"Z{zone}RoomZoneMapping",
+            field="value",
+            device_class=SensorDeviceClass.ENUM,
+            options=ROOM_ZONE_MAPPING_OPTIONS,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            value_fn=_make_zone_room_mapping_getter(zone),
+            min_zone=zone,
+        ),
+        SaunierGeniaSensorEntityDescription(
             key=f"hc{zone}_heat_curve_adaptation",
             translation_key=f"hc{zone}_heat_curve_adaptation",
             device_key=DEVICE_CLIMATE_CONTROLLER,
@@ -360,10 +412,76 @@ def _build_secondary_zone_sensors(
     )
 
 
+_INVALID_VR_PROBE_STATES: frozenset[str] = frozenset(
+    {
+        "cutoff",
+        "circuit",
+        "error",
+        "err",
+        "open",
+        "short",
+        "disconnected",
+        "off",
+    }
+)
+
+
+def _make_vr71_probe_temp_getter(
+    message: str,
+    field: str,
+) -> Callable[[SaunierGeniaCoordinator], float | None]:
+    """Return validated NTC probe temperature for VR 71 (filtering cutoff/circuit and rail sentinels)."""
+
+    def _getter(coord: SaunierGeniaCoordinator) -> float | None:
+        msg = coord.get_message(CIRCUIT_VR71, message)
+        if not msg:
+            return None
+        for status_key in (f"{field}_status", f"{field}_sensor", "sensor", "status"):
+            st = msg.get(status_key)
+            if isinstance(st, str) and st.strip().lower() in _INVALID_VR_PROBE_STATES:
+                return None
+        raw = msg.get(field)
+        if isinstance(raw, dict):
+            st = raw.get("sensor") or raw.get("status")
+            if isinstance(st, str) and st.strip().lower() in _INVALID_VR_PROBE_STATES:
+                return None
+            raw = raw.get("temp", raw.get("value"))
+        if isinstance(raw, str):
+            cleaned = raw.strip()
+            if not cleaned or cleaned.lower() in (
+                "-",
+                "null",
+                "none",
+                *_INVALID_VR_PROBE_STATES,
+            ):
+                return None
+            if ";" in cleaned:
+                tokens = [t.strip() for t in cleaned.split(";")]
+                if any(t.lower() in _INVALID_VR_PROBE_STATES for t in tokens[1:]):
+                    return None
+                cleaned = tokens[0]
+            try:
+                val: float | None = float(cleaned)
+            except (ValueError, TypeError):
+                return None
+        else:
+            val = coord.get_float(CIRCUIT_VR71, message, field)
+        if val is None or not math.isfinite(val):
+            return None
+        # Vaillant D2C temp valid range in 26.vr_71.tsp is [-50, 180] °C;
+        # values outside (-50.0, 180.0) are open/shorted NTC rail sentinels.
+        if val <= -50.0 or val >= 180.0:
+            return None
+        return val
+
+    return _getter
+
+
 def _build_vr71_sensors() -> tuple[SaunierGeniaSensorEntityDescription, ...]:
     """Generate sensor entity descriptions for the optional VR 71 / FM5 mixer module (26.vr_71)."""
     descs: list[SaunierGeniaSensorEntityDescription] = []
     for s_idx in range(1, 8):
+        field_name = f"s{s_idx}"
         descs.append(
             SaunierGeniaSensorEntityDescription(
                 key=f"vr71_sensor_s{s_idx}",
@@ -371,12 +489,13 @@ def _build_vr71_sensors() -> tuple[SaunierGeniaSensorEntityDescription, ...]:
                 device_key=DEVICE_MIXER_MODULE,
                 circuit=CIRCUIT_VR71,
                 message="SensorData1",
-                field=f"s{s_idx}",
+                field=field_name,
                 native_unit_of_measurement=UnitOfTemperature.CELSIUS,
                 device_class=SensorDeviceClass.TEMPERATURE,
                 state_class=SensorStateClass.MEASUREMENT,
                 suggested_display_precision=1,
                 entity_registry_enabled_default=s_idx <= 6,
+                value_fn=_make_vr71_probe_temp_getter("SensorData1", field_name),
                 requires_vr71=True,
             )
         )
@@ -394,6 +513,7 @@ def _build_vr71_sensors() -> tuple[SaunierGeniaSensorEntityDescription, ...]:
                 state_class=SensorStateClass.MEASUREMENT,
                 suggested_display_precision=1,
                 entity_registry_enabled_default=False,
+                value_fn=_make_vr71_probe_temp_getter("SensorData2", field_name),
                 requires_vr71=True,
             )
         )
@@ -502,11 +622,20 @@ def _get_vwzio_secondary_status(coord: SaunierGeniaCoordinator) -> str | None:
             except ValueError:
                 pass
 
-    # 3. Third priority: Hc1PumpStatus from regulator
-    hc1_pump = coord.get_int(CIRCUIT_BASS3, "Hc1PumpStatus", "value")
-    if hc1_pump == 1:
+    # 3. Third priority: Hc1..Hc<n>PumpStatus from regulator
+    raw_hc = getattr(coord, "heating_circuits", 1)
+    hc_count = (
+        max(1, min(3, raw_hc))
+        if isinstance(raw_hc, int) and not isinstance(raw_hc, bool)
+        else 1
+    )
+    pump_vals = [
+        coord.get_int(CIRCUIT_BASS3, f"Hc{z}PumpStatus", "value")
+        for z in range(1, hc_count + 1)
+    ]
+    if any(p == 1 for p in pump_vals):
         return "heating"
-    if hc1_pump == 0:
+    if any(p == 0 for p in pump_vals):
         return "standby"
 
     return None
