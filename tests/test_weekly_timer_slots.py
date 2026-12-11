@@ -35,6 +35,7 @@ from custom_components.arotherm_genia_ebusd.coordinator import SaunierGeniaCoord
 
 CSV_DIR = Path(__file__).parent.parent / "ebusd-configuration" / "vaillant"
 CONTROLLER_CSVS = (
+    "15.720.csv",
     "15.bass3.csv",
     "15.bass2.csv",
     "15.basv3.csv",

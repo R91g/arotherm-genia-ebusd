@@ -33,6 +33,7 @@ from .const import (
     CALC_LIVE_COP,
     CALC_SYSTEM_TOTAL_ENERGY,
     CALC_THERMAL_POWER,
+    CIRCUIT_720,
     CIRCUIT_BASS2,
     CIRCUIT_BASS3,
     CIRCUIT_BASV2,
@@ -7936,6 +7937,7 @@ class SaunierGeniaCoordinator:
             self._record_detected_outdoor_sw(detected_sw)
 
         hint_upper = f"{detected_id} {payload_hint}".upper()
+        clean_id_upper = detected_id.strip().upper()
 
         # Detect active controller circuit from address 15 scan
         if addr_lower == "15":
@@ -7948,17 +7950,27 @@ class SaunierGeniaCoordinator:
                 ("BASV", CIRCUIT_BASV3, "Vaillant sensoCOMFORT (BASV3)"),
                 ("BASS2", CIRCUIT_BASS2, "Saunier Duval MiPro Sense (BASS2)"),
                 ("BASS", CIRCUIT_BASS3, "Saunier Duval MiPro Sense (BASS3)"),
+                ("72000", CIRCUIT_720, "Vaillant sensoCOMFORT VRC 720 (72000)"),
             )
+            matched_ctrl: tuple[str, str] | None = None
             for token, target_circuit, label in controller_matches:
                 if token in hint_upper:
-                    if self._active_controller_circuit != target_circuit:
-                        _LOGGER.info(
-                            "Detected %s on eBUS address 15; setting controller circuit to %s",
-                            label,
-                            target_circuit,
-                        )
-                        self._active_controller_circuit = target_circuit
+                    matched_ctrl = (target_circuit, label)
                     break
+            if matched_ctrl is None and clean_id_upper == "720":
+                matched_ctrl = (
+                    CIRCUIT_720,
+                    "Vaillant sensoCOMFORT VRC 720 (720)",
+                )
+            if matched_ctrl is not None:
+                target_circuit, label = matched_ctrl
+                if self._active_controller_circuit != target_circuit:
+                    _LOGGER.info(
+                        "Detected %s on eBUS address 15; setting controller circuit to %s",
+                        label,
+                        target_circuit,
+                    )
+                    self._active_controller_circuit = target_circuit
 
         # Detect active outdoor unit circuit from address 08 scan
         if addr_lower == "08":

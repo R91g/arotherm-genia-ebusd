@@ -91,12 +91,6 @@ jobs:
           zip -r ../../arotherm_genia_ebusd.zip . -x "*/__pycache__/*" "__pycache__/*" "*.pyc" "*.pyo" "*/.DS_Store"
           cd ../..
 
-      - name: Attest Build Provenance (SLSA)
-        if: github.event_name == 'release'
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: arotherm_genia_ebusd.zip
-
       - name: Upload ZIP to GitHub Release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v3
@@ -104,3 +98,10 @@ jobs:
           files: arotherm_genia_ebusd.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Attest Build Provenance (SLSA)
+        if: github.event_name == 'release'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: arotherm_genia_ebusd.zip

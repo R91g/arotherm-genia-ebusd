@@ -9,6 +9,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .const import (
+    CIRCUIT_720,
     CIRCUIT_BASS2,
     CIRCUIT_BASV2,
     CIRCUIT_BASV3,
@@ -115,7 +116,9 @@ def build_device_info(
             else "MiPro Sense (Climate Controller)"
         )
         active_circuit = getattr(coordinator, "active_controller_circuit", None)
-        if active_circuit in (CIRCUIT_CTLV2, CIRCUIT_CTLV3):
+        if active_circuit == CIRCUIT_720:
+            controller_model = "sensoCOMFORT VRC 720 (72000)"
+        elif active_circuit in (CIRCUIT_CTLV2, CIRCUIT_CTLV3):
             controller_model = f"sensoCOMFORT VRC 720 ({active_circuit.upper()})"
         elif active_circuit in (CIRCUIT_CTLS2, CIRCUIT_CTLS3):
             controller_model = f"MiPro Sense SRC 720 ({active_circuit.upper()})"

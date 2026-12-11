@@ -1277,22 +1277,40 @@ class TestEbusdBusHardwarePreDetection(unittest.TestCase):
         self.assertFalse(hw3.has_wireless_room_unit)
         self.assertFalse(hw3.has_vr70)
 
-        # 4. Saunier Duval wired CTLS3 / CTLS2 / RF BASS2 & Vaillant RF BASV2 manufacturer detection
+        # 4. Saunier Duval wired CTLS3 / CTLS2 / RF BASS2 & Vaillant RF BASV2 / Gen1 VRC 720 (72000) detection
         for ctrl_id, expected_mfg in (
             ("CTLS3", MANUFACTURER_SAUNIER_DUVAL),
             ("CTLS2", MANUFACTURER_SAUNIER_DUVAL),
             ("BASS2", MANUFACTURER_SAUNIER_DUVAL),
             ("BASV2", MANUFACTURER_VAILLANT),
+            ("72000", MANUFACTURER_VAILLANT),
+            ("720", MANUFACTURER_VAILLANT),
         ):
+            csv_name = "720" if ctrl_id in ("72000", "720") else ctrl_id.lower()
             hw_var = parse_ebusd_info_hardware(
                 [
                     "version: ebusd 26.1.26.1",
                     "signal: acquired",
-                    f'address 15: slave #2, scanned "MF=Vaillant;ID={ctrl_id};SW=0709;HW=3804", loaded "vaillant/15.{ctrl_id.lower()}.csv"',
+                    f'address 15: slave #2, scanned "MF=Vaillant;ID={ctrl_id};SW=0122;HW=7703", loaded "vaillant/15.{csv_name}.csv"',
                 ],
                 ep,
             )
             self.assertEqual(hw_var.manufacturer, expected_mfg)
+
+        # 5. Issue #28 setup: Vaillant VRC 720 (ID=72000) + VR 71 (address 26)
+        issue28_lines = [
+            "version: ebusd 26.1.26.1",
+            "signal: acquired",
+            'address 08: slave #11, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"',
+            'address 15: slave #2, scanned "MF=Vaillant;ID=72000;SW=0122;HW=7703", loaded "vaillant/15.720.csv"',
+            'address 26: slave #14, scanned "MF=Vaillant;ID=VR_71;SW=0104;HW=0503", loaded "vaillant/26.vr_71.csv"',
+            'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0500;HW=0504", loaded "vaillant/76.vwzio.csv"',
+        ]
+        hw_i28 = parse_ebusd_info_hardware(issue28_lines, ep)
+        self.assertEqual(hw_i28.manufacturer, MANUFACTURER_VAILLANT)
+        self.assertTrue(hw_i28.has_vr71)
+        self.assertFalse(hw_i28.has_vr70)
+        self.assertEqual(hw_i28.mixer_module, "vr_71")
 
         # 5. No bus signal / unscanned bus -> flags remain None so defaults are preserved
         no_signal_lines = [

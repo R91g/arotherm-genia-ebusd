@@ -1606,6 +1606,7 @@ class TestCoordinatorLogic(unittest.TestCase):
 
         # 3. Passive detection, DeviceInfo, mirroring, repairs, and step rules for CTLS2/CTLS3/BASS2/BASV2
         from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_720,
             CIRCUIT_BASS2,
             CIRCUIT_BASV2,
             CIRCUIT_CTLS2,
@@ -1620,6 +1621,8 @@ class TestCoordinatorLogic(unittest.TestCase):
             ("CTLS2", CIRCUIT_CTLS2, "MiPro Sense SRC 720 (CTLS2)", True),
             ("BASS2", CIRCUIT_BASS2, "MiPro Sense SRC 720/2 (BASS2)", True),
             ("BASV2", CIRCUIT_BASV2, "sensoCOMFORT VRC 720/2 (BASV2)", True),
+            ("72000", CIRCUIT_720, "sensoCOMFORT VRC 720 (72000)", True),
+            ("720", CIRCUIT_720, "sensoCOMFORT VRC 720 (72000)", True),
         )
         for scan_id, expected_circuit, expected_model, is_ten_min in new_variants:
             push_mqtt(
