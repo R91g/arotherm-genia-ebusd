@@ -4101,17 +4101,14 @@ class TestCoordinatorLogic(unittest.TestCase):
         entry.options = {CONF_ENABLE_EBUSD_TCP: True}
         coord = SaunierGeniaCoordinator(MagicMock(), entry)
 
-        # 1. Missing v1.4.1 signatures in controller & outdoor CSVs -> repairs raised
+        # 1. Missing v1.5.0 signatures in controller & outdoor CSVs -> repairs raised
         tcp_responses_outdated = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 15: slave #12, scanned "MF=Vaillant;ID=BASS3;SW=0708;HW=4304", loaded "vaillant/15.bass3.csv"\n',
             b"\n",
-            # find Z1Timer_Monday_Slot12 -> missing (pre-v1.4.1)
-            b"ERR: element not found\n",
-            b"\n",
-            # find HwcOperatingMode -> missing (pre-v1.4.1)
+            # find Hc3CircuitType -> missing (pre-v1.5.0)
             b"ERR: element not found\n",
             b"\n",
             # find -f HMUStatusCode -> missing 272=building_circuit_head_limit_active
@@ -4130,21 +4127,18 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertEqual(coord.get_str(CIRCUIT_GLOBAL, "scan", "value"), "finished")
         self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
-        mock_writer.write.assert_any_call(b"find Z1Timer_Monday_Slot12\n")
-        mock_writer.write.assert_any_call(b"find HwcOperatingMode\n")
+        mock_writer.write.assert_any_call(b"find Hc3CircuitType\n")
         mock_writer.write.assert_any_call(b"find -f HMUStatusCode\n")
         mock_writer.write.assert_any_call(b"quit\n")
 
-        # 2. After user updates CSVs to v1.4.1 -> TCP find returns valid messages -> repairs auto-cleared
+        # 2. After user updates CSVs to v1.5.0 -> TCP find returns valid messages -> repairs auto-cleared
         tcp_responses_updated = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 15: slave #12, scanned "MF=Vaillant;ID=BASS3;SW=0708;HW=4304", loaded "vaillant/15.bass3.csv"\n',
             b"\n",
-            b"bass3 Z1Timer_Monday_Slot12 = 0;0;0;0;0\n",
-            b"\n",
-            b"hmux0 HwcOperatingMode = eco\n",
+            b"bass3 Hc3CircuitType = inactive\n",
             b"\n",
             b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
             b"\n",
@@ -4163,16 +4157,14 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
 
-        # 3. Only HMUStatusCode missing S.272 (e.g. v1.4.1-beta.3) -> outdated_hmux0_csv raised, controller stays clear
+        # 3. Only HMUStatusCode missing S.272 -> outdated_hmux0_csv raised, controller stays clear
         tcp_responses_only_s272_missing = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 15: slave #12, scanned "MF=Vaillant;ID=BASS3;SW=0708;HW=4304", loaded "vaillant/15.bass3.csv"\n',
             b"\n",
-            b"bass3 Z1Timer_Monday_Slot12 = 0;0;0;0;0\n",
-            b"\n",
-            b"hmux0 HwcOperatingMode = eco\n",
+            b"bass3 Hc3CircuitType = inactive\n",
             b"\n",
             b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active;516=deicing_active,,\n",
             b"\n",

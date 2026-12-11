@@ -806,25 +806,18 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertFalse(any(cmd.startswith(b"read -c scan.") for cmd in cmds2))
 
     def test_tcp_verifies_passive_v131_csv_definitions_and_vwzio(self) -> None:
-        """TCP find/-f flags pre-v1.4.1 CSVs on HMUX0, HMU00, and VWZIO and clears on v1.4.1."""
+        """TCP find/-f checks latest single v1.5.0 signature per board (HMUX0, HMU00, VWZIO)."""
         coord = self._make_coord()
         tcp_legacy = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
-            # HMUX0 missing HwcOperatingMode & S.272 in HMUStatusCode
-            b"ERR: element not found\n",
-            b"\n",
+            # HMUX0 missing S.272 in HMUStatusCode
             b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active;516=deicing_active,,\n",
             b"\n",
-            # VWZIO missing RunDataBackupHeaterPower, SetMode hwcflowtempdesired still UCH,
-            # and SecondaryCircuitStatus still legacy HEX:7 without sg_ready_status
+            # VWZIO missing v1.5.0 LpcPowerLimit
             b"ERR: element not found\n",
-            b"\n",
-            b"uw,vwzio,SetMode,target,,76,b510,00,hwcflowtempdesired,,UCH,,\n",
-            b"\n",
-            b"u,vwzio,SecondaryCircuitStatus,secondary,,76,b512,0f0201,status,,HEX:7,,,\n",
             b"\n",
         ]
         r1 = AsyncMock()
@@ -845,21 +838,15 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # Updating CSVs to v1.4.1 definitions clears both repairs cleanly
+        # Updating CSVs to v1.5.0 definitions clears both repairs cleanly
         tcp_updated = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
-            b"hmux0 HwcOperatingMode = eco\n",
-            b"\n",
             b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
             b"\n",
-            b"vwzio RunDataBackupHeaterPower = 0\n",
-            b"\n",
-            b"uw,vwzio,SetMode,target,,76,b510,00,hwcflowtempdesired,,D1C,,\n",
-            b"\n",
-            b"u,vwzio,SecondaryCircuitStatus,sgready,,76,b512,0f,pump_mode,m,UCH,,,,sg_ready_status,,UCH,0=normal;1=pv_boost;2=evu_lock;3=evu_lock_pv_boost,,\n",
+            b"vwzio LpcPowerLimit = 655350\n",
             b"\n",
         ]
         r2 = AsyncMock()
@@ -880,19 +867,17 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # Verify HMU00 missing v1.4.1 HwcOperatingMode / S.272 triggers ISSUE_OUTDATED_HMU_CSV and clears on v1.4.1
+        # Verify HMU00 with pre-v1.5.0 YieldCooling ULG,10,kWh triggers ISSUE_OUTDATED_HMU_CSV and clears on ULG,,kWh
         coord_hmu = self._make_coord()
-        tcp_hmu_v131 = [
+        tcp_hmu_v141 = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
-            b"ERR: element not found\n",
-            b"\n",
-            b"r9,hmu,HMUStatusCode,status,,08,b509,540200530d,status,,UIN,104=heat_compressor_active,,\n",
+            b"r9,hmu,YieldCooling,cooling yield,,08,b51a,05ff322c,ign,,IGN:3,,,,value,,ULG,10,kWh,\n",
             b"\n",
         ]
         r3 = AsyncMock()
-        r3.readline = AsyncMock(side_effect=tcp_hmu_v131)
+        r3.readline = AsyncMock(side_effect=tcp_hmu_v141)
         w3 = MagicMock()
         w3.drain = AsyncMock()
         w3.wait_closed = AsyncMock()
@@ -908,17 +893,15 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
 
         self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord_hmu._active_repair_issues)
 
-        tcp_hmu_v141 = [
+        tcp_hmu_v150 = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
-            b"hmu HwcOperatingMode = balance\n",
-            b"\n",
-            b"r9,hmu,HMUStatusCode,status,,08,b509,540200530d,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
+            b"r9,hmu,YieldCooling,cooling yield,,08,b51a,05ff322c,ign,,IGN:3,,,,value,,ULG,,kWh,\n",
             b"\n",
         ]
         r4 = AsyncMock()
-        r4.readline = AsyncMock(side_effect=tcp_hmu_v141)
+        r4.readline = AsyncMock(side_effect=tcp_hmu_v150)
         w4 = MagicMock()
         w4.drain = AsyncMock()
         w4.wait_closed = AsyncMock()

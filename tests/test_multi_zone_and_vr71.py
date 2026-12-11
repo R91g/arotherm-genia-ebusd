@@ -869,6 +869,23 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             ISSUE_OUTDATED_CONTROLLER_CSV, active=True
         )
 
+        # 3. VWZIO over MQTT-only: ERR: element not found on vwzio/LpcPowerLimit raises outdated_vwzio_csv
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_VWZIO,
+            ISSUE_OUTDATED_VWZIO_CSV,
+        )
+
+        c_mz._async_check_csv_compatibility_on_message(
+            CIRCUIT_VWZIO,
+            "lpcpowerlimit",
+            {"value": "ERR: element not found"},
+            "ERR: element not found",
+            is_retained=False,
+        )
+        c_mz._async_set_repair_issue.assert_called_with(
+            ISSUE_OUTDATED_VWZIO_CSV, active=True
+        )
+
     def test_secondary_quick_veto_end_time_date_in_slow_fallback_only(self) -> None:
         """Z2/Z3 QuickVetoEndTime and QuickVetoEndDate belong in slow fallback, matching Z1."""
         from custom_components.arotherm_genia_ebusd.const import (

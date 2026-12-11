@@ -6,7 +6,7 @@ Las bombas aerotérmicas de Vaillant y Saunier Duval comparten las mismas placas
 
 ## Estado de Validación
 
-La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`, módulo hidráulico `76.vwzio` y receptor inalámbrico `04.netx3` / `f6.netx3`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `52.vr_70`, `f6.netx2`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
+La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`, módulo hidráulico `76.vwzio` y receptor inalámbrico `04.netx3` / `f6.netx3`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.720`, `15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `52.vr_70`, `26.vr_71`, `f6.netx2`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
 
 ## Unidades Exteriores - Bombas de Calor (`08.hmux0` / `08.hmu` / `08.hmu.HW5103`)
 
@@ -29,10 +29,19 @@ La instalación de referencia del desarrollador es un regulador `15.bass3` con u
 
 | Rol del Componente | Modelos Vaillant | Modelos Saunier Duval | Dirección eBUS |
 | :--- | :--- | :--- | :---: |
-| **Regulador Climático (Obligatorio)** | `sensoCOMFORT VRC 720` (`720/2`, `720/3`) | `MiPro Sense SRC 720` (`720/2`, `720/3`) | `15` (`BASS3` / `BASS2` / `BASV3` / `BASV2` / `CTLV3` / `CTLV2` / `CTLS3` / `CTLS2`) |
-| **Módulo Mezclador / Expansión Solar (Opcional)** | `VR 70` *(autodetectado vía eBUSd TCP o activable en Configuración/Reconfigurar)* | `RED-3` *(autodetectado vía eBUSd TCP o activable en Configuración/Reconfigurar)* | `52` (`VR_70`) |
+| **Regulador Climático (Obligatorio)** | `sensoCOMFORT VRC 720` (Gen 1 `72000`, `720/2`, `720/3`) | `MiPro Sense SRC 720` (`720/2`, `720/3`) | `15` (`720` / `BASS3` / `BASS2` / `BASV3` / `BASV2` / `CTLV3` / `CTLV2` / `CTLS3` / `CTLS2`) |
+| **Módulo Mezclador / Expansión Solar — 2 Circuitos (Opcional)** | `VR 70` (`FM3`) *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `RED-3` *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `52` (`VR_70`) |
+| **Módulo Mezclador / Expansión Solar — 3 Circuitos (Opcional)** | `VR 71` (`FM5`) *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `RED-5` *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `26` (`VR_71`) |
 | **Termostato Ambiente Inalámbrico / Receptor RF (Opcional)** | `sensoCOMFORT RF VRC 720f` (`NETX3` / `NETX2`) | `MiPro Sense RF SRC 720f` (`NETX3` / `NETX2`) | `04` / `f6` |
 | **Pasarela Cloud Oficial (Opcional)** | `myVAILLANT connect VR 940f` / `sensoNET VR 921` | `MiGo Link SR 940f` | Maestro `f1` |
+
+## Sistemas Multi-Zona / Multicircuito (Zonas 1–3)
+
+Las instalaciones con **2 o 3 circuitos de calefacción/refrigeración** (por ejemplo, radiadores + suelo radiante gestionados con un `VR 70` / `FM3` / `RED-3` o `VR 71` / `FM5` / `RED-5`) están soportadas de forma opcional desde la configuración inicial o en **Reconfigurar**:
+
+- **Circuitos de calefacción (`1`–`3`, por defecto `1`):** Crea entidades dedicadas de `climate`, `sensor`, `number`, `select`, `switch` y `calendar` para Zona 2 y Zona 3 (incluyendo Quick Veto completo en calor y frío, telemetría `Hc2`/`Hc3` de impulsión/bomba/mezcladora/curva, y programaciones semanales de 12 franjas `Z2Timer`/`Z3Timer`/`Z2CoolingTimer`/`Z3CoolingTimer`). Las zonas sin termostato ambiente propio (solo compensación climática) funcionan sin problema.
+- **Módulo mezclador (`ninguno`, `VR 70 / FM3 / RED-3`, `VR 71 / FM5 / RED-5`):** Crea un dispositivo dedicado para el módulo mezclador con sondas NTC (`S1`–`S6` en `VR 70`, `S1`–`S12` + `Sx` en `VR 71`, mostrando `Desconocido` de forma segura si una sonda está desconectada), telemetría de circuitos mezcladores (`MC1`–`MC2` o `MC1`–`MC3`), relés y errores activos.
+- **Cero impacto en instalaciones de 1 zona:** Con `1` circuito y sin módulo mezclador no se crea ninguna entidad adicional ni se genera tráfico extra en el bus eBUS. Si eBUSd TCP está activo, tanto el número de circuitos activos (`Hc2CircuitType`/`Hc3CircuitType`) como el módulo mezclador (`scan.52`/`scan.26`) se pre-detectan automáticamente.
 
 ## Coexistencia con la Pasarela Cloud
 

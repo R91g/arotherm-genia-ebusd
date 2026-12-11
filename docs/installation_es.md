@@ -58,6 +58,7 @@ Copia los archivos CSV en el directorio de configuración de `ebusd` respetando 
     ├── 08.hmu.csv             <-- Placa unidad exterior (variantes internacionales / HMU00)
     ├── 08.hmu.HW5103.csv      <-- Placa unidad exterior (prioridad para HW=5103)
     ├── 08.hmux0.csv           <-- Placa unidad exterior (aroTHERM plus / GeniaAir Max)
+    ├── 15.720.csv             <-- Regulador climático (sensoCOMFORT Gen 1 VRC 720, ID=72000)
     ├── 15.bass2.csv           <-- Regulador climático (MiPro Sense RF SRC 720f/2)
     ├── 15.bass3.csv           <-- Regulador climático (MiPro Sense RF SRC 720f/3)
     ├── 15.basv2.csv           <-- Regulador climático (sensoCOMFORT RF VRC 720f/2)
@@ -66,7 +67,8 @@ Copia los archivos CSV en el directorio de configuración de `ebusd` respetando 
     ├── 15.ctls3.csv           <-- Regulador climático (MiPro Sense cableado SRC 720/3)
     ├── 15.ctlv2.csv           <-- Regulador climático (sensoCOMFORT cableado VRC 720/2)
     ├── 15.ctlv3.csv           <-- Regulador climático (sensoCOMFORT cableado VRC 720/3)
-    ├── 52.vr_70.csv           <-- Módulo opcional mezclador / expansión solar VR 70 / RED-3
+    ├── 26.vr_71.csv           <-- Módulo opcional mezclador / expansión solar VR 71 / FM5 / RED-5 (hasta 3 circuitos)
+    ├── 52.vr_70.csv           <-- Módulo opcional mezclador / expansión solar VR 70 / FM3 / RED-3 (hasta 2 circuitos)
     ├── 76.vwzio.csv           <-- Módulo hidráulico / torre (HW=5103 y respaldo genérico)
     ├── 76.vwzio.HW0504.csv    <-- Módulo hidráulico / torre (prioridad para HW=0504)
     ├── f6.netx2.csv           <-- Tramas pasivas de la pasarela sensoNET VR 921 (NETX2)
@@ -108,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
      > Qué hace cada flag:
      > - `--mqttjson`: publica los mensajes en JSON (`{"value": ...}`), requerido por el coordinador.
      > - `--configpath`: carga los CSV de este repositorio en lugar de los por defecto en línea.
-     > - `--scanconfig`: sondea el bus al arrancar y vincula los circuitos (`08`, `15`, `76`, `52`, `04`, `f6`) con sus CSV.
+     > - `--scanconfig`: sondea el bus al arrancar y vincula los circuitos (`08`, `15`, `76`, `52`, `26`, `04`, `f6`) con sus CSV.
      > - `--accesslevel=*`: permite leer y escribir parámetros de nivel instalador (curvas de calefacción, puntos de bivalencia, límites).
      > - `--mqtttopic=ebusd/%circuit/%name`: estructura los topics por circuito y mensaje (coincide con el formato por defecto de `ebusd`).
      > - `--mqttvar=filter-direction=r|u|^w`: habilita las escrituras (`^w`) para consignas, modos y curvas.
@@ -143,7 +145,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
      sqlite_retention_days: 10
      ```
      > Si usas el add-on local de Mosquitto de Home Assistant, `--mqtthost`, `--mqttport`, `--mqttuser` y `--mqttpass` se obtienen automáticamente del servicio MQTT del Supervisor y pueden omitirse. Si los indicas manualmente (por ejemplo para un broker externo), **no pongas espacios después del signo `=`**.
-4. Reinicia el add-on `eBUSd` y comprueba en su registro que los circuitos `08.hmux0` (o `08.hmu`), `15.bass3` (o tu variante de regulador `15.bass2` / `15.basv2` / `15.basv3` / `15.ctls2` / `15.ctls3` / `15.ctlv2` / `15.ctlv3`) y `76.vwzio` se cargan tras el escaneo del bus.
+4. Reinicia el add-on `eBUSd` y comprueba en su registro que los circuitos `08.hmux0` (o `08.hmu`), `15.bass3` (o tu variante de regulador `15.720` / `15.bass2` / `15.basv2` / `15.basv3` / `15.ctls2` / `15.ctls3` / `15.ctlv2` / `15.ctlv3`), `76.vwzio` y (si existe) `52.vr_70` o `26.vr_71` se cargan tras el escaneo del bus.
 
 ### Opción B: ebusd independiente en Linux / Docker
 
@@ -247,7 +249,8 @@ La configuración se realiza íntegramente desde la interfaz; no hace falta edit
    - **Módulo hidráulico interior:** filtrado por marca (p. ej. `VWZ MEH 97/7`, `uniTOWER VIH QW 190/7`, `HPIM 7 230V`, `GeniaSet FEW/FIW 200-7`).
    - **Termostato inalámbrico (`04.netx3` / `f6.netx3` / `f6.netx2`):** actívalo si tienes una unidad de ambiente `sensoCOMFORT RF` / `MiPro Sense RF` o receptor RF `NETX2`/`NETX3`; desactívalo en instalaciones solo cableadas.
    - **Pasarela cloud oficial (`f1`):** actívala si hay una `myVAILLANT connect` / `sensoNET` / `MiGo Link` en el bus (escucha pasiva); desactívala en caso contrario (activa el sondeo `/get` de respaldo pausado).
-   - **Módulo mezclador / expansión solar VR 70 / RED-3 (`52.vr_70`):** actívalo si tienes un módulo `VR 70` / `RED-3` en el bus (autodetectado si eBUSd TCP es accesible).
+   - **Circuitos de calefacción (`1`–`3`, por defecto `1`):** elige cuántas zonas de calefacción/refrigeración tiene tu instalación (autodetectado vía `Hc2CircuitType`/`Hc3CircuitType` si eBUSd TCP es accesible). En sistemas de 1 zona déjalo en `1` para tener cero entidades y cero tráfico extra.
+   - **Módulo mezclador / expansión solar (`ninguno` / `VR 70` / `VR 71`):** selecciona **`VR 70 / FM3 / RED-3 (52.vr_70)`** (hasta 2 circuitos) o **`VR 71 / FM5 / RED-5 (26.vr_71)`** (hasta 3 circuitos) si dispones de él (autodetectado si eBUSd TCP es accesible).
 6. **Paso 4 - Conexión TCP con eBUSd (Opcional):**
    - Si se detecta el add-on de eBUSd en Home Assistant o un demonio eBUSd local, el interruptor, el host (p. ej. `b4d7ad18-ebusd`) y el puerto (`8888`) aparecerán **autocompletados**.
    - Si `ebusd` corre en otro equipo/IP, puedes introducir su dirección y puerto aquí (se verifica antes de guardar) o simplemente **dejarlo desactivado** para usar solo MQTT. Siempre podrás activarlo o cambiarlo más adelante desde **Configurar** en las opciones de la integración.
@@ -258,7 +261,7 @@ La configuración se realiza íntegramente desde la interfaz; no hace falta edit
 ## 5. Verificación Inicial
 
 - Algunas entidades pueden mostrar `Desconocido` durante los primeros 30-60 segundos: el coordinador espera `5,0 s` a los mensajes MQTT retenidos y luego solicita los registros que faltan de uno en uno (cada `0,8 s`) para proteger el bus. Es normal.
-- Comprueba que aparecen tus dispositivos lógicos: **Unidad Exterior**, **Regulador Climático**, **Interfaz Hidráulica** y, si los activaste, **Termostato Inalámbrico** y **VR 70 / RED-3 (Módulo Mezclador / Expansión)**.
+- Comprueba que aparecen tus dispositivos lógicos: **Unidad Exterior**, **Regulador Climático**, **Interfaz Hidráulica** y, si los activaste, **Termostato Inalámbrico**, **VR 70 / RED-3** o **VR 71 / FM5 / RED-5 (Módulo Mezclador / Expansión)**, y las entidades climáticas de **Zona 2 / Zona 3** configuradas.
 - Verifica la salida JSON de MQTT con:
   ```bash
   mosquitto_sub -h <IP_BROKER_MQTT> -u <USUARIO> -P <CLAVE> -t "ebusd/#" -v
