@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import CIRCUIT_BASS3, DEVICE_CLIMATE_CONTROLLER, DOMAIN
-from .coordinator import SaunierGeniaCoordinator
+from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
 
@@ -284,34 +284,37 @@ class SaunierGeniaCoolingSeasonSwitch(SaunierGeniaEntity, SwitchEntity):
         async with self._cooling_lock:
             start_date = self.coordinator.custom_cooling_start_date or "01;01;26"
             end_date = self.coordinator.custom_cooling_end_date or "01;01;99"
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "CoolingStartDate", start_date
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "CoolingStartDate", start_date
             )
             await asyncio.sleep(0.5)
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "CoolingEndDate", end_date
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "CoolingEndDate", end_date
             )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Close Lock 1 to epoch 2019 (01;01;19) and set Z1OpModeCooling='off'."""
         async with self._cooling_lock:
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "CoolingStartDate", "01;01;19"
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "CoolingStartDate", "01;01;19"
             )
             await asyncio.sleep(0.5)
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "CoolingEndDate", "01;01;19"
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "CoolingEndDate", "01;01;19"
             )
             await asyncio.sleep(0.5)
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "Z1OpModeCooling", "off"
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "Z1OpModeCooling", "off"
             )
             for extra_zone in range(
                 2, getattr(self.coordinator, "heating_circuits", 1) + 1
             ):
                 await asyncio.sleep(0.3)
-                await self.coordinator.async_write_parameter(
-                    CIRCUIT_BASS3, f"Z{extra_zone}OpModeCooling", "off"
+                await async_write_parameter_or_raise(
+                    self.coordinator,
+                    CIRCUIT_BASS3,
+                    f"Z{extra_zone}OpModeCooling",
+                    "off",
                 )
 
 
@@ -473,7 +476,8 @@ class SaunierGeniaStandardSwitch(SaunierGeniaEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the switch on."""
-        await self.coordinator.async_write_parameter(
+        await async_write_parameter_or_raise(
+            self.coordinator,
             self.entity_description.circuit,
             self.entity_description.message,
             self.entity_description.payload_on,
@@ -481,7 +485,8 @@ class SaunierGeniaStandardSwitch(SaunierGeniaEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the switch off."""
-        await self.coordinator.async_write_parameter(
+        await async_write_parameter_or_raise(
+            self.coordinator,
             self.entity_description.circuit,
             self.entity_description.message,
             self.entity_description.payload_off,

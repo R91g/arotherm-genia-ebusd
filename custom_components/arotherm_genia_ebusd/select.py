@@ -17,7 +17,7 @@ from .const import (
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
 )
-from .coordinator import SaunierGeniaCoordinator
+from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
 
@@ -238,7 +238,8 @@ class SaunierGeniaSelect(SaunierGeniaEntity, SelectEntity):
             and option in self.entity_description.options_map
         ):
             write_val = self.entity_description.options_map[option]
-        await self.coordinator.async_write_parameter(
+        await async_write_parameter_or_raise(
+            self.coordinator,
             self.entity_description.circuit,
             self.entity_description.message,
             write_val,

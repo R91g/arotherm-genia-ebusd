@@ -261,6 +261,23 @@ def parse_ebusd_payload(raw_payload: str) -> dict[str, Any]:
     return {"value": parsed}
 
 
+async def async_write_parameter_or_raise(
+    coordinator: Any,
+    circuit: str,
+    message: str,
+    value: Any,
+) -> None:
+    """Write a parameter via coordinator and raise HomeAssistantError on bus retry failure.
+
+    Checks strictly against ``False`` (rather than falsiness) so test stubs
+    returning ``None`` keep passing while real TCP retry exhaustion fails loudly.
+    """
+    if await coordinator.async_write_parameter(circuit, message, value) is False:
+        raise HomeAssistantError(
+            f"Failed to write {circuit}/{message}={value} to eBUS after retries."
+        )
+
+
 # Field layouts of multi-value write payloads ("a;b;c"). They mirror the field order of
 # the 'w' lines in 15.bass3.csv and are used to apply the optimistic local update to the
 # same named fields that ebusd publishes in its MQTT JSON (e.g. day/month/year).
@@ -5739,30 +5756,30 @@ class SaunierGeniaCoordinator:
             await asyncio.sleep(0.4)
 
         # Step 1: Set setback temperature (EXP float)
-        await self.async_write_parameter(CIRCUIT_BASS3, "HolidayTemp", temp)
+        await async_write_parameter_or_raise(self, CIRCUIT_BASS3, "HolidayTemp", temp)
         await asyncio.sleep(0.4)
 
         # Step 2: Set start date
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, "HolidayStartDate", target_start_date
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "HolidayStartDate", target_start_date
         )
         await asyncio.sleep(0.4)
 
         # Step 3: Set start time
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, "HolidayStartTime", target_start_time
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "HolidayStartTime", target_start_time
         )
         await asyncio.sleep(0.4)
 
         # Step 4: Set end date
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, "HolidayEndDate", target_end_date
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "HolidayEndDate", target_end_date
         )
         await asyncio.sleep(0.4)
 
         # Step 5: Set end time
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, "HolidayEndTime", target_end_time
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "HolidayEndTime", target_end_time
         )
 
     def _compute_holiday_remaining(self) -> tuple[int | None, bool, bool]:
@@ -6004,31 +6021,31 @@ class SaunierGeniaCoordinator:
         self._preselected_holiday_start_datetime = None
         self._preselected_holiday_end_datetime = None
         # Step 1: Reset start date to sentinel 2015
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, "HolidayStartDate", HOLIDAY_RESET_DATE
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "HolidayStartDate", HOLIDAY_RESET_DATE
         )
         await asyncio.sleep(0.4)
 
         # Step 2: Reset start time to 00:00:00
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, "HolidayStartTime", HOLIDAY_RESET_TIME
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "HolidayStartTime", HOLIDAY_RESET_TIME
         )
         await asyncio.sleep(0.4)
 
         # Step 3: Reset end date to sentinel 2015
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, "HolidayEndDate", HOLIDAY_RESET_DATE
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "HolidayEndDate", HOLIDAY_RESET_DATE
         )
         await asyncio.sleep(0.4)
 
         # Step 4: Reset end time to 00:00:00
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, "HolidayEndTime", HOLIDAY_RESET_TIME
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "HolidayEndTime", HOLIDAY_RESET_TIME
         )
         await asyncio.sleep(0.4)
 
         # Step 5: Fire cancel execution trigger flag (UCH 01)
-        await self.async_write_parameter(CIRCUIT_BASS3, "HolidayCancel", 1)
+        await async_write_parameter_or_raise(self, CIRCUIT_BASS3, "HolidayCancel", 1)
         self._optimistically_clear_z1_status("holidayaway")
         for z in range(2, getattr(self, "heating_circuits", 1) + 1):
             self._optimistically_clear_zone_status(z, "holidayaway")
@@ -6080,7 +6097,9 @@ class SaunierGeniaCoordinator:
 
     async def async_activate_ventilation_boost(self) -> None:
         """Activate Intensive Ventilation Boost (30-minute heating pause)."""
-        await self.async_write_parameter(CIRCUIT_BASS3, "VentilationBoost", "on")
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "VentilationBoost", "on"
+        )
         self._ventilation_ha_activated_mono = time.monotonic()
         self._start_ventilation_countdown()
         for ctrl_circuit in CONTROLLER_CIRCUITS:
@@ -6097,7 +6116,9 @@ class SaunierGeniaCoordinator:
 
     async def async_cancel_ventilation_boost(self) -> None:
         """Cancel active Intensive Ventilation Boost."""
-        await self.async_write_parameter(CIRCUIT_BASS3, "VentilationBoost", "off")
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, "VentilationBoost", "off"
+        )
         self._clear_ventilation_countdown()
         self._optimistically_clear_z1_status("ventilation")
         for z in range(2, getattr(self, "heating_circuits", 1) + 1):
@@ -6387,7 +6408,9 @@ class SaunierGeniaCoordinator:
             reason,
         )
         try:
-            await self.async_write_parameter(CIRCUIT_BASS3, f"{z_prefix}OpMode", "off")
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, f"{z_prefix}OpMode", "off"
+            )
         except Exception as err:
             self._set_hv_pre_opmode(zone, "off")
             self._set_hv_pending_restore(zone, True)
@@ -6579,20 +6602,28 @@ class SaunierGeniaCoordinator:
         if restore_unsub is not None:
             restore_unsub()
             self._set_hv_restore_unsub(zone, None)
-        if self._get_hv_pending_restore(zone):
+        prev_pending_restore = self._get_hv_pending_restore(zone)
+        prev_pre_opmode = self._get_hv_pre_opmode(zone)
+        prev_last_duration = self._get_hv_last_duration(zone)
+        prev_started_mono = self._get_hv_started_mono(zone)
+        prev_hv_end = self._get_hv_end_time(zone)
+
+        if prev_pending_restore:
             self._set_hv_pending_restore(zone, False)
             self._set_hv_pre_opmode(zone, None)
 
         current_opmode = (
             self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpMode", "value") or "auto"
         ).lower()
+        woke_from_off = False
         self._set_hv_activating(zone, True)
         try:
             if current_opmode == "off":
-                self._set_hv_pre_opmode(zone, "off")
-                await self.async_write_parameter(
-                    CIRCUIT_BASS3, f"{z_prefix}OpMode", "auto"
+                await async_write_parameter_or_raise(
+                    self, CIRCUIT_BASS3, f"{z_prefix}OpMode", "auto"
                 )
+                woke_from_off = True
+                self._set_hv_pre_opmode(zone, "off")
                 await asyncio.sleep(0.3)
             elif self._get_hv_pre_opmode(zone) is None:
                 self._set_hv_pre_opmode(zone, current_opmode)
@@ -6642,16 +6673,18 @@ class SaunierGeniaCoordinator:
                 dur_val,
             )
             self._set_hv_last_duration(zone, dur_val)
-            await self.async_write_parameter(
-                CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", target_temp
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", target_temp
             )
             await asyncio.sleep(0.3)
-            await self.async_write_parameter(
-                CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", dur_val
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", dur_val
             )
             await asyncio.sleep(0.3)
             self._set_hv_started_mono(zone, time.monotonic())
-            await self.async_write_parameter(CIRCUIT_BASS3, f"{z_prefix}SFMode", "veto")
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, f"{z_prefix}SFMode", "veto"
+            )
 
             self._set_hv_end_time(zone, self._utc_deadline(timedelta(hours=dur_val)))
             if zone == 1:
@@ -6660,6 +6693,30 @@ class SaunierGeniaCoordinator:
                 self._arm_heating_veto_timer(dur_val * 3600.0, zone=zone)
             await self._async_save_heating_veto_state(zone=zone)
             self._notify_zone_veto_remaining(zone)
+        except Exception:
+            if woke_from_off:
+                try:
+                    await self._async_finish_heating_veto_off_restore(
+                        "aborted quick veto activation", zone=zone
+                    )
+                except (HomeAssistantError, RuntimeError, OSError) as rollback_err:
+                    _LOGGER.debug(
+                        "Rollback after aborted heating quick veto (zone %s) deferred: %s",
+                        zone,
+                        rollback_err,
+                    )
+            else:
+                self._set_hv_pending_restore(zone, prev_pending_restore)
+                self._set_hv_pre_opmode(zone, prev_pre_opmode)
+                self._set_hv_last_duration(zone, prev_last_duration)
+                self._set_hv_started_mono(zone, prev_started_mono)
+                if prev_hv_end is not None:
+                    remaining = self._seconds_until(prev_hv_end)
+                    if zone == 1:
+                        self._arm_heating_veto_timer(max(0.0, remaining))
+                    else:
+                        self._arm_heating_veto_timer(max(0.0, remaining), zone=zone)
+            raise
         finally:
             self._set_hv_activating(zone, False)
 
@@ -6701,21 +6758,48 @@ class SaunierGeniaCoordinator:
         _LOGGER.info(
             "Cancelling Quick Veto (zone %s) and restoring auto operation", zone
         )
+        sf_cancelled = False
         try:
-            await self.async_write_parameter(CIRCUIT_BASS3, f"{z_prefix}SFMode", "auto")
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, f"{z_prefix}SFMode", "auto"
+            )
+            sf_cancelled = True
             if restored_off:
                 await asyncio.sleep(0.3)
-                await self.async_write_parameter(
-                    CIRCUIT_BASS3, f"{z_prefix}OpMode", "off"
+                await async_write_parameter_or_raise(
+                    self, CIRCUIT_BASS3, f"{z_prefix}OpMode", "off"
                 )
-        except Exception:
-            hv_end = self._get_hv_end_time(zone)
-            if hv_end is not None:
-                remaining = self._seconds_until(hv_end)
-                if zone == 1:
-                    self._arm_heating_veto_timer(max(0.0, remaining))
-                else:
-                    self._arm_heating_veto_timer(max(0.0, remaining), zone=zone)
+        except Exception as err:
+            if sf_cancelled and restored_off:
+                self._set_hv_end_time(zone, None)
+                self._set_hv_pre_opmode(zone, "off")
+                self._set_hv_pending_restore(zone, True)
+                self._set_hv_last_duration(zone, None)
+                self._set_hv_started_mono(zone, 0.0)
+                self._optimistically_clear_zone_status(zone, "veto", force_off=False)
+                await self._async_save_store(
+                    self._get_hv_store(zone),
+                    {
+                        "pre_opmode": "off",
+                        "end_timestamp": 0.0,
+                        "end_time": _DEFERRED_RESTORE_END_ISO,
+                    },
+                    store_label,
+                )
+                self._notify_zone_veto_remaining(zone)
+                _LOGGER.warning(
+                    "Failed to write %sOpMode='off' restoration during quick veto cancel; will retry on next telemetry: %s",
+                    z_prefix,
+                    err,
+                )
+            else:
+                hv_end = self._get_hv_end_time(zone)
+                if hv_end is not None:
+                    remaining = self._seconds_until(hv_end)
+                    if zone == 1:
+                        self._arm_heating_veto_timer(max(0.0, remaining))
+                    else:
+                        self._arm_heating_veto_timer(max(0.0, remaining), zone=zone)
             raise
 
         if was_pending_restore:
@@ -6829,7 +6913,12 @@ class SaunierGeniaCoordinator:
             cv_restore_unsub()
             self._set_cv_restore_unsub(zone, None)
 
-        if self._get_cv_pending_restore(zone):
+        prev_pending_restore = self._get_cv_pending_restore(zone)
+        prev_pre_opmode = self._get_cv_pre_opmode(zone)
+        prev_pre_temp = self._get_cv_pre_temp(zone)
+        prev_end_time = self._get_cv_end_time(zone)
+
+        if prev_pending_restore:
             self._set_cv_pending_restore(zone, False)
             self._set_cv_pre_opmode(zone, None)
             self._set_cv_pre_temp(zone, None)
@@ -6915,19 +7004,50 @@ class SaunierGeniaCoordinator:
         )
 
         # If from auto (or not day), switch Z<n>OpModeCooling to "day" so heat pump produces cooling continuously
-        if current_opmode != "day":
-            await self.async_write_parameter(
-                CIRCUIT_BASS3, f"{z_prefix}OpModeCooling", "day"
-            )
-            await asyncio.sleep(0.3)
+        switched_to_day = False
+        wrote_manual_temp = False
+        try:
+            if current_opmode != "day":
+                await async_write_parameter_or_raise(
+                    self, CIRCUIT_BASS3, f"{z_prefix}OpModeCooling", "day"
+                )
+                switched_to_day = True
+                await asyncio.sleep(0.3)
 
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", target_temp
-        )
-        await asyncio.sleep(0.3)
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", target_temp
-        )
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", target_temp
+            )
+            wrote_manual_temp = True
+            await asyncio.sleep(0.3)
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", target_temp
+            )
+        except Exception:
+            if (switched_to_day or wrote_manual_temp) and prev_end_time is None:
+                try:
+                    if zone == 1:
+                        await self.async_cancel_cooling_quick_veto(restore=True)
+                    else:
+                        await self.async_cancel_cooling_quick_veto(
+                            restore=True, zone=zone
+                        )
+                except (HomeAssistantError, RuntimeError, OSError) as rollback_err:
+                    _LOGGER.debug(
+                        "Rollback after aborted cooling quick veto (zone %s) deferred: %s",
+                        zone,
+                        rollback_err,
+                    )
+            else:
+                self._set_cv_pending_restore(zone, prev_pending_restore)
+                self._set_cv_pre_opmode(zone, prev_pre_opmode)
+                self._set_cv_pre_temp(zone, prev_pre_temp)
+                if prev_end_time is not None:
+                    remaining = self._seconds_until(prev_end_time)
+                    if zone == 1:
+                        self._arm_cooling_veto_timer(max(0.0, remaining))
+                    else:
+                        self._arm_cooling_veto_timer(max(0.0, remaining), zone=zone)
+            raise
 
         self._set_cv_active_temp(zone, target_temp)
         self._set_cv_end_time(zone, self._utc_deadline(timedelta(hours=dur_val)))
@@ -7016,15 +7136,15 @@ class SaunierGeniaCoordinator:
 
         z_prefix = f"Z{zone}"
         target_temp = max(15.0, min(30.0, round(float(temperature), 1)))
-        self._set_cv_active_temp(zone, target_temp)
 
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", target_temp
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", target_temp
         )
         await asyncio.sleep(0.3)
-        await self.async_write_parameter(
-            CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", target_temp
+        await async_write_parameter_or_raise(
+            self, CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", target_temp
         )
+        self._set_cv_active_temp(zone, target_temp)
         await self._async_save_cooling_veto_state(zone=zone)
         self._async_notify_message_listeners(
             CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired"
@@ -7121,8 +7241,8 @@ class SaunierGeniaCoordinator:
             )
             try:
                 if restore and pre_opmode is not None and pre_opmode != "day":
-                    await self.async_write_parameter(
-                        CIRCUIT_BASS3, f"{z_prefix}OpModeCooling", pre_opmode
+                    await async_write_parameter_or_raise(
+                        self, CIRCUIT_BASS3, f"{z_prefix}OpModeCooling", pre_opmode
                     )
                     await asyncio.sleep(0.3)
 
@@ -7131,13 +7251,16 @@ class SaunierGeniaCoordinator:
                     and pre_temp is not None
                     and pre_temp < SENTINEL_COOLING_THRESHOLD
                 ):
-                    await self.async_write_parameter(
-                        CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", pre_temp
+                    await async_write_parameter_or_raise(
+                        self, CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", pre_temp
                     )
                     if restore and pre_opmode == "day":
                         await asyncio.sleep(0.3)
-                        await self.async_write_parameter(
-                            CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", pre_temp
+                        await async_write_parameter_or_raise(
+                            self,
+                            CIRCUIT_BASS3,
+                            f"{z_prefix}CoolingTempDesired",
+                            pre_temp,
                         )
             except Exception as err:
                 if restore:

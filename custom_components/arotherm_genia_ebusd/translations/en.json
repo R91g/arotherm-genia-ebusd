@@ -1826,8 +1826,8 @@
     "mixer_module": {
       "options": {
         "none": "None",
-        "vr_70": "VR 70 / RED-3 (2 circuits, 52.vr_70)",
-        "vr_71": "VR 71 / FM5 / RED-5 (3 circuits, 26.vr_71)"
+        "vr_70": "VR 70 / FM3 / RED-3 (up to 2 circuits, 52.vr_70)",
+        "vr_71": "VR 71 / FM5 / RED-5 (up to 3 circuits, 26.vr_71)"
       }
     }
   }

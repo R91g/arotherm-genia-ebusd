@@ -29,7 +29,7 @@ from .const import (
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
 )
-from .coordinator import SaunierGeniaCoordinator
+from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
 
@@ -688,7 +688,8 @@ class SaunierGeniaNumber(SaunierGeniaEntity, NumberEntity):
                 else (veto_dur_zone == 1 and self.coordinator.cooling_quick_veto_active)
             )
             if is_cv_active:
-                await self.coordinator.async_write_parameter(
+                await async_write_parameter_or_raise(
+                    self.coordinator,
                     self.entity_description.circuit,
                     msg_name,
                     payload_val,
@@ -725,7 +726,8 @@ class SaunierGeniaNumber(SaunierGeniaEntity, NumberEntity):
                     )
                 return
 
-        await self.coordinator.async_write_parameter(
+        await async_write_parameter_or_raise(
+            self.coordinator,
             self.entity_description.circuit,
             msg_name,
             payload_val,
@@ -740,8 +742,11 @@ class SaunierGeniaNumber(SaunierGeniaEntity, NumberEntity):
             )
             if hv_active:
                 await asyncio.sleep(0.3)
-                await self.coordinator.async_write_parameter(
-                    CIRCUIT_BASS3, f"Z{veto_dur_zone}SFMode", "veto"
+                await async_write_parameter_or_raise(
+                    self.coordinator,
+                    CIRCUIT_BASS3,
+                    f"Z{veto_dur_zone}SFMode",
+                    "veto",
                 )
                 if veto_dur_zone == 1:
                     await self.coordinator.async_refresh_heating_veto_duration(

@@ -437,7 +437,12 @@ def _async_cleanup_unconfigured_hardware_registry(
 
     dev_reg = dr.async_get(hass)
     mixer_identifier = (DOMAIN, f"{entry.entry_id}_{DEVICE_MIXER_MODULE}")
-    mixer_device = dev_reg.async_get_device(identifiers={mixer_identifier})
+    if hasattr(dev_reg, "async_get_device_by_identifier"):
+        mixer_device = dev_reg.async_get_device_by_identifier(
+            mixer_identifier, entry.entry_id
+        )
+    else:
+        mixer_device = dev_reg.async_get_device(identifiers={mixer_identifier})
     if mixer_device is not None:
         if not coordinator.has_vr70 and not coordinator.has_vr71:
             _LOGGER.info(
@@ -1504,6 +1509,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
                         temperature=temperature,
                         duration=duration,
                     )
+                elif zone != 1 and coordinator.is_cooling_active(zone=zone):
+                    await coordinator.async_set_cooling_quick_veto(
+                        temperature=temperature,
+                        duration=duration,
+                        zone=zone,
+                    )
                 elif zone == 1:
                     await coordinator.async_set_quick_veto(
                         temperature=temperature,
@@ -1533,11 +1544,28 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
             zone: int = int(call.data.get("zone", 1))
             for coordinator in coordinators.values():
-                if zone == 1 and (
-                    coordinator.cooling_quick_veto_active
-                    or getattr(coordinator, "pending_cooling_veto_restore", False)
-                ):
-                    await coordinator.async_cancel_cooling_quick_veto(restore=True)
+                is_cv_active = (
+                    coordinator.is_cooling_quick_veto_active(zone)
+                    if hasattr(coordinator, "is_cooling_quick_veto_active")
+                    else (zone == 1 and coordinator.cooling_quick_veto_active)
+                )
+                is_cv_pending = (
+                    coordinator.is_pending_cooling_veto_restore(zone)
+                    if hasattr(coordinator, "is_pending_cooling_veto_restore")
+                    else (
+                        zone == 1
+                        and bool(
+                            getattr(coordinator, "pending_cooling_veto_restore", False)
+                        )
+                    )
+                )
+                if is_cv_active or is_cv_pending:
+                    if zone == 1:
+                        await coordinator.async_cancel_cooling_quick_veto(restore=True)
+                    else:
+                        await coordinator.async_cancel_cooling_quick_veto(
+                            restore=True, zone=zone
+                        )
                 elif zone == 1:
                     await coordinator.async_cancel_quick_veto()
                 else:

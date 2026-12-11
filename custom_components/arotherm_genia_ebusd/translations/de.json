@@ -1826,8 +1826,8 @@
     "mixer_module": {
       "options": {
         "none": "Keines",
-        "vr_70": "VR 70 (2 Kreise, 52.vr_70)",
-        "vr_71": "VR 71 / FM5 (3 Kreise, 26.vr_71)"
+        "vr_70": "VR 70 / FM3 / RED-3 (bis zu 2 Kreise, 52.vr_70)",
+        "vr_71": "VR 71 / FM5 / RED-5 (bis zu 3 Kreise, 26.vr_71)"
       }
     }
   }

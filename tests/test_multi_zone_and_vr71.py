@@ -6,10 +6,12 @@ import asyncio
 import os
 import re
 import sys
+import time
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 import setup_mocks  # noqa: F401
@@ -800,7 +802,10 @@ class TestMultiZoneAndVr71(unittest.TestCase):
         fake_ent_reg = MagicMock()
         fake_dev_reg = MagicMock()
         fake_mixer_dev = MagicMock(id="dev_mixer_123", name="VR 71")
-        fake_dev_reg.async_get_device = MagicMock(return_value=fake_mixer_dev)
+        fake_dev_reg.async_get_device_by_identifier = MagicMock(
+            return_value=fake_mixer_dev
+        )
+        fake_dev_reg.async_get_device = MagicMock(return_value=None)
         with (
             patch(
                 "custom_components.arotherm_genia_ebusd.er.async_get",
@@ -821,6 +826,11 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             removed_eids,
             ["climate.zone_2", "sensor.hc2_flow", "sensor.vr71_s1"],
         )
+        fake_dev_reg.async_get_device_by_identifier.assert_called_once_with(
+            (DOMAIN, f"{downscaled_entry.entry_id}_{DEVICE_MIXER_MODULE}"),
+            downscaled_entry.entry_id,
+        )
+        fake_dev_reg.async_get_device.assert_not_called()
         fake_dev_reg.async_remove_device.assert_called_once_with("dev_mixer_123")
 
     def test_outdated_csv_detection_covers_vr71_and_mqtt_multizone(self) -> None:
@@ -858,6 +868,476 @@ class TestMultiZoneAndVr71(unittest.TestCase):
         c_mz._async_set_repair_issue.assert_called_with(
             ISSUE_OUTDATED_CONTROLLER_CSV, active=True
         )
+
+    def test_secondary_quick_veto_end_time_date_in_slow_fallback_only(self) -> None:
+        """Z2/Z3 QuickVetoEndTime and QuickVetoEndDate belong in slow fallback, matching Z1."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            build_zone_fallback_fast_messages,
+            build_zone_fallback_slow_messages,
+        )
+
+        for z in (2, 3):
+            fast_z = build_zone_fallback_fast_messages(z)
+            slow_z = build_zone_fallback_slow_messages(z)
+            for suffix in ("QuickVetoEndTime", "QuickVetoEndDate"):
+                entry = (CIRCUIT_BASS3, f"Z{z}{suffix}")
+                self.assertNotIn(entry, fast_z)
+                self.assertIn(entry, slow_z)
+
+    def test_quick_veto_services_support_cooling_for_zones_2_and_3(self) -> None:
+        """quick_veto and cancel_quick_veto services route cooling zones 2 and 3 to cooling veto."""
+        from custom_components.arotherm_genia_ebusd import _async_register_services
+        from custom_components.arotherm_genia_ebusd.const import (
+            SERVICE_CANCEL_QUICK_VETO,
+            SERVICE_QUICK_VETO,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=3, mixer_module=MIXER_MODULE_VR71)
+            hass, coord = _make_hass_and_coord(entry)
+            coord._last_mqtt_message_time = time.monotonic()
+
+            registered: dict[str, Any] = {}
+            hass.services.has_service = MagicMock(return_value=False)
+            hass.services.async_register = MagicMock(
+                side_effect=lambda _dom, name, handler, **_kw: registered.__setitem__(
+                    name, handler
+                )
+            )
+            hass.data = {DOMAIN: {entry.entry_id: coord}}
+            _async_register_services(hass)
+
+            # Configure Z2 and Z3 in active cooling mode
+            coord._state[(CIRCUIT_BASS3, "coolingreleasestatus")] = {"value": "on"}
+            for z in (2, 3):
+                coord._state[(CIRCUIT_BASS3, f"z{z}opmodecooling")] = {"value": "auto"}
+                coord._state[(CIRCUIT_BASS3, f"z{z}coolingmanualtemp")] = {
+                    "value": 24.0
+                }
+                coord._state[(CIRCUIT_BASS3, f"z{z}coolingtempdesired")] = {
+                    "value": 24.0
+                }
+
+            with (
+                patch.object(
+                    coord, "async_set_cooling_quick_veto", new_callable=AsyncMock
+                ) as mock_set_cool,
+                patch.object(
+                    coord, "async_cancel_cooling_quick_veto", new_callable=AsyncMock
+                ) as mock_cancel_cool,
+            ):
+                # quick_veto on zone 2 and zone 3 routes to cooling quick veto
+                call_z2 = MagicMock(
+                    data={"zone": 2, "temperature": 21.0, "duration": 2.0}
+                )
+                await registered[SERVICE_QUICK_VETO](call_z2)
+                mock_set_cool.assert_awaited_once_with(
+                    temperature=21.0, duration=2.0, zone=2
+                )
+
+                mock_set_cool.reset_mock()
+                call_z3 = MagicMock(data={"zone": 3, "temperature": 20.5})
+                await registered[SERVICE_QUICK_VETO](call_z3)
+                mock_set_cool.assert_awaited_once_with(
+                    temperature=20.5, duration=None, zone=3
+                )
+
+                # cancel_quick_veto on zone 2 when cooling veto is active
+                coord._set_cv_end_time(2, datetime.now(UTC) + timedelta(hours=1))
+                await registered[SERVICE_CANCEL_QUICK_VETO](MagicMock(data={"zone": 2}))
+                mock_cancel_cool.assert_awaited_once_with(restore=True, zone=2)
+
+                # cancel_quick_veto on zone 3 when cooling restore is pending
+                mock_cancel_cool.reset_mock()
+                coord._set_cv_pending_restore(3, True)
+                await registered[SERVICE_CANCEL_QUICK_VETO](MagicMock(data={"zone": 3}))
+                mock_cancel_cool.assert_awaited_once_with(restore=True, zone=3)
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_write_parameter_false_heating_quick_veto_mid_sequence_and_restore(
+        self,
+    ) -> None:
+        """async_write_parameter returning False aborts heating veto cleanly and defers restores."""
+        from homeassistant.exceptions import HomeAssistantError
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=2, mixer_module=MIXER_MODULE_VR70)
+            _, coord = _make_hass_and_coord(entry)
+            coord._last_mqtt_message_time = time.monotonic()
+            coord._state[(CIRCUIT_BASS3, "z2opmode")] = {"value": "off"}
+            coord._state[(CIRCUIT_BASS3, "z2sfmode")] = {"value": "auto"}
+
+            # 1. Mid-sequence failure from 'off': Z2OpMode='auto' succeeds, Z2SFMode='veto' returns False,
+            #    rollback Z2OpMode='off' succeeds -> zone not left ON, no active veto persisted.
+            writes: list[tuple[str, Any]] = []
+
+            async def _fail_sfmode_rollback_ok(
+                _circuit: str, message: str, value: Any
+            ) -> bool:
+                writes.append((message, value))
+                return message != "Z2SFMode"
+
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", side_effect=_fail_sfmode_rollback_ok
+                ),
+                patch.object(coord, "_arm_heating_veto_timer") as mock_arm,
+                patch.object(
+                    coord, "_async_save_heating_veto_state", new_callable=AsyncMock
+                ) as mock_save,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord.async_set_zone_quick_veto(2, temperature=22.0, duration=1.5)
+
+            self.assertEqual(
+                writes,
+                [
+                    ("Z2OpMode", "auto"),
+                    ("Z2QuickVetoTemp", 22.0),
+                    ("Z2QuickVetoDuration", 1.5),
+                    ("Z2SFMode", "veto"),
+                    ("Z2OpMode", "off"),
+                ],
+            )
+            self.assertIsNone(coord._get_hv_end_time(2))
+            self.assertFalse(coord.is_pending_heating_veto_restore(2))
+            mock_arm.assert_not_called()
+            mock_save.assert_not_called()
+
+            # 2. Mid-sequence failure from 'off' where rollback Z2OpMode='off' ALSO returns False ->
+            #    deferred restore is persisted so zone won't remain stuck 'auto'.
+            async def _fail_sfmode_and_off(
+                _circuit: str, message: str, value: Any
+            ) -> bool:
+                if message == "Z2SFMode":
+                    return False
+                return not (message == "Z2OpMode" and value == "off")
+
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", side_effect=_fail_sfmode_and_off
+                ),
+                patch.object(
+                    coord, "_async_save_store", new_callable=AsyncMock
+                ) as mock_save_store,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord.async_set_zone_quick_veto(2, temperature=22.0, duration=1.5)
+
+            self.assertTrue(coord.is_pending_heating_veto_restore(2))
+            self.assertEqual(coord._get_hv_pre_opmode(2), "off")
+            mock_save_store.assert_awaited()
+
+            # 3. Cancel heating veto when Z2SFMode='auto' returns False -> keeps tracking, re-arms timer.
+            coord._set_hv_pending_restore(2, False)
+            coord._set_hv_pre_opmode(2, "off")
+            coord._set_hv_end_time(2, datetime.now(UTC) + timedelta(hours=1))
+            coord._state[(CIRCUIT_BASS3, "z2status")] = {"value": "veto"}
+
+            with (
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                patch.object(coord, "_arm_heating_veto_timer") as mock_arm_cancel,
+                patch.object(
+                    coord, "_async_clear_store", new_callable=AsyncMock
+                ) as mock_clear_store,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord.async_cancel_zone_quick_veto(2)
+
+            self.assertEqual(coord._get_hv_pre_opmode(2), "off")
+            self.assertIsNotNone(coord._get_hv_end_time(2))
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z2Status", "value"), "veto")
+            mock_arm_cancel.assert_called_once()
+            mock_clear_store.assert_not_called()
+
+            # 4. Cancel heating veto when Z2SFMode='auto' succeeds but Z2OpMode='off' returns False ->
+            #    defers 'off' restore to Store instead of losing it.
+            async def _cancel_ok_off_fail(
+                _circuit: str, message: str, value: Any
+            ) -> bool:
+                return not (message == "Z2OpMode" and value == "off")
+
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", side_effect=_cancel_ok_off_fail
+                ),
+                patch.object(
+                    coord, "_async_save_store", new_callable=AsyncMock
+                ) as mock_save_cancel_defer,
+                patch.object(
+                    coord, "_async_clear_store", new_callable=AsyncMock
+                ) as mock_clear_cancel,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord.async_cancel_zone_quick_veto(2)
+
+            self.assertTrue(coord.is_pending_heating_veto_restore(2))
+            self.assertIsNone(coord._get_hv_end_time(2))
+            mock_save_cancel_defer.assert_awaited_once()
+            mock_clear_cancel.assert_not_called()
+
+            # 5. _async_finish_heating_veto_off_restore when write returns False -> keeps pending restore.
+            with (
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                patch.object(
+                    coord, "_async_save_store", new_callable=AsyncMock
+                ) as mock_save_restore,
+                patch.object(
+                    coord, "_async_clear_store", new_callable=AsyncMock
+                ) as mock_clear_restore,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord._async_finish_heating_veto_off_restore("timeout", zone=2)
+
+            self.assertTrue(coord.is_pending_heating_veto_restore(2))
+            mock_save_restore.assert_awaited_once()
+            mock_clear_restore.assert_not_called()
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_write_parameter_false_cooling_veto_and_holiday_cancel(self) -> None:
+        """async_write_parameter returning False fails loudly for cooling veto (Z2/Z3) and holiday cancel."""
+        from homeassistant.exceptions import HomeAssistantError
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=3, mixer_module=MIXER_MODULE_VR71)
+            _, coord = _make_hass_and_coord(entry)
+            coord._last_mqtt_message_time = time.monotonic()
+
+            coord._state[(CIRCUIT_BASS3, "z2opmodecooling")] = {"value": "auto"}
+            coord._state[(CIRCUIT_BASS3, "z2coolingmanualtemp")] = {"value": 24.0}
+            coord._state[(CIRCUIT_BASS3, "z2coolingtempdesired")] = {"value": 24.0}
+
+            # 1. Mid-sequence failure in cooling veto activation on Z2:
+            #    Z2OpModeCooling='day' succeeds, Z2CoolingTempDesired returns False -> rolls back to 'auto'.
+            cool_writes: list[tuple[str, Any]] = []
+
+            async def _fail_cool_desired(
+                _circuit: str, message: str, value: Any
+            ) -> bool:
+                cool_writes.append((message, value))
+                return message != "Z2CoolingTempDesired"
+
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", side_effect=_fail_cool_desired
+                ),
+                patch.object(
+                    coord, "_async_save_cooling_veto_state", new_callable=AsyncMock
+                ) as mock_save_cool,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord.async_set_cooling_quick_veto(
+                    temperature=21.0, duration=2.0, zone=2
+                )
+
+            self.assertFalse(coord.is_cooling_quick_veto_active(2))
+            self.assertIn(("Z2OpModeCooling", "auto"), cool_writes)
+            mock_save_cool.assert_not_called()
+
+            # 2. Update temperature on active Z3 cooling veto when write returns False -> preserves old temp.
+            coord._set_cv_end_time(3, datetime.now(UTC) + timedelta(hours=1))
+            coord._set_cv_active_temp(3, 21.5)
+            coord._set_cv_pre_opmode(3, "auto")
+            coord._set_cv_pre_temp(3, 24.0)
+
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                patch.object(
+                    coord, "_async_save_cooling_veto_state", new_callable=AsyncMock
+                ) as mock_save_z3,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord.async_update_cooling_quick_veto_temperature(20.0, zone=3)
+
+            self.assertEqual(coord.get_cooling_quick_veto_target_temp(3), 21.5)
+            mock_save_z3.assert_not_called()
+
+            # 3. Cancel cooling veto restore=True on Z3 when bus write returns False -> defers restore.
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                patch.object(
+                    coord, "_async_save_store", new_callable=AsyncMock
+                ) as mock_save_defer,
+                patch.object(
+                    coord, "_async_clear_cooling_veto_store", new_callable=AsyncMock
+                ) as mock_clear_cool,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord.async_cancel_cooling_quick_veto(restore=True, zone=3)
+
+            self.assertTrue(coord.is_pending_cooling_veto_restore(3))
+            mock_save_defer.assert_awaited_once()
+            mock_clear_cool.assert_not_called()
+
+            # 4. Cancel holiday mode when HolidayCancel returns False -> does NOT clear Z1/Z2 holidayaway.
+            coord._state[(CIRCUIT_BASS3, "z1status")] = {"value": "holidayaway"}
+            coord._state[(CIRCUIT_BASS3, "z2status")] = {"value": "holidayaway"}
+
+            async def _fail_holiday_cancel(
+                _circuit: str, message: str, _value: Any
+            ) -> bool:
+                return message != "HolidayCancel"
+
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", side_effect=_fail_holiday_cancel
+                ),
+                self.assertRaises(HomeAssistantError),
+            ):
+                await coord.async_cancel_holiday_mode()
+
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "Z1Status", "value"), "holidayaway"
+            )
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "Z2Status", "value"), "holidayaway"
+            )
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_write_parameter_false_number_select_switch_entities(self) -> None:
+        """Number, Select, and Switch entities raise HomeAssistantError when write returns False."""
+        from homeassistant.exceptions import HomeAssistantError
+
+        from custom_components.arotherm_genia_ebusd.number import (
+            NUMBER_DESCRIPTIONS,
+            SaunierGeniaNumber,
+        )
+        from custom_components.arotherm_genia_ebusd.select import (
+            SELECT_DESCRIPTIONS,
+            SaunierGeniaSelect,
+        )
+        from custom_components.arotherm_genia_ebusd.switch import (
+            STANDARD_SWITCH_DESCRIPTIONS,
+            SaunierGeniaCoolingSeasonSwitch,
+            SaunierGeniaStandardSwitch,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=2, mixer_module=MIXER_MODULE_VR70)
+            _, coord = _make_hass_and_coord(entry)
+            coord._last_mqtt_message_time = time.monotonic()
+
+            # 1. Number: Z2QuickVetoDuration returns False -> raises and skips Z2SFMode re-trigger
+            z2_dur_desc = next(
+                d for d in NUMBER_DESCRIPTIONS if d.message == "Z2QuickVetoDuration"
+            )
+            num_ent = SaunierGeniaNumber(coord, z2_dur_desc)
+            with (
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                patch.object(
+                    coord, "async_confirm_heating_veto_active", new_callable=AsyncMock
+                ) as mock_confirm,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await num_ent.async_set_native_value(3.0)
+            mock_confirm.assert_not_called()
+
+            # 2. Number: Z2QuickVetoDuration succeeds, but re-trigger Z2SFMode='veto' returns False ->
+            #    raises and does NOT refresh heating veto duration.
+            async def _dur_ok_sf_fail(_circuit: str, message: str, _value: Any) -> bool:
+                return message != "Z2SFMode"
+
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", side_effect=_dur_ok_sf_fail
+                ),
+                patch.object(
+                    coord,
+                    "async_confirm_heating_veto_active",
+                    AsyncMock(return_value=True),
+                ),
+                patch.object(
+                    coord, "async_refresh_heating_veto_duration", new_callable=AsyncMock
+                ) as mock_refresh,
+                self.assertRaises(HomeAssistantError),
+            ):
+                await num_ent.async_set_native_value(3.0)
+            mock_refresh.assert_not_called()
+
+            # 3. Select: async_select_option raises on False
+            z2_mode_desc = next(
+                d for d in SELECT_DESCRIPTIONS if d.message == "Z2OpMode"
+            )
+            sel_ent = SaunierGeniaSelect(coord, z2_mode_desc)
+            with (
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                self.assertRaises(HomeAssistantError),
+            ):
+                await sel_ent.async_select_option("auto")
+
+            # 4. Standard switch: turn_on and turn_off raise on False
+            sw_desc = next(
+                d
+                for d in STANDARD_SWITCH_DESCRIPTIONS
+                if d.message == "Hc2DewPointMonitoring"
+            )
+            sw_ent = SaunierGeniaStandardSwitch(coord, sw_desc)
+            with (
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                self.assertRaises(HomeAssistantError),
+            ):
+                await sw_ent.async_turn_on()
+            with (
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                self.assertRaises(HomeAssistantError),
+            ):
+                await sw_ent.async_turn_off()
+
+            # 5. Cooling lock switch: turn_on and turn_off raise on False
+            lock_sw = SaunierGeniaCoolingSeasonSwitch(coord)
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                self.assertRaises(HomeAssistantError),
+            ):
+                await lock_sw.async_turn_on()
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(
+                    coord, "async_write_parameter", AsyncMock(return_value=False)
+                ),
+                self.assertRaises(HomeAssistantError),
+            ):
+                await lock_sw.async_turn_off()
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
 
 
 if __name__ == "__main__":
