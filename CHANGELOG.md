@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0-beta.1] - 2026-12-11
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS does **not** overwrite your local `ebusd` CSV files. To pull the `v1.5.0-beta.1` CSVs (including the new `26.vr_71.csv`, HC2/HC3 & Z2/Z3 registers across all 8 controller CSVs, `76.vwzio*.csv` LPC registers, and the `HMU00 YieldCooling` fix), run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0-beta.1/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0-beta.1 --reload
+> ```
+> Single-zone installations (`1 heating circuit`, `no mixer module`) remain **100% unchanged** with zero extra entities and zero extra eBUS traffic.
+
+### Added
+- **Opt-In Multi-Zone Support (Heating/Cooling Zones 1–3, ref #27):**
+  - Added `heating_circuits` (1–3, default `1`) and `mixer_module` (`none`, `VR 70 / FM3 / RED-3`, `VR 71 / FM5 / RED-5`) options in Config Flow and Reconfigure Flow with automatic eBUSd TCP pre-detection (`Hc2CircuitType`, `Hc3CircuitType`, `scan.52` / `scan.26`) and automatic entity/device registry cleanup when downscaling.
+  - Added full `Hc2*` / `Hc3*` and `Z2*` / `Z3*` registers (including 12-slot `Z2Timer` / `Z3Timer` / `Z2CoolingTimer` / `Z3CoolingTimer` weekly schedules) across all 8 bundled controller CSVs (`15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`).
+  - Added native Zone 2 & Zone 3 `climate`, `sensor`, `number`, `select`, `switch`, and `calendar` entities (with full heating and cooling Quick Veto, pre-veto `"off"` restoration, `PRESET_BOOST`, `Z2/Z3QuickVetoDuration` re-triggering, and `quick_veto` / `cancel_quick_veto` / `set_weekly_timer` / `read_time_program` / `write_time_program` service support).
+- **VR 71 / FM5 / RED-5 Mixer & Solar Expansion Module (`26.vr_71.csv`, ref #27):**
+  - Bundled `vaillant/26.vr_71.csv` (and updated `scripts/install_ebusd_csvs.sh` and CSV Repair detection) with passive/on-demand decoding for `SensorData1` (`S1`–`S6`), `SensorData2` (`S7`–`S12`), `Mc1Data`–`Mc3Data` mixer/pump telemetry, and `RelaisData` (`R1`–`R13`).
+  - Safe handling of disconnected NTC probes (`cutoff` / `-` / `null` return `None` on numeric sensors without raising `ValueError`).
+  - Complete UI, entity, config flow, and service translations across all 6 languages (`en`, `es`, `de`, `fr`, `it`, `pt`).
+- **Hydraulic Module LPC Registers (`76.vwzio.csv`, `76.vwzio.HW0504.csv`):**
+  - Added `b5 31` `LpcPowerLimit` and `LpcNominalPowerRange` passive/read definitions.
+
+### Fixed
+- **Strict Bus Write Failure Handling (`coordinator.py`, `number.py`, `select.py`, `switch.py`):**
+  - Checked explicit `False` return values from `async_write_parameter` (when eBUSd TCP exhausts bus retries) across heating/cooling Quick Veto activation, cancellation, and deferred `"off"` restoration, Holiday Mode, Ventilation Boost, and Number/Select/Switch entities — raising `HomeAssistantError` and rolling back or persisting deferred restores instead of leaving stale state or zones stuck on.
+- **Home Assistant 2026.8+ Device Registry Deprecation (`__init__.py`):**
+  - Migrated mixer device lookup from deprecated `device_registry.async_get_device` to `async_get_device_by_identifier` with automatic legacy fallback.
+- **`HMU00` Cooling Energy Yield Scaling (`08.hmu.csv`, `08.hmu.HW5103.csv`):**
+  - Decoded `YieldCooling` (`05ff322c`) as raw 32-bit `ULG` kWh without `/10` divisor.
+
+---
+
 ## [1.4.1] - 2026-12-04
 
 > [!IMPORTANT]
