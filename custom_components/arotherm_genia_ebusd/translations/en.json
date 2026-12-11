@@ -1314,6 +1314,12 @@
           "evu_lock_pv_boost": "EVU Lockout + PV Boost (SG Ready 4)"
         }
       },
+      "lpc_power_limit": {
+        "name": "LPC Power Limit (§14a EnWG)"
+      },
+      "lpc_nominal_max_power": {
+        "name": "LPC Nominal Max Power (§14a EnWG)"
+      },
       "vr70_sensor_s1": {
         "name": "VR 70 Sensor S1"
       },

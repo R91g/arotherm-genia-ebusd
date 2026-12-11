@@ -1447,7 +1447,10 @@ class TestCoordinatorLogic(unittest.TestCase):
             identifiers={(DOMAIN, f"entry_xyz_{DEVICE_CLIMATE_CONTROLLER}")}
         )
         legacy_reg.async_update_device.assert_called_with(
-            "legacy_dev_id", sw_version="0708", hw_version="4304"
+            "legacy_dev_id",
+            sw_version="0708",
+            hw_version="4304",
+            model="MiPro Sense SRC 720/3 (BASS3)",
         )
         self.assertEqual(coord.outdoor_device_id, "legacy_dev_id")
 

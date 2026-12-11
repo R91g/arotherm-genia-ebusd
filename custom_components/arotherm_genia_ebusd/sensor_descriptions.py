@@ -69,6 +69,7 @@ from .const import (
     HC1_CIRCUIT_TYPE_OPTIONS,
     HMU_STATUS_CODES,
     HWC_STATUS_OPTIONS,
+    LPC_POWER_LIMIT_INACTIVE_SENTINEL,
     MULTI_INPUT_SETTING_OPTIONS,
     MULTI_RELAY_SETTING_OPTIONS,
     OUTDOOR_CIRCUITS,
@@ -786,6 +787,61 @@ def _get_vwzio_sg_ready_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
     multi_input = coord.get_str(CIRCUIT_BASS3, "MultiInputSetting", "value")
     if multi_input is not None:
         attrs["multi_input_setting"] = multi_input
+    return attrs
+
+
+def _read_lpc_float(
+    coord: SaunierGeniaCoordinator, message: str, field: str
+) -> float | None:
+    """Read an LPC (§14a EnWG / EEBUS b531) field from vwzio with outdoor fallback."""
+    for circuit in (CIRCUIT_VWZIO, CIRCUIT_HMUX0, CIRCUIT_HMU):
+        val = coord.get_float(circuit, message, field)
+        if val is not None:
+            return val
+    return None
+
+
+def _get_lpc_power_limit(coord: SaunierGeniaCoordinator) -> float | None:
+    """Return active §14a EnWG load power limit in W, or None when inactive (655350 W)."""
+    raw = _read_lpc_float(coord, "LpcPowerLimit", "value")
+    if raw is None or raw < 0 or raw >= LPC_POWER_LIMIT_INACTIVE_SENTINEL:
+        return None
+    return round(raw, 1)
+
+
+def _get_lpc_power_limit_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
+    """Return §14a EnWG LPC active flag, raw limit value, and nominal power range."""
+    attrs: dict[str, Any] = {}
+    raw = _read_lpc_float(coord, "LpcPowerLimit", "value")
+    if raw is not None and raw >= 0:
+        attrs["lpc_active"] = raw < LPC_POWER_LIMIT_INACTIVE_SENTINEL
+        attrs["raw_value_w"] = round(raw, 1)
+    min_p = _read_lpc_float(coord, "LpcNominalPowerRange", "min_power")
+    max_p = _read_lpc_float(coord, "LpcNominalPowerRange", "max_power")
+    if min_p is not None:
+        attrs["nominal_min_power_w"] = round(min_p, 1)
+    if max_p is not None:
+        attrs["nominal_max_power_w"] = round(max_p, 1)
+    return attrs
+
+
+def _get_lpc_nominal_max_power(coord: SaunierGeniaCoordinator) -> float | None:
+    """Return §14a EnWG LPC maximum / failsafe nominal power in W."""
+    val = _read_lpc_float(coord, "LpcNominalPowerRange", "max_power")
+    if val is None or val < 0:
+        return None
+    return round(val, 1)
+
+
+def _get_lpc_nominal_max_power_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
+    """Return §14a EnWG LPC minimum and maximum nominal power attributes."""
+    attrs: dict[str, Any] = {}
+    min_p = _read_lpc_float(coord, "LpcNominalPowerRange", "min_power")
+    max_p = _read_lpc_float(coord, "LpcNominalPowerRange", "max_power")
+    if min_p is not None:
+        attrs["nominal_min_power_w"] = round(min_p, 1)
+    if max_p is not None:
+        attrs["nominal_max_power_w"] = round(max_p, 1)
     return attrs
 
 
@@ -2644,6 +2700,38 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         options=SG_READY_STATUS_OPTIONS,
         value_fn=_get_vwzio_sg_ready_status,
         attr_fn=_get_vwzio_sg_ready_attrs,
+    ),
+    SaunierGeniaSensorEntityDescription(
+        key="lpc_power_limit",
+        translation_key="lpc_power_limit",
+        device_key=DEVICE_HYDRAULIC_INTERFACE,
+        circuit=CIRCUIT_VWZIO,
+        message="LpcPowerLimit",
+        field="value",
+        native_unit_of_measurement=UnitOfPower.WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=_get_lpc_power_limit,
+        attr_fn=_get_lpc_power_limit_attrs,
+    ),
+    SaunierGeniaSensorEntityDescription(
+        key="lpc_nominal_max_power",
+        translation_key="lpc_nominal_max_power",
+        device_key=DEVICE_HYDRAULIC_INTERFACE,
+        circuit=CIRCUIT_VWZIO,
+        message="LpcNominalPowerRange",
+        field="max_power",
+        native_unit_of_measurement=UnitOfPower.WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=_get_lpc_nominal_max_power,
+        attr_fn=_get_lpc_nominal_max_power_attrs,
     ),
     SaunierGeniaSensorEntityDescription(
         key="vwzio_current_error",

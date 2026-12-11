@@ -31,6 +31,7 @@ from .const import (
     OPTIONAL_OUTDOOR_LIVE_MESSAGES,
     OPTIONAL_OUTDOOR_SLOW_MESSAGES,
     OPTIONAL_VWZIO_LIVE_MESSAGES,
+    OPTIONAL_VWZIO_SLOW_MESSAGES,
     OUTDOOR_CIRCUITS,
     WEEKDAYS_LIST,
 )
@@ -180,6 +181,23 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                     (CIRCUIT_VWZIO, "SecondaryCircuitStatus03"),
                 ]
             )
+        elif description.key == "lpc_power_limit":
+            subs.extend(
+                [
+                    (CIRCUIT_HMUX0, "LpcPowerLimit"),
+                    (CIRCUIT_HMU, "LpcPowerLimit"),
+                    (CIRCUIT_VWZIO, "LpcNominalPowerRange"),
+                    (CIRCUIT_HMUX0, "LpcNominalPowerRange"),
+                    (CIRCUIT_HMU, "LpcNominalPowerRange"),
+                ]
+            )
+        elif description.key == "lpc_nominal_max_power":
+            subs.extend(
+                [
+                    (CIRCUIT_HMUX0, "LpcNominalPowerRange"),
+                    (CIRCUIT_HMU, "LpcNominalPowerRange"),
+                ]
+            )
         elif description.key == "quick_veto_remaining_time":
             subs.extend(
                 [
@@ -307,15 +325,19 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                         desc.circuit, desc.message
                     )
                 )
-        elif (
-            desc.circuit == CIRCUIT_VWZIO
-            and desc.message in OPTIONAL_VWZIO_LIVE_MESSAGES
-        ):
-            self.async_on_remove(
-                self.coordinator.async_register_optional_live_poll(
-                    desc.circuit, desc.message
+        elif desc.circuit == CIRCUIT_VWZIO:
+            if desc.message in OPTIONAL_VWZIO_LIVE_MESSAGES:
+                self.async_on_remove(
+                    self.coordinator.async_register_optional_live_poll(
+                        desc.circuit, desc.message
+                    )
                 )
-            )
+            elif desc.message in OPTIONAL_VWZIO_SLOW_MESSAGES:
+                self.async_on_remove(
+                    self.coordinator.async_register_optional_poll(
+                        desc.circuit, desc.message
+                    )
+                )
 
     @property
     def native_value(self) -> Any:

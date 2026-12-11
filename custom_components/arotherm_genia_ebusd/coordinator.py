@@ -89,6 +89,7 @@ from .const import (
     DEFAULT_OUTDOOR_MODEL,
     DEFAULT_QUICK_VETO_BOOST_DELTA,
     DEFAULT_QUICK_VETO_DURATION,
+    DEVICE_CLIMATE_CONTROLLER,
     DEVICE_OUTDOOR_UNIT,
     DEVICE_WIRELESS_THERMOSTAT,
     DHW_BOOST_HYST_MARGIN,
@@ -158,6 +159,7 @@ from .const import (
     build_zone_fallback_fast_messages,
     build_zone_fallback_slow_messages,
     build_zone_hydration_messages,
+    format_climate_controller_model,
     resolve_heating_circuits,
     resolve_mixer_module,
 )
@@ -585,6 +587,10 @@ class SaunierGeniaCoordinator:
         self._last_err_responses: dict[
             tuple[str, str], tuple[float, dict[str, Any]]
         ] = {}
+        # Deterministic firmware-unsupported registers (ERR: invalid position)
+        # skipped on periodic fallback polls to prevent log spam and wasted bus traffic.
+        self._unsupported_bus_messages: set[tuple[str, str]] = set()
+        self._entry_data_snapshot: dict[str, Any] = dict(entry.data)
 
         # Silence watchdog and last telemetry timestamp
         self._last_telemetry_time: float | None = None
@@ -1982,6 +1988,15 @@ class SaunierGeniaCoordinator:
             self._async_check_csv_compatibility_on_message(
                 circuit_key, msg_lower, parsed, raw_payload, is_retained=is_retained
             )
+            if not is_retained and self._is_invalid_position_err(parsed, raw_payload):
+                unsup_key = self._unsupported_msg_key(circuit_key, message_name)
+                if unsup_key not in self._unsupported_bus_messages:
+                    self._unsupported_bus_messages.add(unsup_key)
+                    _LOGGER.debug(
+                        "Suppressing periodic fallback polling for unsupported register %s/%s (ERR: invalid position)",
+                        circuit_key,
+                        message_name,
+                    )
             if (
                 circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00)
                 and msg_lower == "prenergyelectrichc"
@@ -2000,6 +2015,9 @@ class SaunierGeniaCoordinator:
             return
 
         self._last_err_responses.pop((circuit_key, msg_lower), None)
+        self._unsupported_bus_messages.discard(
+            self._unsupported_msg_key(circuit_key, message_name)
+        )
 
         # If ebusd published a subfield topic <prefix>/<circuit>/<message>/<field>
         if len(parts) == 3:
@@ -2134,9 +2152,14 @@ class SaunierGeniaCoordinator:
                             alt_circuit, canonical_alias
                         )
 
-        # Dynamic aliasing for climate controller circuits (bass3 <-> basv3 <-> ctlv2 <-> ctlv3)
+        # Dynamic aliasing for climate controller circuits (bass3 <-> basv3 <-> ctlv2 <-> ctlv3 <-> 720)
         if circuit_key in CONTROLLER_CIRCUITS:
+            prev_ctrl_circuit = self._active_controller_circuit
             self._active_controller_circuit = circuit_key
+            if prev_ctrl_circuit != circuit_key:
+                self._async_update_device_registry(
+                    DEVICE_CLIMATE_CONTROLLER, model_only=True
+                )
             if (
                 msg_lower in SOLAR_AUTO_ENABLE_UID_SUFFIXES
                 and not self._is_ebusd_err_msg(parsed)
@@ -4392,6 +4415,26 @@ class SaunierGeniaCoordinator:
             name=f"{DOMAIN}_optional_live_poll_{self.entry.entry_id}",
         )
 
+    @staticmethod
+    def _is_invalid_position_err(parsed: dict[str, Any], raw_payload: str) -> bool:
+        """Return True when eBUSd reports deterministic ERR: invalid position."""
+        err_text = (
+            f"{raw_payload} {' '.join(str(v) for v in parsed.values())}"
+        ).lower()
+        return "invalid position" in err_text
+
+    @staticmethod
+    def _unsupported_msg_key(circuit: str, message: str) -> tuple[str, str]:
+        """Normalize (circuit, message) key for unsupported-register poll suppression."""
+        c_low = circuit.lower()
+        if c_low in CONTROLLER_CIRCUITS:
+            c_norm = CIRCUIT_BASS3
+        elif c_low in (CIRCUIT_HMU, CIRCUIT_HMU00):
+            c_norm = CIRCUIT_HMU
+        else:
+            c_norm = c_low
+        return (c_norm, message.lower())
+
     async def _async_force_poll_queue(
         self,
         messages: list[tuple[str, str]],
@@ -4418,6 +4461,10 @@ class SaunierGeniaCoordinator:
                         queue.append(item)
                 continue
             circuit, message = queue.pop(0)
+            if self._unsupported_msg_key(circuit, message) in (
+                self._unsupported_bus_messages
+            ):
+                continue
             await self.async_request_get(circuit, message)
             await asyncio.sleep(step_delay)
 
@@ -7962,6 +8009,7 @@ class SaunierGeniaCoordinator:
                     CIRCUIT_720,
                     "Vaillant sensoCOMFORT VRC 720 (720)",
                 )
+            controller_circuit_changed = False
             if matched_ctrl is not None:
                 target_circuit, label = matched_ctrl
                 if self._active_controller_circuit != target_circuit:
@@ -7971,6 +8019,9 @@ class SaunierGeniaCoordinator:
                         target_circuit,
                     )
                     self._active_controller_circuit = target_circuit
+                    controller_circuit_changed = True
+        else:
+            controller_circuit_changed = False
 
         # Detect active outdoor unit circuit from address 08 scan
         if addr_lower == "08":
@@ -7995,7 +8046,7 @@ class SaunierGeniaCoordinator:
 
         # Update cache and notify Device Registry if any property changed
         target_dict = self._device_versions.setdefault(device_key, {})
-        updated = False
+        updated = controller_circuit_changed
         clean_id = detected_id.strip().upper()
         if clean_id and target_dict.get("id") != clean_id:
             target_dict["id"] = clean_id
@@ -8122,7 +8173,9 @@ class SaunierGeniaCoordinator:
         )
 
     @callback
-    def _async_update_device_registry(self, device_key: str) -> None:
+    def _async_update_device_registry(
+        self, device_key: str, *, model_only: bool = False
+    ) -> None:
         """Update Home Assistant Device Registry with detected hardware/software versions and serial."""
         if not self.hass:
             return
@@ -8137,17 +8190,25 @@ class SaunierGeniaCoordinator:
 
             ver_info = self._device_versions.get(device_key, {})
             kwargs: dict[str, Any] = {}
-            if ver_info.get("sw"):
-                kwargs["sw_version"] = ver_info["sw"]
-            if ver_info.get("hw"):
-                kwargs["hw_version"] = ver_info["hw"]
-            if ver_info.get("serial_number"):
-                kwargs["serial_number"] = ver_info["serial_number"]
+            if not model_only:
+                if ver_info.get("sw"):
+                    kwargs["sw_version"] = ver_info["sw"]
+                if ver_info.get("hw"):
+                    kwargs["hw_version"] = ver_info["hw"]
+                if ver_info.get("serial_number"):
+                    kwargs["serial_number"] = ver_info["serial_number"]
             if (
                 device_key == DEVICE_WIRELESS_THERMOSTAT
                 and ver_info.get("id") == "NETX2"
             ):
                 kwargs["model"] = "Communication Gateway NETX2 (VR 921)"
+            elif device_key == DEVICE_CLIMATE_CONTROLLER:
+                ctrl_model = format_climate_controller_model(
+                    self._active_controller_circuit,
+                    is_vaillant=self.manufacturer == MANUFACTURER_VAILLANT,
+                )
+                if getattr(device, "model", None) != ctrl_model:
+                    kwargs["model"] = ctrl_model
 
             if kwargs:
                 dev_reg.async_update_device(device.id, **kwargs)

@@ -1314,6 +1314,12 @@
           "evu_lock_pv_boost": "Bloqueo EVU + Boost FV (SG Ready 4)"
         }
       },
+      "lpc_power_limit": {
+        "name": "Límite de potencia LPC (§14a EnWG)"
+      },
+      "lpc_nominal_max_power": {
+        "name": "Potencia nominal máx. LPC (§14a EnWG)"
+      },
       "vr70_sensor_s1": {
         "name": "VR 70 Sonda S1"
       },

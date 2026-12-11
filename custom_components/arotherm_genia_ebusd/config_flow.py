@@ -720,12 +720,13 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
                     new_options.pop(CONF_EBUSD_TCP_HOST, None)
                     new_options[CONF_EBUSD_TCP_PORT] = port
 
-                return self.async_update_reload_and_abort(
+                self.hass.config_entries.async_update_entry(
                     entry,
                     title=title,
                     data=new_data,
                     options=new_options,
                 )
+                return self.async_abort(reason="reconfigure_successful")
             enable_default, host_default, port_default = enable_tcp, host, port
         else:
             (

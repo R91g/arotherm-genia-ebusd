@@ -820,6 +820,36 @@ OPTIONAL_VWZIO_LIVE_MESSAGES: frozenset[str] = frozenset(
     }
 )
 
+# Disabled-by-default slow hydraulic module registers polled every 6h ONLY when enabled.
+OPTIONAL_VWZIO_SLOW_MESSAGES: frozenset[str] = frozenset(
+    {
+        "LpcNominalPowerRange",
+    }
+)
+
+# Sentinel value for inactive §14a EnWG / EEBUS LPC load power limitation (0xFFFF * 10 W)
+LPC_POWER_LIMIT_INACTIVE_SENTINEL: float = 655350.0
+
+
+def format_climate_controller_model(
+    active_circuit: str | None, *, is_vaillant: bool
+) -> str:
+    """Return the Device Registry model label for the detected climate controller circuit."""
+    if active_circuit == CIRCUIT_720:
+        return "sensoCOMFORT VRC 720 (72000)"
+    if active_circuit in (CIRCUIT_CTLV2, CIRCUIT_CTLV3):
+        return f"sensoCOMFORT VRC 720 ({active_circuit.upper()})"
+    if active_circuit in (CIRCUIT_CTLS2, CIRCUIT_CTLS3):
+        return f"MiPro Sense SRC 720 ({active_circuit.upper()})"
+    if active_circuit == CIRCUIT_BASV2:
+        return "sensoCOMFORT VRC 720/2 (BASV2)"
+    if active_circuit == CIRCUIT_BASS2:
+        return "MiPro Sense SRC 720/2 (BASS2)"
+    if is_vaillant or active_circuit == CIRCUIT_BASV3:
+        return "sensoCOMFORT VRC 720/3 (BASV3)"
+    return "MiPro Sense SRC 720/3 (BASS3)"
+
+
 # Mapping from lowercased controller solar message name -> entity unique_id suffix
 # for one-shot passive auto-enable when valid solar telemetry arrives on the bus.
 SOLAR_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {

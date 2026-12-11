@@ -591,9 +591,12 @@ def _async_sync_schedule_calendar_entities(
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle options update in real time."""
+    """Handle options and reconfigure updates in real time."""
     coordinator: SaunierGeniaCoordinator | None = hass.data.get(DOMAIN, {}).get(
         entry.entry_id
+    )
+    data_changed = coordinator is not None and dict(entry.data) != getattr(
+        coordinator, "_entry_data_snapshot", dict(entry.data)
     )
     if coordinator is not None:
         coordinator.async_update_options()
@@ -604,7 +607,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
     cal_changed = _async_sync_schedule_calendar_entities(
         hass, entry, reload_on_change=False
     )
-    if tcp_changed or cal_changed:
+    if data_changed or tcp_changed or cal_changed:
         hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
 
 

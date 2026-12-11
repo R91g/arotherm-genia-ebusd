@@ -1339,6 +1339,244 @@ class TestMultiZoneAndVr71(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_reconfigure_update_listener_reloads_on_data_change_only(self) -> None:
+        """_async_update_listener reloads on entry.data changes (Reconfigure) without reload warning."""
+        from custom_components.arotherm_genia_ebusd import _async_update_listener
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_NONE)
+            hass, coord = _make_hass_and_coord(entry)
+            hass.data = {DOMAIN: {entry.entry_id: coord}}
+            hass.config_entries.async_reload = AsyncMock()
+            scheduled: list[Any] = []
+
+            def _capture_task(coro: Any) -> MagicMock:
+                scheduled.append(coro)
+                coro.close()
+                return MagicMock()
+
+            hass.async_create_task = MagicMock(side_effect=_capture_task)
+
+            with (
+                patch(
+                    "custom_components.arotherm_genia_ebusd._async_sync_tcp_diagnostic_entities",
+                    return_value=False,
+                ),
+                patch(
+                    "custom_components.arotherm_genia_ebusd._async_sync_schedule_calendar_entities",
+                    return_value=False,
+                ),
+            ):
+                # 1. Pure live option change -> no reload scheduled
+                entry.options = {"fallback_poll_interval": 240}
+                await _async_update_listener(hass, entry)
+                self.assertEqual(len(scheduled), 0)
+
+                # 2. Reconfigure changed entry.data (heating_circuits 1 -> 2) -> reload scheduled
+                entry.data = {**entry.data, CONF_HEATING_CIRCUITS: 2}
+                await _async_update_listener(hass, entry)
+                self.assertEqual(len(scheduled), 1)
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_controller_device_model_refreshes_on_circuit_traffic_after_reload(
+        self,
+    ) -> None:
+        """Traffic on ebusd/720/... updates Device Registry model from BASV3 to VRC 720 (72000)."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_720,
+            CONF_MANUFACTURER,
+            MANUFACTURER_VAILLANT,
+        )
+
+        entry = _make_entry(heating_circuits=2, mixer_module=MIXER_MODULE_VR71)
+        entry.data = {**entry.data, CONF_MANUFACTURER: MANUFACTURER_VAILLANT}
+        _, coord = _make_hass_and_coord(entry)
+        self.assertEqual(coord.active_controller_circuit, "basv3")
+
+        fake_dev = MagicMock(id="ctrl_dev_id", model="sensoCOMFORT VRC 720/3 (BASV3)")
+        fake_dev_reg = MagicMock()
+        fake_dev_reg.async_get_device_by_identifier = MagicMock(return_value=fake_dev)
+
+        with patch(
+            "homeassistant.helpers.device_registry.async_get",
+            return_value=fake_dev_reg,
+        ):
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/720/Z1RoomTemp",
+                    payload=b'{"temp": {"value": 21.3}}',
+                    retain=False,
+                )
+            )
+
+        self.assertEqual(coord.active_controller_circuit, CIRCUIT_720)
+        fake_dev_reg.async_update_device.assert_called_once_with(
+            "ctrl_dev_id", model="sensoCOMFORT VRC 720 (72000)"
+        )
+
+    def test_invalid_position_suppressed_from_fallback_polls_and_self_heals(
+        self,
+    ) -> None:
+        """ERR: invalid position suppresses repeated fallback polling; transient errors do not; valid telemetry self-heals."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMU,
+            CIRCUIT_VWZIO,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=2, mixer_module=MIXER_MODULE_VR71)
+            _, coord = _make_hass_and_coord(entry)
+
+            # Simulate deterministic ERR: invalid position on older SW=0122 / SW=0607 firmware
+            for topic in (
+                "ebusd/720/Z1HeatingState",
+                "ebusd/720/Z2HeatingState",
+                "ebusd/hmu/PowerStatus",
+                "ebusd/vwzio/RunStatsHeaterHc",
+            ):
+                coord._async_on_mqtt_message(
+                    MagicMock(
+                        topic=topic,
+                        payload=b"ERR: invalid position",
+                        retain=False,
+                    )
+                )
+
+            # Transient timeout must NOT suppress polling
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/720/Z1RoomTemp",
+                    payload=b"ERR: read timeout",
+                    retain=False,
+                )
+            )
+
+            requested: list[tuple[str, str]] = []
+
+            async def _record_get(circuit: str, message: str) -> None:
+                requested.append((circuit, message))
+
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(coord, "async_request_get", side_effect=_record_get),
+            ):
+                await coord._async_force_poll_queue(
+                    [
+                        (CIRCUIT_BASS3, "Z1HeatingState"),
+                        (CIRCUIT_BASS3, "Z2HeatingState"),
+                        (CIRCUIT_HMU, "PowerStatus"),
+                        (CIRCUIT_VWZIO, "RunStatsHeaterHc"),
+                        (CIRCUIT_BASS3, "Z1RoomTemp"),
+                    ]
+                )
+
+            self.assertEqual(requested, [(CIRCUIT_BASS3, "Z1RoomTemp")])
+
+            # Self-healing: valid telemetry clears suppression
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/720/Z1HeatingState",
+                    payload=b'{"value": {"value": "on"}}',
+                    retain=False,
+                )
+            )
+            requested.clear()
+            with (
+                patch("asyncio.sleep", new_callable=AsyncMock),
+                patch.object(coord, "async_request_get", side_effect=_record_get),
+            ):
+                await coord._async_force_poll_queue([(CIRCUIT_BASS3, "Z1HeatingState")])
+            self.assertEqual(requested, [(CIRCUIT_BASS3, "Z1HeatingState")])
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_lpc_enwg_diagnostic_sensors(self) -> None:
+        """LPC §14a EnWG sensors decode active limits, filter 655350 W sentinel, and poll range on demand."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMU,
+            CIRCUIT_VWZIO,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_NONE)
+            _, coord = _make_hass_and_coord(entry)
+
+            limit_desc = next(
+                d for d in SENSOR_DESCRIPTIONS if d.key == "lpc_power_limit"
+            )
+            range_desc = next(
+                d for d in SENSOR_DESCRIPTIONS if d.key == "lpc_nominal_max_power"
+            )
+            self.assertFalse(limit_desc.entity_registry_enabled_default)
+            self.assertFalse(range_desc.entity_registry_enabled_default)
+
+            limit_ent = SaunierGeniaSensor(coord, limit_desc)
+            range_ent = SaunierGeniaSensor(coord, range_desc)
+
+            # 1. Sentinel 655350 W -> inactive (None) with lpc_active=False
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwzio/LpcPowerLimit",
+                    payload=b'{"value": {"value": 655350}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwzio/LpcNominalPowerRange",
+                    payload=b'{"min_power": {"value": 1200}, "max_power": {"value": 7500}}',
+                    retain=False,
+                )
+            )
+            self.assertIsNone(limit_ent.native_value)
+            limit_attrs = limit_ent.extra_state_attributes or {}
+            self.assertFalse(limit_attrs["lpc_active"])
+            self.assertEqual(limit_attrs["raw_value_w"], 655350.0)
+            self.assertEqual(limit_attrs["nominal_min_power_w"], 1200.0)
+            self.assertEqual(limit_attrs["nominal_max_power_w"], 7500.0)
+
+            self.assertEqual(range_ent.native_value, 7500.0)
+            range_attrs = range_ent.extra_state_attributes or {}
+            self.assertEqual(range_attrs["nominal_min_power_w"], 1200.0)
+            self.assertEqual(range_attrs["nominal_max_power_w"], 7500.0)
+
+            # 2. Active §14a EnWG dimming limit (4200 W)
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwzio/LpcPowerLimit",
+                    payload=b'{"value": {"value": 4200}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(limit_ent.native_value, 4200.0)
+            self.assertTrue((limit_ent.extra_state_attributes or {})["lpc_active"])
+
+            # 3. Outdoor HMU fallback when vwzio has no LpcPowerLimit
+            coord._state.pop((CIRCUIT_VWZIO, "LpcPowerLimit"), None)
+            coord._state[(CIRCUIT_HMU, "LpcPowerLimit")] = {"value": 3600}
+            self.assertEqual(limit_ent.native_value, 3600.0)
+
+            # 4. Enabling lpc_nominal_max_power registers 6h optional poll (zero traffic while disabled)
+            range_ent.hass = coord.hass
+            with patch.object(
+                coord, "async_register_optional_poll", return_value=MagicMock()
+            ) as mock_opt:
+                await range_ent.async_added_to_hass()
+            mock_opt.assert_called_once_with(CIRCUIT_VWZIO, "LpcNominalPowerRange")
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1068,6 +1068,12 @@
           "evu_lock_pv_boost": "mdi:alert-octagon"
         }
       },
+      "lpc_power_limit": {
+        "default": "mdi:flash-alert"
+      },
+      "lpc_nominal_max_power": {
+        "default": "mdi:flash-outline"
+      },
       "vr70_sensor_s1": {
         "default": "mdi:thermometer"
       },

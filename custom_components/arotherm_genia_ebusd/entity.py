@@ -9,14 +9,6 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .const import (
-    CIRCUIT_720,
-    CIRCUIT_BASS2,
-    CIRCUIT_BASV2,
-    CIRCUIT_BASV3,
-    CIRCUIT_CTLS2,
-    CIRCUIT_CTLS3,
-    CIRCUIT_CTLV2,
-    CIRCUIT_CTLV3,
     CIRCUIT_GLOBAL,
     DEVICE_CLIMATE_CONTROLLER,
     DEVICE_HYDRAULIC_INTERFACE,
@@ -27,6 +19,7 @@ from .const import (
     INDOOR_MODEL_SPECS,
     MANUFACTURER_VAILLANT,
     OUTDOOR_MODEL_SPECS,
+    format_climate_controller_model,
 )
 from .coordinator import SaunierGeniaCoordinator
 
@@ -116,20 +109,9 @@ def build_device_info(
             else "MiPro Sense (Climate Controller)"
         )
         active_circuit = getattr(coordinator, "active_controller_circuit", None)
-        if active_circuit == CIRCUIT_720:
-            controller_model = "sensoCOMFORT VRC 720 (72000)"
-        elif active_circuit in (CIRCUIT_CTLV2, CIRCUIT_CTLV3):
-            controller_model = f"sensoCOMFORT VRC 720 ({active_circuit.upper()})"
-        elif active_circuit in (CIRCUIT_CTLS2, CIRCUIT_CTLS3):
-            controller_model = f"MiPro Sense SRC 720 ({active_circuit.upper()})"
-        elif active_circuit == CIRCUIT_BASV2:
-            controller_model = "sensoCOMFORT VRC 720/2 (BASV2)"
-        elif active_circuit == CIRCUIT_BASS2:
-            controller_model = "MiPro Sense SRC 720/2 (BASS2)"
-        elif is_vaillant or active_circuit == CIRCUIT_BASV3:
-            controller_model = "sensoCOMFORT VRC 720/3 (BASV3)"
-        else:
-            controller_model = "MiPro Sense SRC 720/3 (BASS3)"
+        controller_model = format_climate_controller_model(
+            active_circuit, is_vaillant=is_vaillant
+        )
         info_kwargs: dict[str, Any] = {
             "identifiers": {(DOMAIN, f"{entry_id}_{DEVICE_CLIMATE_CONTROLLER}")},
             "name": controller_name,

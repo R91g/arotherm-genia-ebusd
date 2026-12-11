@@ -349,13 +349,8 @@ class TestEbusdTcpAutocompleteFlows(unittest.TestCase):
         flow = SaunierGeniaConfigFlow()
         flow.hass = MagicMock()
         flow._get_reconfigure_entry = MagicMock(return_value=entry)
-        flow.async_update_reload_and_abort = MagicMock(
-            side_effect=lambda target, **kwargs: {
-                "type": "abort",
-                "reason": "reconfigure_successful",
-                "entry": target,
-                **kwargs,
-            }
+        flow.async_abort = MagicMock(
+            side_effect=lambda reason: {"type": "abort", "reason": reason}
         )
 
         # 1. Existing custom host is NOT overwritten on render and NOT blocked when unchanged
@@ -391,11 +386,14 @@ class TestEbusdTcpAutocompleteFlows(unittest.TestCase):
             )
         mock_probe.assert_not_awaited()
         self.assertEqual(res["type"], "abort")
-        self.assertEqual(res["data"][CONF_OUTDOOR_MODEL], "GeniaAir Max ES 12")
-        self.assertFalse(res["options"]["force_dhw_boost"])
-        self.assertEqual(res["options"]["fallback_poll_interval"], 180)
-        self.assertTrue(res["options"][CONF_ENABLE_EBUSD_TCP])
-        self.assertEqual(res["options"][CONF_EBUSD_TCP_HOST], "192.168.1.50")
+        self.assertEqual(res["reason"], "reconfigure_successful")
+        flow.hass.config_entries.async_update_entry.assert_called_once()
+        upd_kwargs = flow.hass.config_entries.async_update_entry.call_args.kwargs
+        self.assertEqual(upd_kwargs["data"][CONF_OUTDOOR_MODEL], "GeniaAir Max ES 12")
+        self.assertFalse(upd_kwargs["options"]["force_dhw_boost"])
+        self.assertEqual(upd_kwargs["options"]["fallback_poll_interval"], 180)
+        self.assertTrue(upd_kwargs["options"][CONF_ENABLE_EBUSD_TCP])
+        self.assertEqual(upd_kwargs["options"][CONF_EBUSD_TCP_HOST], "192.168.1.50")
 
         # 2. Unconfigured entry auto-detects add-on during reconfigure
         entry_unconf = MagicMock()
@@ -404,8 +402,8 @@ class TestEbusdTcpAutocompleteFlows(unittest.TestCase):
         flow2 = SaunierGeniaConfigFlow()
         flow2.hass = MagicMock()
         flow2._get_reconfigure_entry = MagicMock(return_value=entry_unconf)
-        flow2.async_update_reload_and_abort = MagicMock(
-            side_effect=lambda target, **kwargs: {"type": "abort", **kwargs}
+        flow2.async_abort = MagicMock(
+            side_effect=lambda reason: {"type": "abort", "reason": reason}
         )
         with patch(
             "custom_components.arotherm_genia_ebusd.config_flow.async_probe_ebusd_tcp",
@@ -436,8 +434,11 @@ class TestEbusdTcpAutocompleteFlows(unittest.TestCase):
                     }
                 )
             )
-        self.assertFalse(res2["options"][CONF_ENABLE_EBUSD_TCP])
-        self.assertTrue(res2["options"]["force_dhw_boost"])
+        self.assertEqual(res2["reason"], "reconfigure_successful")
+        flow2.hass.config_entries.async_update_entry.assert_called_once()
+        upd2_kwargs = flow2.hass.config_entries.async_update_entry.call_args.kwargs
+        self.assertFalse(upd2_kwargs["options"][CONF_ENABLE_EBUSD_TCP])
+        self.assertTrue(upd2_kwargs["options"]["force_dhw_boost"])
 
     def test_options_flow_autocompletes_unconfigured_host_only_when_detected(
         self,

@@ -1314,6 +1314,12 @@
           "evu_lock_pv_boost": "Verrouillage EVU + boost PV (SG Ready 4)"
         }
       },
+      "lpc_power_limit": {
+        "name": "Limite de puissance LPC (§14a EnWG)"
+      },
+      "lpc_nominal_max_power": {
+        "name": "Puissance nominale max. LPC (§14a EnWG)"
+      },
       "vr70_sensor_s1": {
         "name": "Sonde VR 70 S1"
       },
