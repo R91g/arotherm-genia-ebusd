@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0-beta.2] - 2026-12-11
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS / Home Assistant Marketplace does **not** overwrite your local `ebusd` CSV files. To pull all `v1.5.0-beta.2` CSVs (including the new `vaillant/15.720.csv` for Gen 1 `VRC 720` `ID=72000`, `vaillant/26.vr_71.csv`, and HC2/HC3 + Z2/Z3 registers across all 9 controller CSVs), run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0-beta.2/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0-beta.2 --reload
+> ```
+> Single-zone installations (`1 heating circuit`, `no mixer module`) remain **100% unchanged** with zero extra entities and zero extra eBUS traffic.
+
+### Added
+- **Vaillant `sensoCOMFORT VRC 720` Gen 1 (`ID=72000` / `15.720.csv`) Support (ref #28):**
+  - Bundled `ebusd-configuration/vaillant/15.720.csv` (kept byte-for-byte in sync with all 8 other controller CSVs, including HC1–HC3, Z1–Z3, and 12-slot `b5 55` weekly schedules) and added it to `scripts/install_ebusd_csvs.sh`.
+  - Added native `CIRCUIT_720 = "720"` support across `CONTROLLER_CIRCUITS`, `TEN_MINUTE_STEP_CONTROLLER_CIRCUITS`, passive `scan.15` detection (`72000` / `720`), eBUSd TCP hardware/manufacturer pre-detection (`Vaillant`), and Device Registry model display (`sensoCOMFORT VRC 720 (72000)`).
+
+### Fixed
+- **CSV Installer Backwards Compatibility (`scripts/install_ebusd_csvs.sh`):**
+  - Marked `vaillant/15.720.csv` and `vaillant/26.vr_71.csv` as optional in `is_optional_csv()` so pinned older release tags (`-v v1.4.1` / `v1.4.0` / `v1.3.2`) continue to download cleanly without aborting.
+- **Release Workflow Resilience (`.github/workflows/release.yml`):**
+  - Uploaded `arotherm_genia_ebusd.zip` before SLSA provenance attestation (with `continue-on-error: true` on attestation) so transient Sigstore transparency log `500` errors never block HACS ZIP releases.
+
+---
+
 ## [1.5.0-beta.1] - 2026-12-11
 
 > [!IMPORTANT]
