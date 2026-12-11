@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0-beta.3] - 2026-12-11
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS / Home Assistant Marketplace does **not** overwrite your local `ebusd` CSV files. If you already updated CSVs for `v1.5.0-beta.2`, no CSV changes are required; otherwise run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0-beta.3/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0-beta.3 --reload
+> ```
+
+### Added
+- **§14a EnWG / EEBUS LPC Diagnostic Sensors (`sensor_descriptions.py`, `sensor.py`, closes #30):**
+  - Added two disabled-by-default diagnostic sensors on the **Hydraulic Interface** device (`76.vwzio`, with automatic `08.hmu` / `08.hmux0` fallback) across all 6 locales:
+    - **`LPC Power Limit (§14a EnWG)`** (`lpc_power_limit`): 100% passive (`uw`) power limit sensor in `W`; filters the `655350 W` inactive sentinel (`None` when no limitation is active) and exposes `lpc_active`, `raw_value_w`, `nominal_min_power_w`, and `nominal_max_power_w` attributes.
+    - **`LPC Nominal Max Power (§14a EnWG)`** (`lpc_nominal_max_power`): maximum / failsafe nominal power in `W` (`LpcNominalPowerRange`, with `nominal_min_power_w` attribute) polled on demand every 6 h only while enabled (zero bus traffic while disabled).
+
+### Fixed
+- **Suppress Repeating `ERR: invalid position` Fallback Polls on Older Firmware (`coordinator.py`, ref #28):**
+  - Registers that return deterministic `ERR: invalid position` on older hardware/firmware (e.g., `720 SW=0122` `Z1/Z2HeatingState`, `HMU00 SW=0607` `PowerStatus`, `VWZIO SW=0607` `PowerStatus`/`RunStatsHeaterHc`/`RunStatsHeaterHwc`) are now suppressed from periodic fallback polls for the session (and self-heal automatically if valid telemetry later arrives). Transient errors (`timeout`, `no signal`, `busy`, `element not found`) are never suppressed.
+- **Climate Controller Model Label Preserved After Reconfigure (`coordinator.py`, `entity.py`, `const.py`, ref #28):**
+  - Refreshing the detected controller circuit from live MQTT traffic (e.g., `ebusd/720/...`) now updates `model` in the Home Assistant Device Registry (`model_only=True`, preserving real detected `SW`/`HW` versions) so the label does not revert to `VRC 720/3 (BASV3)` after Reconfigure.
+- **Clean Reconfigure Reload Without HA Update-Listener Warning (`config_flow.py`, `__init__.py`, ref #28):**
+  - Switched Reconfigure flow to `async_update_entry` + `async_abort(reason="reconfigure_successful")` and taught `_async_update_listener` to trigger a single reload when `entry.data` changes, eliminating the Home Assistant Core warning *"has an update listener and should use it for scheduling a reload"*.
+
+---
+
 ## [1.5.0-beta.2] - 2026-12-11
 
 > [!IMPORTANT]
