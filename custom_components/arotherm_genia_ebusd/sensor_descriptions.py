@@ -790,58 +790,108 @@ def _get_vwzio_sg_ready_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
     return attrs
 
 
-def _read_lpc_float(
+def _read_lpc_parts(
     coord: SaunierGeniaCoordinator, message: str, field: str
-) -> float | None:
-    """Read an LPC (§14a EnWG / EEBUS b531) field from vwzio with outdoor fallback."""
-    for circuit in (CIRCUIT_VWZIO, CIRCUIT_HMUX0, CIRCUIT_HMU):
-        val = coord.get_float(circuit, message, field)
-        if val is not None:
-            return val
-    return None
+) -> tuple[float | None, float | None]:
+    """Read an LPC (§14a EnWG / EEBUS b531) field from outdoor unit (08) and hydraulic interface (76)."""
+    outdoor = coord.get_float(CIRCUIT_HMUX0, message, field)
+    if outdoor is None:
+        outdoor = coord.get_float(CIRCUIT_HMU, message, field)
+    hydraulic = coord.get_float(CIRCUIT_VWZIO, message, field)
+    return outdoor, hydraulic
+
+
+def _is_lpc_limit_active(val: float | None) -> bool:
+    """Return True when a single device LPC limit is a valid active cap (below 655350 W sentinel)."""
+    return val is not None and 0 <= val < LPC_POWER_LIMIT_INACTIVE_SENTINEL
 
 
 def _get_lpc_power_limit(coord: SaunierGeniaCoordinator) -> float | None:
-    """Return active §14a EnWG load power limit in W, or None when inactive (655350 W)."""
-    raw = _read_lpc_float(coord, "LpcPowerLimit", "value")
-    if raw is None or raw < 0 or raw >= LPC_POWER_LIMIT_INACTIVE_SENTINEL:
+    """Return combined active §14a EnWG load power limit in W, or None when inactive (655350 W).
+
+    Vaillant/Saunier Duval EEBUS gateways split the total §14a EnWG budget across both
+    electric consumers independently: outdoor unit (`08` hmu/hmux0) and hydraulic station
+    backup heater (`76` vwzio). For example, a 1500 W limit is sent as 1500 W to `08` and
+    0 W to `76`. Summing active limits yields the true system-wide cap while returning None
+    when all reporting devices hold the 655350 W (0xFFFF) inactive sentinel.
+    """
+    outdoor, hydraulic = _read_lpc_parts(coord, "LpcPowerLimit", "value")
+    active_values = [
+        val
+        for val in (outdoor, hydraulic)
+        if val is not None and _is_lpc_limit_active(val)
+    ]
+    if not active_values:
         return None
-    return round(raw, 1)
+    return round(sum(active_values), 1)
+
+
+def _get_lpc_nominal_range_summary(
+    coord: SaunierGeniaCoordinator,
+) -> tuple[float | None, float | None, dict[str, Any]]:
+    """Return combined (min_w, max_w, per-device attrs) from LpcNominalPowerRange."""
+    out_min, hyd_min = _read_lpc_parts(coord, "LpcNominalPowerRange", "min_power")
+    out_max, hyd_max = _read_lpc_parts(coord, "LpcNominalPowerRange", "max_power")
+
+    attrs: dict[str, Any] = {}
+    if out_min is not None and out_min >= 0:
+        attrs["outdoor_unit_nominal_min_w"] = round(out_min, 1)
+    if out_max is not None and out_max >= 0:
+        attrs["outdoor_unit_nominal_max_w"] = round(out_max, 1)
+    if hyd_min is not None and hyd_min >= 0:
+        attrs["hydraulic_interface_nominal_min_w"] = round(hyd_min, 1)
+    if hyd_max is not None and hyd_max >= 0:
+        attrs["hydraulic_interface_nominal_max_w"] = round(hyd_max, 1)
+
+    valid_mins = [v for v in (out_min, hyd_min) if v is not None and v >= 0]
+    valid_maxs = [v for v in (out_max, hyd_max) if v is not None and v >= 0]
+    total_min = round(sum(valid_mins), 1) if valid_mins else None
+    total_max = round(sum(valid_maxs), 1) if valid_maxs else None
+    if total_min is not None:
+        attrs["nominal_min_power_w"] = total_min
+    if total_max is not None:
+        attrs["nominal_max_power_w"] = total_max
+    return total_min, total_max, attrs
 
 
 def _get_lpc_power_limit_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
-    """Return §14a EnWG LPC active flag, raw limit value, and nominal power range."""
+    """Return §14a EnWG LPC active flag, per-device breakdown, gateway signal, and nominal range."""
     attrs: dict[str, Any] = {}
-    raw = _read_lpc_float(coord, "LpcPowerLimit", "value")
-    if raw is not None and raw >= 0:
-        attrs["lpc_active"] = raw < LPC_POWER_LIMIT_INACTIVE_SENTINEL
-        attrs["raw_value_w"] = round(raw, 1)
-    min_p = _read_lpc_float(coord, "LpcNominalPowerRange", "min_power")
-    max_p = _read_lpc_float(coord, "LpcNominalPowerRange", "max_power")
-    if min_p is not None:
-        attrs["nominal_min_power_w"] = round(min_p, 1)
-    if max_p is not None:
-        attrs["nominal_max_power_w"] = round(max_p, 1)
+    outdoor, hydraulic = _read_lpc_parts(coord, "LpcPowerLimit", "value")
+    out_active = _is_lpc_limit_active(outdoor)
+    hyd_active = _is_lpc_limit_active(hydraulic)
+
+    if (outdoor is not None and outdoor >= 0) or (
+        hydraulic is not None and hydraulic >= 0
+    ):
+        attrs["lpc_active"] = out_active or hyd_active
+    if outdoor is not None and outdoor >= 0:
+        attrs["outdoor_unit_limit_w"] = round(outdoor, 1) if out_active else None
+        attrs["outdoor_unit_raw_w"] = round(outdoor, 1)
+    if hydraulic is not None and hydraulic >= 0:
+        attrs["hydraulic_interface_limit_w"] = (
+            round(hydraulic, 1) if hyd_active else None
+        )
+        attrs["hydraulic_interface_raw_w"] = round(hydraulic, 1)
+
+    gw_signal = coord.get_str(CIRCUIT_BASS3, "GatewayLpcSignal", "value")
+    if gw_signal is not None:
+        attrs["gateway_lpc_signal"] = gw_signal.lower()
+
+    _, _, range_attrs = _get_lpc_nominal_range_summary(coord)
+    attrs.update(range_attrs)
     return attrs
 
 
 def _get_lpc_nominal_max_power(coord: SaunierGeniaCoordinator) -> float | None:
-    """Return §14a EnWG LPC maximum / failsafe nominal power in W."""
-    val = _read_lpc_float(coord, "LpcNominalPowerRange", "max_power")
-    if val is None or val < 0:
-        return None
-    return round(val, 1)
+    """Return combined §14a EnWG LPC maximum / failsafe nominal power in W."""
+    _, total_max, _ = _get_lpc_nominal_range_summary(coord)
+    return total_max
 
 
 def _get_lpc_nominal_max_power_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
     """Return §14a EnWG LPC minimum and maximum nominal power attributes."""
-    attrs: dict[str, Any] = {}
-    min_p = _read_lpc_float(coord, "LpcNominalPowerRange", "min_power")
-    max_p = _read_lpc_float(coord, "LpcNominalPowerRange", "max_power")
-    if min_p is not None:
-        attrs["nominal_min_power_w"] = round(min_p, 1)
-    if max_p is not None:
-        attrs["nominal_max_power_w"] = round(max_p, 1)
+    _, _, attrs = _get_lpc_nominal_range_summary(coord)
     return attrs
 
 
@@ -1023,8 +1073,10 @@ def _get_thermal_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalCool", "energy")
     if wh is not None:
         return round(wh, 1)
-    kwh = coord.get_float(CIRCUIT_HMU, "YieldCooling", "value")
-    return round(kwh * 1000.0, 1) if kwh is not None else None
+    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+        kwh = coord.get_float(CIRCUIT_HMU, "YieldCooling", "value")
+        return round(kwh * 1000.0, 1) if kwh is not None else None
+    return None
 
 
 def _get_env_yield_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
@@ -1036,8 +1088,10 @@ def _get_env_yield_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldHc", "energy")
     if wh is not None:
         return round(wh, 1)
-    kwh = coord.get_float(CIRCUIT_HMU, "YieldHc", "value")
-    return round(kwh * 1000.0, 1) if kwh is not None else None
+    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+        kwh = coord.get_float(CIRCUIT_HMU, "YieldHc", "value")
+        return round(kwh * 1000.0, 1) if kwh is not None else None
+    return None
 
 
 def _get_env_yield_hwc_wh(coord: SaunierGeniaCoordinator) -> float | None:
@@ -1049,8 +1103,10 @@ def _get_env_yield_hwc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldHwc", "energy")
     if wh is not None:
         return round(wh, 1)
-    kwh = coord.get_float(CIRCUIT_HMU, "YieldHwc", "value")
-    return round(kwh * 1000.0, 1) if kwh is not None else None
+    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+        kwh = coord.get_float(CIRCUIT_HMU, "YieldHwc", "value")
+        return round(kwh * 1000.0, 1) if kwh is not None else None
+    return None
 
 
 def _get_env_yield_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
@@ -1062,8 +1118,10 @@ def _get_env_yield_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldCool", "energy")
     if wh is not None:
         return round(wh, 1)
-    kwh = coord.get_float(CIRCUIT_HMU, "YieldCooling", "value")
-    return round(kwh * 1000.0, 1) if kwh is not None else None
+    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+        kwh = coord.get_float(CIRCUIT_HMU, "YieldCooling", "value")
+        return round(kwh * 1000.0, 1) if kwh is not None else None
+    return None
 
 
 SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (

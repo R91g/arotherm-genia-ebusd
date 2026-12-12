@@ -1513,9 +1513,11 @@ class TestMultiZoneAndVr71(unittest.TestCase):
         asyncio.run(_run())
 
     def test_lpc_enwg_diagnostic_sensors(self) -> None:
-        """LPC §14a EnWG sensors decode active limits, filter 655350 W sentinel, and poll range on demand."""
+        """LPC §14a EnWG sensors sum split outdoor+hydraulic limits, filter 655350 W sentinel, and poll range on demand."""
         from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
             CIRCUIT_HMU,
+            CIRCUIT_HMUX0,
             CIRCUIT_VWZIO,
         )
         from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
@@ -1539,7 +1541,14 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             limit_ent = SaunierGeniaSensor(coord, limit_desc)
             range_ent = SaunierGeniaSensor(coord, range_desc)
 
-            # 1. Sentinel 655350 W -> inactive (None) with lpc_active=False
+            # 1. Both devices hold 655350 W sentinel -> inactive (None) with lpc_active=False
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/hmu/LpcPowerLimit",
+                    payload=b'{"value": {"value": 655350}}',
+                    retain=False,
+                )
+            )
             coord._async_on_mqtt_message(
                 MagicMock(
                     topic="ebusd/vwzio/LpcPowerLimit",
@@ -1549,46 +1558,140 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             )
             coord._async_on_mqtt_message(
                 MagicMock(
+                    topic="ebusd/bass3/GatewayLpcSignal",
+                    payload=b'{"value": {"value": "absent"}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
                     topic="ebusd/vwzio/LpcNominalPowerRange",
-                    payload=b'{"min_power": {"value": 1200}, "max_power": {"value": 7500}}',
+                    payload=b'{"min_power": {"value": 690}, "max_power": {"value": 2990}}',
                     retain=False,
                 )
             )
             self.assertIsNone(limit_ent.native_value)
             limit_attrs = limit_ent.extra_state_attributes or {}
             self.assertFalse(limit_attrs["lpc_active"])
-            self.assertEqual(limit_attrs["raw_value_w"], 655350.0)
-            self.assertEqual(limit_attrs["nominal_min_power_w"], 1200.0)
-            self.assertEqual(limit_attrs["nominal_max_power_w"], 7500.0)
+            self.assertIsNone(limit_attrs["outdoor_unit_limit_w"])
+            self.assertIsNone(limit_attrs["hydraulic_interface_limit_w"])
+            self.assertEqual(limit_attrs["outdoor_unit_raw_w"], 655350.0)
+            self.assertEqual(limit_attrs["hydraulic_interface_raw_w"], 655350.0)
+            self.assertEqual(limit_attrs["gateway_lpc_signal"], "absent")
+            self.assertEqual(limit_attrs["nominal_min_power_w"], 690.0)
+            self.assertEqual(limit_attrs["nominal_max_power_w"], 2990.0)
 
-            self.assertEqual(range_ent.native_value, 7500.0)
+            self.assertEqual(range_ent.native_value, 2990.0)
             range_attrs = range_ent.extra_state_attributes or {}
-            self.assertEqual(range_attrs["nominal_min_power_w"], 1200.0)
-            self.assertEqual(range_attrs["nominal_max_power_w"], 7500.0)
+            self.assertEqual(range_attrs["hydraulic_interface_nominal_max_w"], 2990.0)
+            self.assertEqual(range_attrs["nominal_max_power_w"], 2990.0)
 
-            # 2. Active §14a EnWG dimming limit (4200 W)
+            # 2. Real Issue #30 scenario: 1500 W sent to 08 (hmu) + 0 W sent to 76 (vwzio) -> 1500 W total
             coord._async_on_mqtt_message(
                 MagicMock(
-                    topic="ebusd/vwzio/LpcPowerLimit",
-                    payload=b'{"value": {"value": 4200}}',
+                    topic="ebusd/hmu/LpcPowerLimit",
+                    payload=b'{"value": {"value": 1500}}',
                     retain=False,
                 )
             )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwzio/LpcPowerLimit",
+                    payload=b'{"value": {"value": 0}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/bass3/GatewayLpcSignal",
+                    payload=b'{"value": {"value": "present"}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(limit_ent.native_value, 1500.0)
+            limit_attrs = limit_ent.extra_state_attributes or {}
+            self.assertTrue(limit_attrs["lpc_active"])
+            self.assertEqual(limit_attrs["outdoor_unit_limit_w"], 1500.0)
+            self.assertEqual(limit_attrs["hydraulic_interface_limit_w"], 0.0)
+            self.assertEqual(limit_attrs["gateway_lpc_signal"], "present")
+
+            # 3. Active 4200 W split across outdoor (2990 W) + hydraulic backup heater (1210 W) -> 4200 W
+            coord._state[(CIRCUIT_HMU, "LpcPowerLimit")] = {"value": 2990}
+            coord._state[(CIRCUIT_VWZIO, "LpcPowerLimit")] = {"value": 1210}
             self.assertEqual(limit_ent.native_value, 4200.0)
+
+            # 4. Active 0 W hard limit on both devices -> 0.0 W (NOT None!)
+            coord._state[(CIRCUIT_HMU, "LpcPowerLimit")] = {"value": 0}
+            coord._state[(CIRCUIT_VWZIO, "LpcPowerLimit")] = {"value": 0}
+            self.assertEqual(limit_ent.native_value, 0.0)
             self.assertTrue((limit_ent.extra_state_attributes or {})["lpc_active"])
 
-            # 3. Outdoor HMU fallback when vwzio has no LpcPowerLimit
+            # 5. Combined nominal max power when both outdoor and hydraulic report ranges
+            coord._state[(CIRCUIT_HMU, "LpcNominalPowerRange")] = {
+                "min_power": 500,
+                "max_power": 2500,
+            }
+            self.assertEqual(range_ent.native_value, 5490.0)
+            range_attrs = range_ent.extra_state_attributes or {}
+            self.assertEqual(range_attrs["outdoor_unit_nominal_max_w"], 2500.0)
+            self.assertEqual(range_attrs["hydraulic_interface_nominal_max_w"], 2990.0)
+            self.assertEqual(range_attrs["nominal_min_power_w"], 1190.0)
+
+            # 6. Single-device outdoor-only fallback when vwzio has no LpcPowerLimit
             coord._state.pop((CIRCUIT_VWZIO, "LpcPowerLimit"), None)
             coord._state[(CIRCUIT_HMU, "LpcPowerLimit")] = {"value": 3600}
             self.assertEqual(limit_ent.native_value, 3600.0)
 
-            # 4. Enabling lpc_nominal_max_power registers 6h optional poll (zero traffic while disabled)
+            # 7. Subscription includes GatewayLpcSignal and enabling lpc_nominal_max_power polls both vwzio & outdoor
+            self.assertIn((CIRCUIT_BASS3, "GatewayLpcSignal"), limit_ent._subscriptions)
             range_ent.hass = coord.hass
             with patch.object(
                 coord, "async_register_optional_poll", return_value=MagicMock()
             ) as mock_opt:
                 await range_ent.async_added_to_hass()
-            mock_opt.assert_called_once_with(CIRCUIT_VWZIO, "LpcNominalPowerRange")
+            mock_opt.assert_any_call(CIRCUIT_VWZIO, "LpcNominalPowerRange")
+            mock_opt.assert_any_call(CIRCUIT_HMUX0, "LpcNominalPowerRange")
+            self.assertEqual(mock_opt.call_count, 2)
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_hmux0_ignores_stale_legacy_hmu_yield_fallback(self) -> None:
+        """HMUX0 units must not fall back to coarse legacy hmu/Yield* kWh counters."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMU,
+            CIRCUIT_HMUX0,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_env_yield_cool_wh,
+            _get_env_yield_hc_wh,
+            _get_env_yield_hwc_wh,
+            _get_thermal_cool_wh,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_NONE)
+            _, coord = _make_hass_and_coord(entry)
+
+            # Stale retained MQTT messages from legacy 08.hmu.csv (whole kWh)
+            coord._state[(CIRCUIT_HMU, "YieldHc")] = {"value": 764}
+            coord._state[(CIRCUIT_HMU, "YieldHwc")] = {"value": 210}
+            coord._state[(CIRCUIT_HMU, "YieldCooling")] = {"value": 55}
+
+            # On HMUX0 without PrEnergy* yet: must return None (never leak coarse kWh)
+            coord._active_outdoor_circuit = CIRCUIT_HMUX0
+            self.assertIsNone(_get_env_yield_hc_wh(coord))
+            self.assertIsNone(_get_env_yield_hwc_wh(coord))
+            self.assertIsNone(_get_env_yield_cool_wh(coord))
+            self.assertIsNone(_get_thermal_cool_wh(coord))
+
+            # On legacy HMU: fallback continues to return kWh * 1000
+            coord._active_outdoor_circuit = CIRCUIT_HMU
+            self.assertEqual(_get_env_yield_hc_wh(coord), 764000.0)
+            self.assertEqual(_get_env_yield_hwc_wh(coord), 210000.0)
+            self.assertEqual(_get_env_yield_cool_wh(coord), 55000.0)
+            self.assertEqual(_get_thermal_cool_wh(coord), 55000.0)
 
             await coord.async_unload()
 

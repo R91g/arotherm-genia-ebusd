@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0-beta.4] - 2026-12-13
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS / Home Assistant Marketplace does **not** overwrite your local `ebusd` CSV files. If you already updated CSVs for `v1.5.0-beta.2` or `beta.3`, no CSV changes are required; otherwise run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0-beta.4/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0-beta.4 --reload
+> ```
+
+### Fixed
+- **§14a EnWG / EEBUS LPC Split Limit Aggregation (`sensor_descriptions.py`, `sensor.py`, ref #30):**
+  - Vaillant/Saunier Duval EEBUS gateways (`f1`) distribute active §14a EnWG limits independently across both power consumers — sending the compressor cap to the outdoor unit (`08` `hmu`/`hmux0`, e.g. `1500 W`) while capping the immersion heater (`76` `vwzio`) to `0 W`. Previously `lpc_power_limit` prioritized `vwzio` first and reported `0 W` whenever the heater was capped.
+  - `_get_lpc_power_limit` now reads both `08` and `76` and sums active limits (`< 655350 W`), returning `None` (`Unknown`) when all reporting devices hold the `655350 W` inactive sentinel.
+  - Added per-device breakdown attributes (`outdoor_unit_limit_w`, `hydraulic_interface_limit_w`, `outdoor_unit_raw_w`, `hydraulic_interface_raw_w`, `gateway_lpc_signal` subscribed to `15.*` `GatewayLpcSignal`) and dual-device on-demand 6 h polling for `LpcNominalPowerRange` (`outdoor_unit_nominal_*_w` + `hydraulic_interface_nominal_*_w`).
+- **Prevent Legacy `hmu/Yield*` kWh Leak on `HMUX0` Units (`sensor_descriptions.py`, ref #27):**
+  - Added the `active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)` guard to `_get_env_yield_hc_wh`, `_get_env_yield_hwc_wh`, `_get_env_yield_cool_wh`, and `_get_thermal_cool_wh` (matching `_get_thermal_hc_wh` and `_get_thermal_hwc_wh`), preventing stale retained `ebusd/hmu/Yield*` whole-kWh topics from temporarily dipping `total_increasing` Wh sensors on `HMUX0` units.
+
+### Changed
+- **Streamlined `v1.5.0` Outdated CSV Repairs (`coordinator.py`, `strings.json`, all 6 locales):**
+  - Simplified TCP and MQTT outdated-CSV checks to verify only the latest `v1.5.0` signature per board (`Hc3CircuitType` on all controller CSVs, `SensorData1` when `VR 71` is enabled, `HMUStatusCode` `building_circuit_head_limit_active` on `08.hmux0.csv`, `YieldCooling` `,ulg,,kwh` on `08.hmu*.csv`, and `LpcPowerLimit` on `76.vwzio*.csv`).
+- **Documentation (`README*.md`, `docs/*.md`, `ebusd-configuration/*.md`):**
+  - Updated all English and Spanish documentation for `v1.5.0` (opt-in multi-zone Zones 1–3, `VR 71 / FM5`, `VRC 720` Gen 1 `15.720.csv`, and §14a EnWG LPC diagnostic sensors).
+
+---
+
 ## [1.5.0-beta.3] - 2026-12-11
 
 > [!IMPORTANT]

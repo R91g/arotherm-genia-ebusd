@@ -186,6 +186,7 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                 [
                     (CIRCUIT_HMUX0, "LpcPowerLimit"),
                     (CIRCUIT_HMU, "LpcPowerLimit"),
+                    (CIRCUIT_BASS3, "GatewayLpcSignal"),
                     (CIRCUIT_VWZIO, "LpcNominalPowerRange"),
                     (CIRCUIT_HMUX0, "LpcNominalPowerRange"),
                     (CIRCUIT_HMU, "LpcNominalPowerRange"),
@@ -338,6 +339,12 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                         desc.circuit, desc.message
                     )
                 )
+                if desc.key == "lpc_nominal_max_power":
+                    self.async_on_remove(
+                        self.coordinator.async_register_optional_poll(
+                            CIRCUIT_HMUX0, desc.message
+                        )
+                    )
 
     @property
     def native_value(self) -> Any:
