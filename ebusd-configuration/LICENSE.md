@@ -44,6 +44,7 @@ The following files were developed through original protocol reverse-engineering
 - `vaillant/15.ctlv3.csv`
 - `vaillant/26.vr_71.csv`
 - `vaillant/52.vr_70.csv`
+- `vaillant/76.vwz.csv`
 - `vaillant/76.vwzio.csv`
 - `vaillant/76.vwzio.HW0504.csv`
 - `vaillant/04.netx3.csv`

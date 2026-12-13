@@ -51,6 +51,8 @@ from .const import (
     CIRCUIT_NETX3_ALT,
     CIRCUIT_VR70,
     CIRCUIT_VR71,
+    CIRCUIT_VWZ,
+    CIRCUIT_VWZ00,
     CIRCUIT_VWZIO,
     CONF_AUTO_COOLING_LOCK_BYPASS,
     CONF_EBUSD_TCP_HOST,
@@ -122,6 +124,7 @@ from .const import (
     HOLIDAY_RESET_DATE,
     HOLIDAY_RESET_TIME,
     HYDRATION_STEP_DELAY_SECONDS,
+    HYDRAULIC_CIRCUITS,
     INITIAL_HYDRATION_WAIT_SECONDS,
     ISSUE_EBUSD_EXTERNAL_SWEEP,
     ISSUE_EBUSD_SLOW_POLLING_SEED,
@@ -201,6 +204,9 @@ _OUTDOOR_THERMO_TRIGGER_NAMES: tuple[str, ...] = (
     "prenergythermalhc",
     "prenergythermalhwc",
     "prenergythermalcool",
+    "prenergyenvyieldhc",
+    "prenergyenvyieldhwc",
+    "prenergyenvyieldcool",
     "yieldhc",
     "yieldhwc",
     "yieldcooling",
@@ -220,11 +226,15 @@ THERMO_TRIGGER_MESSAGES: frozenset[tuple[str, str]] = frozenset(
         for msg in ("prenergysumhc", "prenergysumhwc")
     }
     | {
-        (CIRCUIT_VWZIO, "powerstatus"),
-        (CIRCUIT_VWZIO, "prenergyelectrichc"),
-        (CIRCUIT_VWZIO, "prenergyelectrichwc"),
-        (CIRCUIT_VWZIO, "prenergythermalhc"),
-        (CIRCUIT_VWZIO, "prenergythermalhwc"),
+        (c, msg)
+        for c in HYDRAULIC_CIRCUITS
+        for msg in (
+            "powerstatus",
+            "prenergyelectrichc",
+            "prenergyelectrichwc",
+            "prenergythermalhc",
+            "prenergythermalhwc",
+        )
     }
 )
 
@@ -564,6 +574,9 @@ class SaunierGeniaCoordinator:
         # Active outdoor unit circuit name ('hmux0' or 'hmu')
         self._active_outdoor_circuit: str = CIRCUIT_HMUX0
 
+        # Active hydraulic interface circuit name ('vwzio', 'vwz', or 'vwz00')
+        self._active_hydraulic_circuit: str = CIRCUIT_VWZIO
+
         # Initial hydration state tracking
         self._initial_hydration_started: bool = False
 
@@ -642,6 +655,11 @@ class SaunierGeniaCoordinator:
     def active_outdoor_circuit(self) -> str:
         """Return active eBUS circuit name for the outdoor heat pump ('hmux0' or 'hmu')."""
         return self._active_outdoor_circuit
+
+    @property
+    def active_hydraulic_circuit(self) -> str:
+        """Return active eBUS circuit name for the hydraulic interface ('vwzio', 'vwz', or 'vwz00')."""
+        return self._active_hydraulic_circuit
 
     @property
     def has_wireless_room_unit(self) -> bool:
@@ -775,7 +793,7 @@ class SaunierGeniaCoordinator:
             or c in CONTROLLER_CIRCUITS
             or c
             in (
-                CIRCUIT_VWZIO,
+                *HYDRAULIC_CIRCUITS,
                 CIRCUIT_VR70,
                 CIRCUIT_VR71,
                 CIRCUIT_NETX3,
@@ -1498,7 +1516,7 @@ class SaunierGeniaCoordinator:
         circuits_to_subscribe = [
             *CONTROLLER_CIRCUITS,
             *OUTDOOR_CIRCUITS,
-            CIRCUIT_VWZIO,
+            *HYDRAULIC_CIRCUITS,
             CIRCUIT_VR70,
             CIRCUIT_VR71,
             CIRCUIT_NETX3,
@@ -2152,6 +2170,31 @@ class SaunierGeniaCoordinator:
                             alt_circuit, canonical_alias
                         )
 
+        # Dynamic aliasing for hydraulic interface circuits (vwzio <-> vwz <-> vwz00)
+        if circuit_key in HYDRAULIC_CIRCUITS:
+            self._active_hydraulic_circuit = circuit_key
+            for alt_circuit in HYDRAULIC_CIRCUITS:
+                if alt_circuit != circuit_key:
+                    self._canonical_names[(alt_circuit, msg_lower)] = message_name
+                    self._state[(alt_circuit, message_name)] = parsed
+                    self._message_timestamps[(alt_circuit, msg_lower)] = now
+                    self._async_notify_message_listeners(alt_circuit, message_name)
+                    if (
+                        canonical_alias
+                        and canonical_alias != message_name
+                        and alias_parsed
+                    ):
+                        self._canonical_names[
+                            (alt_circuit, canonical_alias.lower())
+                        ] = canonical_alias
+                        self._state[(alt_circuit, canonical_alias)] = alias_parsed
+                        self._message_timestamps[
+                            (alt_circuit, canonical_alias.lower())
+                        ] = now
+                        self._async_notify_message_listeners(
+                            alt_circuit, canonical_alias
+                        )
+
         # Dynamic aliasing for climate controller circuits (bass3 <-> basv3 <-> ctlv2 <-> ctlv3 <-> 720)
         if circuit_key in CONTROLLER_CIRCUITS:
             prev_ctrl_circuit = self._active_controller_circuit
@@ -2753,7 +2796,8 @@ class SaunierGeniaCoordinator:
 
         # 1. Detect missing --mqttjson flag when multi-field telemetry arrives as semicolon plain text
         if (
-            circuit_key in (*OUTDOOR_CIRCUITS, *CONTROLLER_CIRCUITS, CIRCUIT_VWZIO)
+            circuit_key
+            in (*OUTDOOR_CIRCUITS, *CONTROLLER_CIRCUITS, *HYDRAULIC_CIRCUITS)
             and raw_payload
         ):
             stripped = raw_payload.strip()
@@ -2958,8 +3002,8 @@ class SaunierGeniaCoordinator:
                         ISSUE_OUTDATED_CONTROLLER_CSV, active=False
                     )
 
-        # 2c. Detect pre-v1.5.0 76.vwzio.csv via LPC/RunStats* ERR or legacy HEX:7 SecondaryCircuitStatus over MQTT
-        if circuit_key == CIRCUIT_VWZIO and msg_lower in (
+        # 2c. Detect pre-v1.5.0 76.vwzio.csv / 76.vwz.csv via LPC/RunStats* ERR or legacy HEX:7 SecondaryCircuitStatus over MQTT
+        if circuit_key in HYDRAULIC_CIRCUITS and msg_lower in (
             "runstatsauxheaterswitches",
             "runstatshwcvalveswitches",
             "rundatabackupheaterpower",
@@ -2974,7 +3018,7 @@ class SaunierGeniaCoordinator:
                 if not self._has_vwzio_csv_incompatibility():
                     self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
         elif (
-            circuit_key == CIRCUIT_VWZIO
+            circuit_key in HYDRAULIC_CIRCUITS
             and msg_lower == "secondarycircuitstatus"
             and not is_any_err
             and isinstance(parsed, dict)
@@ -2993,7 +3037,8 @@ class SaunierGeniaCoordinator:
 
         # 3. Clear 'missing_custom_csv' once all required custom CSV circuits report telemetry
         if (
-            circuit_key in (*OUTDOOR_CIRCUITS, *CONTROLLER_CIRCUITS, CIRCUIT_VWZIO)
+            circuit_key
+            in (*OUTDOOR_CIRCUITS, *CONTROLLER_CIRCUITS, *HYDRAULIC_CIRCUITS)
             and self._has_all_required_csv_circuits()
         ):
             self._async_set_repair_issue(ISSUE_MISSING_CUSTOM_CSV, active=False)
@@ -3022,7 +3067,7 @@ class SaunierGeniaCoordinator:
             for (c, _), v in self._state.items()
         )
         has_vwzio = any(
-            c == CIRCUIT_VWZIO and not self._is_ebusd_err_msg(v)
+            c in HYDRAULIC_CIRCUITS and not self._is_ebusd_err_msg(v)
             for (c, _), v in self._state.items()
         )
         return has_custom_outdoor and has_controller and has_vwzio
@@ -3042,7 +3087,11 @@ class SaunierGeniaCoordinator:
 
         signal_raw = (self.get_str(CIRCUIT_GLOBAL, "signal") or "").lower()
         has_bus_traffic = signal_raw in ("1", "true", "yes", "on") or any(
-            (c in OUTDOOR_CIRCUITS or c in CONTROLLER_CIRCUITS or c == CIRCUIT_VWZIO)
+            (
+                c in OUTDOOR_CIRCUITS
+                or c in CONTROLLER_CIRCUITS
+                or c in HYDRAULIC_CIRCUITS
+            )
             and not self._is_ebusd_err_msg(v)
             for (c, _), v in self._state.items()
         )
@@ -3367,6 +3416,12 @@ class SaunierGeniaCoordinator:
             or circuit_lower.startswith("08.")
         ):
             return self._active_outdoor_circuit
+        if (
+            circuit_lower in HYDRAULIC_CIRCUITS
+            or circuit_lower in ("76", "hydraulic")
+            or circuit_lower.startswith("76.")
+        ):
+            return self._active_hydraulic_circuit
         return circuit
 
     async def async_request_get(self, circuit: str, message: str) -> None:
@@ -5145,6 +5200,65 @@ class SaunierGeniaCoordinator:
             self._state.pop(state_key, None)
             self._async_notify_message_listeners(CALC_CIRCUIT, key)
 
+    def get_outdoor_thermal_energy_wh(self, mode: str) -> float | None:
+        """Return cumulative outdoor thermal energy in Wh for 'hc', 'hwc', or 'cool'.
+
+        Prefers direct b516 PrEnergyThermal* when positive. On HMU00 firmwares such as
+        SW=0522 (GeniaAir Split / aroTHERM Split) where PrEnergyThermal* stays fixed at 0
+        while PrEnergyEnvYield* and PrEnergyElectric* are populated in Wh, derives thermal
+        energy cleanly from EnvYield + Electric (heating/DHW) or EnvYield (cooling).
+        Falls back to legacy coarse kWh counters only on non-b516 HMU/HMU00 boards.
+        """
+        if mode == "hc":
+            therm_msg, env_msg, elec_msg = (
+                "PrEnergyThermalHc",
+                "PrEnergyEnvYieldHc",
+                "PrEnergyElectricHc",
+            )
+            legacy_yield_msg, legacy_elec_msg = "YieldHc", "PrEnergySumHc"
+        elif mode == "hwc":
+            therm_msg, env_msg, elec_msg = (
+                "PrEnergyThermalHwc",
+                "PrEnergyEnvYieldHwc",
+                "PrEnergyElectricHwc",
+            )
+            legacy_yield_msg, legacy_elec_msg = "YieldHwc", "PrEnergySumHwc"
+        elif mode == "cool":
+            therm_msg, env_msg, elec_msg = (
+                "PrEnergyThermalCool",
+                "PrEnergyEnvYieldCool",
+                None,
+            )
+            legacy_yield_msg, legacy_elec_msg = "YieldCooling", None
+        else:
+            return None
+
+        wh = self.get_float(CIRCUIT_HMUX0, therm_msg, "energy")
+        if wh is not None and wh > 0.0:
+            return round(wh, 1)
+
+        env_wh = self.get_float(CIRCUIT_HMUX0, env_msg, "energy")
+        if env_wh is not None and env_wh > 0.0:
+            if elec_msg is None:
+                return round(env_wh, 1)
+            elec_wh = self.get_float(CIRCUIT_HMUX0, elec_msg, "energy")
+            if elec_wh is not None and elec_wh >= 0.0:
+                return round(env_wh + elec_wh, 1)
+
+        if wh is not None:
+            return round(wh, 1)
+
+        if self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+            yield_kwh = self.get_float(CIRCUIT_HMU, legacy_yield_msg, "value")
+            if yield_kwh is None:
+                return None
+            if legacy_elec_msg is None:
+                return round(yield_kwh * 1000.0, 1)
+            elec_kwh = self.get_float(CIRCUIT_BASS3, legacy_elec_msg, "value")
+            if elec_kwh is not None:
+                return round((yield_kwh + elec_kwh) * 1000.0, 1)
+        return None
+
     @callback
     def _async_recalculate_thermodynamics(self) -> None:
         """Recalculate Delta T, Thermal Power, Live COP, Mode Totals (Wh), and Historical COP/EER."""
@@ -5311,15 +5425,9 @@ class SaunierGeniaCoordinator:
             if system_total_wh is not None:
                 self._set_calculated(CALC_SYSTEM_TOTAL_ENERGY, system_total_wh)
 
-            hmux0_therm_hc = self.get_float(
-                CIRCUIT_HMUX0, "PrEnergyThermalHc", "energy"
-            )
-            hmux0_therm_hwc = self.get_float(
-                CIRCUIT_HMUX0, "PrEnergyThermalHwc", "energy"
-            )
-            hmux0_therm_cool = self.get_float(
-                CIRCUIT_HMUX0, "PrEnergyThermalCool", "energy"
-            )
+            hmux0_therm_hc = self.get_outdoor_thermal_energy_wh("hc")
+            hmux0_therm_hwc = self.get_outdoor_thermal_energy_wh("hwc")
+            hmux0_therm_cool = self.get_outdoor_thermal_energy_wh("cool")
 
             hc_cop = calculate_combined_efficiency(
                 (hmux0_therm_hc, vwzio_therm_hc),
@@ -7995,6 +8103,27 @@ class SaunierGeniaCoordinator:
                 )
                 self._active_outdoor_circuit = CIRCUIT_HMUX0
                 self._async_on_outdoor_circuit_changed(CIRCUIT_HMUX0)
+
+        # Detect active hydraulic interface circuit from address 76 scan (VWZIO vs VWZ00/VWZ)
+        if addr_lower == "76":
+            if (
+                "VWZIO" in hint_upper
+                and self._active_hydraulic_circuit != CIRCUIT_VWZIO
+            ):
+                _LOGGER.info(
+                    "Detected hydraulic interface VWZIO on eBUS address 76; setting hydraulic circuit to %s",
+                    CIRCUIT_VWZIO,
+                )
+                self._active_hydraulic_circuit = CIRCUIT_VWZIO
+            elif "VWZ" in hint_upper and "VWZIO" not in hint_upper:
+                target_hyd = CIRCUIT_VWZ00 if "76.VWZ00" in hint_upper else CIRCUIT_VWZ
+                if self._active_hydraulic_circuit != target_hyd:
+                    _LOGGER.info(
+                        "Detected hydraulic interface %s on eBUS address 76; setting hydraulic circuit to %s",
+                        clean_id_upper or "VWZ",
+                        target_hyd,
+                    )
+                    self._active_hydraulic_circuit = target_hyd
 
         # Update cache and notify Device Registry if any property changed
         target_dict = self._device_versions.setdefault(device_key, {})

@@ -17,7 +17,7 @@ The developer's reference installation is a `15.bass3` controller with an `08.hm
 | **`aroTHERM plus` (`/8.1 A`)** | `aroTHERM plus VWL 35/8.1 A 230V`<br>`aroTHERM plus VWL 55/8.1 A 230V`<br>`aroTHERM plus VWL 75/8.1 A 230V`<br>`aroTHERM plus VWL 105/8.1 A 230V`<br>`aroTHERM plus VWL 105/8.1 A 400V`<br>`aroTHERM plus VWL 125/8.1 A 230V`<br>`aroTHERM plus VWL 125/8.1 A 400V` | — |
 | **`aroTHERM plus` (`/6 A`) / `GeniaAir Max`** | `aroTHERM plus VWL 35/6 A 230V`<br>`aroTHERM plus VWL 55/6 A 230V`<br>`aroTHERM plus VWL 75/6 A 230V`<br>`aroTHERM plus VWL 105/6 A 230V`<br>`aroTHERM plus VWL 125/6 A 230V`<br>`aroTHERM plus VWL 125/6 A` | `GeniaAir Max 4`<br>`GeniaAir Max 6`<br>`GeniaAir Max 8`<br>`GeniaAir Max 11`<br>`GeniaAir Max 15` |
 
-## Indoor Hydraulic Modules, Interfaces & Towers (`76.vwzio` / `76.vwzio.HW0504`)
+## Indoor Hydraulic Modules, Interfaces & Towers (`76.vwzio` / `76.vwzio.HW0504` / `76.vwz`)
 
 | Component Type | Vaillant Models | Saunier Duval Models |
 | :--- | :--- | :--- |

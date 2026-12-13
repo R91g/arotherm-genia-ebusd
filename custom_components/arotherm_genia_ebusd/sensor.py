@@ -233,9 +233,23 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
         elif description.key == "controller_current_error":
             subs.extend([(c, "Currenterror") for c in CONTROLLER_CIRCUITS])
         elif description.key == "energy_thermal_hc":
-            subs.append((CIRCUIT_BASS3, "PrEnergySumHc"))
+            subs.extend(
+                [
+                    (CIRCUIT_BASS3, "PrEnergySumHc"),
+                    (CIRCUIT_HMUX0, "PrEnergyEnvYieldHc"),
+                    (CIRCUIT_HMUX0, "PrEnergyElectricHc"),
+                ]
+            )
         elif description.key == "energy_thermal_hwc":
-            subs.append((CIRCUIT_BASS3, "PrEnergySumHwc"))
+            subs.extend(
+                [
+                    (CIRCUIT_BASS3, "PrEnergySumHwc"),
+                    (CIRCUIT_HMUX0, "PrEnergyEnvYieldHwc"),
+                    (CIRCUIT_HMUX0, "PrEnergyElectricHwc"),
+                ]
+            )
+        elif description.key == "energy_thermal_cool":
+            subs.append((CIRCUIT_HMUX0, "PrEnergyEnvYieldCool"))
         elif description.key == "subcooling":
             subs.extend(
                 [

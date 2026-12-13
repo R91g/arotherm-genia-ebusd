@@ -51,6 +51,11 @@ OUTDOOR_MODELS_SAUNIER: list[str] = [
     "GeniaAir Max 8",
     "GeniaAir Max 11",
     "GeniaAir Max 15",
+    # GeniaAir Split /5 (R410A)
+    "GeniaAir Split 4",
+    "GeniaAir Split 6",
+    "GeniaAir Split 8",
+    "GeniaAir Split 12",
 ]
 
 OUTDOOR_MODELS_VAILLANT: list[str] = [
@@ -85,6 +90,13 @@ OUTDOOR_MODELS_VAILLANT: list[str] = [
     "aroTHERM plus VWL 105/6 A 230V",
     "aroTHERM plus VWL 125/6 A 230V",
     "aroTHERM plus VWL 125/6 A",
+    # aroTHERM Split /5 AS (R410A)
+    "aroTHERM Split VWL 35/5 AS 230V",
+    "aroTHERM Split VWL 55/5 AS 230V",
+    "aroTHERM Split VWL 75/5 AS 230V",
+    "aroTHERM Split VWL 105/5 AS 230V",
+    "aroTHERM Split VWL 125/5 AS 230V",
+    "aroTHERM Split VWL 125/5 AS 400V",
 ]
 
 OUTDOOR_MODELS: list[str] = OUTDOOR_MODELS_SAUNIER + OUTDOOR_MODELS_VAILLANT
@@ -105,6 +117,10 @@ OUTDOOR_MODEL_SPECS: dict[str, str] = {
     "GeniaAir Max 8": "GeniaAir Max 8 (HA 8-5/2 230V R290)",
     "GeniaAir Max 11": "GeniaAir Max 11 (HA 11-5/2 230V R290)",
     "GeniaAir Max 15": "GeniaAir Max 15 (HA 15-5/2 230V R290)",
+    "GeniaAir Split 4": "GeniaAir Split 4 (HA 4-5 O 230V R410A)",
+    "GeniaAir Split 6": "GeniaAir Split 6 (HA 6-5 O 230V R410A)",
+    "GeniaAir Split 8": "GeniaAir Split 8 (HA 8-5 O 230V R410A)",
+    "GeniaAir Split 12": "GeniaAir Split 12 (HA 12-5 O 230V R410A)",
     "GeniaAir Max 4 (Legacy)": "GeniaAir Max 4 (HA 4-5/2 230V R290)",
     "GeniaAir Max 6 (Legacy)": "GeniaAir Max 6 (HA 6-5/2 230V R290)",
     "GeniaAir Max 8 (Legacy)": "GeniaAir Max 8 (HA 8-5/2 230V R290)",
@@ -141,6 +157,13 @@ OUTDOOR_MODEL_SPECS: dict[str, str] = {
     "aroTHERM plus VWL 105/6 A 230V": "aroTHERM plus VWL 105/6 A 230V S3 (R290)",
     "aroTHERM plus VWL 125/6 A 230V": "aroTHERM plus VWL 125/6 A 230V S3 (R290)",
     "aroTHERM plus VWL 125/6 A": "aroTHERM plus VWL 125/6 A S3 (R290)",
+    # aroTHERM Split /5 AS (R410A)
+    "aroTHERM Split VWL 35/5 AS 230V": "aroTHERM Split VWL 35/5 AS 230V (R410A)",
+    "aroTHERM Split VWL 55/5 AS 230V": "aroTHERM Split VWL 55/5 AS 230V (R410A)",
+    "aroTHERM Split VWL 75/5 AS 230V": "aroTHERM Split VWL 75/5 AS 230V (R410A)",
+    "aroTHERM Split VWL 105/5 AS 230V": "aroTHERM Split VWL 105/5 AS 230V (R410A)",
+    "aroTHERM Split VWL 125/5 AS 230V": "aroTHERM Split VWL 125/5 AS 230V (R410A)",
+    "aroTHERM Split VWL 125/5 AS 400V": "aroTHERM Split VWL 125/5 AS 400V (R410A)",
     # Legacy strings
     "aroTHERM plus VWL 35/6 A 230V (Legacy)": "aroTHERM plus VWL 35/6 A 230V S3 (R290)",
     "aroTHERM plus VWL 55/6 A 230V (Legacy)": "aroTHERM plus VWL 55/6 A 230V S3 (R290)",
@@ -158,6 +181,9 @@ INDOOR_MODELS_SAUNIER: list[str] = [
     "HPIM 7 230V",
     "GeniaSet FEW/FIW 200-7",
     "Hydraulic Module HE 9-7 W",
+    "Hydraulic Module HA 4-5 / 6-5 WSB",
+    "Hydraulic Module HA 8-5 / 12-5 WSB",
+    "GeniaSet Split FEW 190-5",
 ]
 
 INDOOR_MODELS_VAILLANT: list[str] = [
@@ -167,6 +193,12 @@ INDOOR_MODELS_VAILLANT: list[str] = [
     "uniTOWER VIH QW 190/6",
     "VWZ MH 97/7",
     "VWZ AI 7/230V",
+    "Hydraulic Station VWL 57/5 IS",
+    "Hydraulic Station VWL 77/5 IS",
+    "Hydraulic Station VWL 127/5 IS",
+    "uniTOWER VWL 58/5 IS",
+    "uniTOWER VWL 78/5 IS",
+    "uniTOWER VWL 128/5 IS",
 ]
 
 INDOOR_MODELS: list[str] = INDOOR_MODELS_SAUNIER + INDOOR_MODELS_VAILLANT
@@ -181,12 +213,21 @@ INDOOR_MODEL_SPECS: dict[str, str] = {
     "GeniaSet FEW/FIW 200-7": "GeniaSet FEW/FIW 200-7 (VWZIO)",
     "Hydraulic Module HE 9-7 W": "Hydraulic Module HE 9-7 W (VWZIO)",
     "Módulo Hidráulico HE 9-7 W": "Hydraulic Module HE 9-7 W (VWZIO)",
+    "Hydraulic Module HA 4-5 / 6-5 WSB": "Hydraulic Module HA 4-5 / 6-5 WSB (VWZ00)",
+    "Hydraulic Module HA 8-5 / 12-5 WSB": "Hydraulic Module HA 8-5 / 12-5 WSB (VWZ00)",
+    "GeniaSet Split FEW 190-5": "GeniaSet Split FEW 190-5 (VWZ00)",
     "VWZ MEH 97/7": "Wall-Hung Hydraulic Module VWZ MEH 97/7 (VWZIO)",
     "VWZ MEH 97/6": "Wall-Hung Hydraulic Module VWZ MEH 97/6 (VWZIO)",
     "uniTOWER VIH QW 190/7": "Hydraulic Tower uniTOWER VIH QW 190/7 (VWZIO)",
     "uniTOWER VIH QW 190/6": "Hydraulic Tower uniTOWER VIH QW 190/6 (VWZIO)",
     "VWZ MH 97/7": "Hydraulic Module VWZ MH 97/7 (VWZIO)",
     "VWZ AI 7/230V": "Heat Pump Interface VWZ AI /7 230V (VWZIO)",
+    "Hydraulic Station VWL 57/5 IS": "Hydraulic Station VWL 57/5 IS (VWZ00)",
+    "Hydraulic Station VWL 77/5 IS": "Hydraulic Station VWL 77/5 IS (VWZ00)",
+    "Hydraulic Station VWL 127/5 IS": "Hydraulic Station VWL 127/5 IS (VWZ00)",
+    "uniTOWER VWL 58/5 IS": "Hydraulic Tower uniTOWER VWL 58/5 IS (VWZ00)",
+    "uniTOWER VWL 78/5 IS": "Hydraulic Tower uniTOWER VWL 78/5 IS (VWZ00)",
+    "uniTOWER VWL 128/5 IS": "Hydraulic Tower uniTOWER VWL 128/5 IS (VWZ00)",
 }
 
 CONF_HAS_WIRELESS_ROOM_UNIT = "has_wireless_room_unit"
@@ -301,6 +342,9 @@ TEN_MINUTE_STEP_CONTROLLER_CIRCUITS: frozenset[str] = frozenset(
     {CIRCUIT_720, CIRCUIT_CTLV2, CIRCUIT_CTLS2, CIRCUIT_BASS2, CIRCUIT_BASV2}
 )
 CIRCUIT_VWZIO = "vwzio"
+CIRCUIT_VWZ = "vwz"
+CIRCUIT_VWZ00 = "vwz00"
+HYDRAULIC_CIRCUITS: tuple[str, ...] = (CIRCUIT_VWZIO, CIRCUIT_VWZ, CIRCUIT_VWZ00)
 CIRCUIT_VR70 = "vr_70"
 CIRCUIT_VR71 = "vr_71"
 MIXER_CIRCUITS: tuple[str, ...] = (CIRCUIT_VR70, CIRCUIT_VR71)

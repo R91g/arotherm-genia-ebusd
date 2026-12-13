@@ -595,8 +595,19 @@ class TestSchemaIntegrity(unittest.TestCase):
         ebusd_cfg_dir = os.path.join(self.root_dir, "ebusd-configuration", "vaillant")
         vwz_path = os.path.join(ebusd_cfg_dir, "76.vwzio.csv")
         vwz_hw_path = os.path.join(ebusd_cfg_dir, "76.vwzio.HW0504.csv")
+        vwz_generic_path = os.path.join(ebusd_cfg_dir, "76.vwz.csv")
         self.assertTrue(os.path.exists(vwz_path), "76.vwzio.csv missing")
         self.assertTrue(os.path.exists(vwz_hw_path), "76.vwzio.HW0504.csv missing")
+        self.assertTrue(os.path.exists(vwz_generic_path), "76.vwz.csv missing")
+        with (
+            open(vwz_path, "rb") as fp_io,
+            open(vwz_generic_path, "rb") as fp_gen,
+        ):
+            self.assertEqual(
+                fp_io.read(),
+                fp_gen.read(),
+                "76.vwz.csv must stay byte-for-byte identical to 76.vwzio.csv",
+            )
 
         def _parse_msgs(path: str) -> dict[str, tuple[str, str]]:
             msgs: dict[str, tuple[str, str]] = {}
@@ -867,6 +878,7 @@ class TestSchemaIntegrity(unittest.TestCase):
             "08.hmu.csv",
             "08.hmu.HW5103.csv",
             "08.hmux0.csv",
+            "76.vwz.csv",
             "76.vwzio.csv",
             "76.vwzio.HW0504.csv",
         ):

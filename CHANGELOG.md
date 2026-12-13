@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0-beta.5] - 2026-12-13
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS / Home Assistant Marketplace does **not** overwrite your local `ebusd` CSV files. This release adds **`vaillant/76.vwz.csv`** for Split hydraulic stations reporting `ID=VWZ00` (e.g., Saunier Duval `HA *-5 WSB` and Vaillant `aroTHERM Split`). Run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0-beta.5/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0-beta.5 --reload
+> ```
+
+### Added
+- **Saunier Duval `GeniaAir Split` / Vaillant `aroTHERM Split` (`ID=VWZ00` / `76.vwz.csv`) Support:**
+  - Bundled `ebusd-configuration/vaillant/76.vwz.csv` (byte-for-byte identical to `76.vwzio.csv`, matching `ID=VWZ00` hydraulic stations without affecting `76.vwzio*.csv`) and added it to `scripts/install_ebusd_csvs.sh`.
+  - Added `HYDRAULIC_CIRCUITS` (`vwzio`, `vwz`, `vwz00`) dynamic MQTT aliasing, `resolve_circuit()` routing, address `76` hardware scan detection, and Repair check support in `const.py` & `coordinator.py`.
+  - Added `GeniaAir Split 4/6/8/12`, `aroTHERM Split VWL 35–125/5 AS`, and `HA *-5 WSB` / `VWL *7/5 IS` / `VWL *8/5 IS` / `GeniaSet Split FEW 190-5` indoor hydraulic station models to the setup/reconfigure selectors (`const.py`).
+
+### Fixed
+- **Derive Cumulative Thermal Energy & COP/EER When `HMU00` Leaves `PrEnergyThermal*` at `0` (`coordinator.py`, `sensor_descriptions.py`, `sensor.py`):**
+  - On `HMU00 SW=0522 HW=5103` (GeniaAir Split / aroTHERM Split), `b5 16` `PrEnergyElectric*` and `PrEnergyEnvYield*` report accurate Wh totals while `PrEnergyThermalHc`/`Hwc`/`Cool` remain fixed at `0`.
+  - `get_outdoor_thermal_energy_wh()` now automatically derives delivered thermal Wh from `PrEnergyEnvYield* + PrEnergyElectric*` (heating/DHW) or `PrEnergyEnvYieldCool` (cooling) whenever `PrEnergyThermal* <= 0` and `PrEnergyEnvYield* > 0`, restoring accurate `energy_thermal_*`, `calculated_hc_cop`, `calculated_hwc_cop`, `calculated_cool_eer`, and `calculated_global_efficiency` without affecting `HMUX0` or units that report positive `PrEnergyThermal*`.
+
+---
+
 ## [1.5.0-beta.4] - 2026-12-13
 
 > [!IMPORTANT]

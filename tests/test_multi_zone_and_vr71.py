@@ -1697,6 +1697,146 @@ class TestMultiZoneAndVr71(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_vwz00_hydraulic_circuit_aliasing_resolution_and_tcp_scan(self) -> None:
+        """ID=VWZ00 (76.vwz.csv) aliases ebusd/vwz/* to vwzio, resolves polls, and clears missing_custom_csv."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS2,
+            CIRCUIT_HMU,
+            CIRCUIT_VWZ,
+            CIRCUIT_VWZIO,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_NONE)
+            _, coord = _make_hass_and_coord(entry)
+
+            # 1. Hardware scan on address 76 with ID=VWZ00;SW=0522;HW=5103 switches active hydraulic circuit to vwz
+            coord._async_apply_scan_device_info(
+                "76",
+                detected_id="VWZ00",
+                detected_sw="0522",
+                detected_hw="5103",
+                payload_hint='MF=Vaillant;ID=VWZ00;SW=0522;HW=5103 loaded "vaillant/76.vwz.csv"',
+            )
+            self.assertEqual(coord.active_hydraulic_circuit, CIRCUIT_VWZ)
+            self.assertEqual(coord.resolve_circuit(CIRCUIT_VWZIO), CIRCUIT_VWZ)
+            self.assertEqual(coord.resolve_circuit("76"), CIRCUIT_VWZ)
+
+            # 2. Incoming MQTT messages on ebusd/vwz/... mirror to CIRCUIT_VWZIO and clear missing_custom_csv
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/hmu/HMUStatusCode",
+                    payload=b'{"status": {"value": "standby"}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/bass2/Z1RoomTemp",
+                    payload=b'{"temp": {"value": 21.0}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwz/PowerStatus",
+                    payload=b'{"status": {"value": "standby"}, "power": {"value": 12.5}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwz/Currenterror",
+                    payload=b'{"error": {"value": "-"}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(coord.active_outdoor_circuit, CIRCUIT_HMU)
+            self.assertEqual(coord.active_controller_circuit, CIRCUIT_BASS2)
+            self.assertEqual(
+                coord.get_float(CIRCUIT_VWZIO, "PowerStatus", "power"), 12.5
+            )
+            self.assertTrue(coord._has_all_required_csv_circuits())
+
+            # 3. Hardware scan with VWZIO restores active_hydraulic_circuit back to vwzio
+            coord._async_apply_scan_device_info(
+                "76",
+                detected_id="VWZIO",
+                detected_sw="0500",
+                detected_hw="0504",
+            )
+            self.assertEqual(coord.active_hydraulic_circuit, CIRCUIT_VWZIO)
+            self.assertEqual(coord.resolve_circuit(CIRCUIT_VWZIO), CIRCUIT_VWZIO)
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_hmu00_zero_thermal_derives_from_b516_env_yield_and_electric(self) -> None:
+        """HMU00 SW=0522 (PrEnergyThermal*=0, PrEnergyEnvYield*>0) derives thermal Wh and COP/EER."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CALC_CIRCUIT,
+            CALC_COOL_EER,
+            CALC_GLOBAL_EFFICIENCY,
+            CALC_HC_COP,
+            CALC_HWC_COP,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_thermal_cool_wh,
+            _get_thermal_hc_wh,
+            _get_thermal_hwc_wh,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_NONE)
+            _, coord = _make_hass_and_coord(entry)
+
+            # Real GeniaAir Split 12 (HMU00 SW=0522 HW=5103 + VWZ00) telemetry
+            for topic, payload in (
+                ("ebusd/hmu/PrEnergyElectricHc", b'{"energy": {"value": 25851000}}'),
+                ("ebusd/hmu/PrEnergyElectricHwc", b'{"energy": {"value": 4396000}}'),
+                ("ebusd/hmu/PrEnergyElectricCool", b'{"energy": {"value": 7807000}}'),
+                ("ebusd/hmu/PrEnergyThermalHc", b'{"energy": {"value": 0}}'),
+                ("ebusd/hmu/PrEnergyThermalHwc", b'{"energy": {"value": 0}}'),
+                ("ebusd/hmu/PrEnergyThermalCool", b'{"energy": {"value": 0}}'),
+                ("ebusd/hmu/PrEnergyEnvYieldHc", b'{"energy": {"value": 78115000}}'),
+                ("ebusd/hmu/PrEnergyEnvYieldHwc", b'{"energy": {"value": 7680000}}'),
+                ("ebusd/hmu/PrEnergyEnvYieldCool", b'{"energy": {"value": 34024000}}'),
+                ("ebusd/vwz/PrEnergyElectricHc", b'{"energy": {"value": 0}}'),
+                ("ebusd/vwz/PrEnergyElectricHwc", b'{"energy": {"value": 0}}'),
+                ("ebusd/vwz/PrEnergyThermalHc", b'{"energy": {"value": 0}}'),
+                ("ebusd/vwz/PrEnergyThermalHwc", b'{"energy": {"value": 0}}'),
+            ):
+                coord._async_on_mqtt_message(
+                    MagicMock(topic=topic, payload=payload, retain=False)
+                )
+
+            self.assertEqual(_get_thermal_hc_wh(coord), 103966000.0)
+            self.assertEqual(_get_thermal_hwc_wh(coord), 12076000.0)
+            self.assertEqual(_get_thermal_cool_wh(coord), 34024000.0)
+            self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_HC_COP, "value"), 4.02)
+            self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_HWC_COP, "value"), 2.75)
+            self.assertEqual(
+                coord.get_float(CALC_CIRCUIT, CALC_COOL_EER, "value"), 4.36
+            )
+            self.assertEqual(
+                coord.get_float(CALC_CIRCUIT, CALC_GLOBAL_EFFICIENCY, "value"), 3.94
+            )
+
+            # Positive direct PrEnergyThermalHc still takes precedence on HMUX0/modern HMU
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/hmu/PrEnergyThermalHc",
+                    payload=b'{"energy": {"value": 99000000}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(_get_thermal_hc_wh(coord), 99000000.0)
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1033,50 +1033,31 @@ def _get_electric_power(coord: SaunierGeniaCoordinator) -> float | None:
 def _get_thermal_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative heating thermal energy delivered in Wh.
 
-    Prefers direct b516 PrEnergyThermalHc (Wh) on HMUX0 and HMU00 HW5103,
-    falling back to (YieldHc + PrEnergySumHc) * 1000 on legacy HMU/HMU00.
+    Uses coordinator.get_outdoor_thermal_energy_wh('hc') (direct b516 PrEnergyThermalHc,
+    b516 EnvYield+Electric derivation on HMU00 firmwares where PrEnergyThermal* stays 0,
+    or legacy kWh fallback on non-b516 HMU/HMU00).
     """
-    wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalHc", "energy")
-    if wh is not None:
-        return round(wh, 1)
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
-        yield_hc = coord.get_float(CIRCUIT_HMU, "YieldHc", "value")
-        elec_hc = coord.get_float(CIRCUIT_BASS3, "PrEnergySumHc", "value")
-        if yield_hc is not None and elec_hc is not None:
-            return round((yield_hc + elec_hc) * 1000.0, 1)
-    return None
+    return coord.get_outdoor_thermal_energy_wh("hc")
 
 
 def _get_thermal_hwc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative DHW thermal energy delivered in Wh.
 
-    Prefers direct b516 PrEnergyThermalHwc (Wh) on HMUX0 and HMU00 HW5103,
-    falling back to (YieldHwc + PrEnergySumHwc) * 1000 on legacy HMU/HMU00.
+    Uses coordinator.get_outdoor_thermal_energy_wh('hwc') (direct b516 PrEnergyThermalHwc,
+    b516 EnvYield+Electric derivation on HMU00 firmwares where PrEnergyThermal* stays 0,
+    or legacy kWh fallback on non-b516 HMU/HMU00).
     """
-    wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalHwc", "energy")
-    if wh is not None:
-        return round(wh, 1)
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
-        yield_hwc = coord.get_float(CIRCUIT_HMU, "YieldHwc", "value")
-        elec_hwc = coord.get_float(CIRCUIT_BASS3, "PrEnergySumHwc", "value")
-        if yield_hwc is not None and elec_hwc is not None:
-            return round((yield_hwc + elec_hwc) * 1000.0, 1)
-    return None
+    return coord.get_outdoor_thermal_energy_wh("hwc")
 
 
 def _get_thermal_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative cooling energy extracted in Wh.
 
-    Prefers direct b516 PrEnergyThermalCool (Wh) on HMUX0 and HMU00 HW5103,
-    falling back to YieldCooling (kWh -> Wh) on legacy HMU/HMU00.
+    Uses coordinator.get_outdoor_thermal_energy_wh('cool') (direct b516 PrEnergyThermalCool,
+    b516 EnvYieldCool derivation on HMU00 firmwares where PrEnergyThermalCool stays 0,
+    or legacy YieldCooling kWh fallback on non-b516 HMU/HMU00).
     """
-    wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalCool", "energy")
-    if wh is not None:
-        return round(wh, 1)
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
-        kwh = coord.get_float(CIRCUIT_HMU, "YieldCooling", "value")
-        return round(kwh * 1000.0, 1) if kwh is not None else None
-    return None
+    return coord.get_outdoor_thermal_energy_wh("cool")
 
 
 def _get_env_yield_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
