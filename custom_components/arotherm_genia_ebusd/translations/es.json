@@ -672,6 +672,12 @@
       "maintenance_due": {
         "name": "Mantenimiento pendiente"
       },
+      "four_way_valve": {
+        "name": "Válvula inversora de 4 vías"
+      },
+      "high_pressure_cutout": {
+        "name": "Corte por alta presión"
+      },
       "app_session_status": {
         "name": "Conexión del gateway de internet"
       },
@@ -927,6 +933,9 @@
       },
       "stats_hwc_hours": {
         "name": "Horas de funcionamiento en ACS"
+      },
+      "stats_cooling_hours": {
+        "name": "Horas de funcionamiento en refrigeración"
       },
       "stats_hwc_valve_switches": {
         "name": "Conmutaciones válvula 3 vías ACS"
@@ -1384,6 +1393,9 @@
       },
       "hw_scop_hwc_total": {
         "name": "SCOP ACS (total, bomba)"
+      },
+      "maintenance_date": {
+        "name": "Fecha de próximo mantenimiento"
       },
       "backup_heater_power": {
         "name": "Potencia resistencia de apoyo"

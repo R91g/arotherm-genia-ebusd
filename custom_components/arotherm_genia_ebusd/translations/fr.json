@@ -672,6 +672,12 @@
       "maintenance_due": {
         "name": "Entretien requis"
       },
+      "four_way_valve": {
+        "name": "Vanne d’inversion 4 voies"
+      },
+      "high_pressure_cutout": {
+        "name": "Coupure haute pression"
+      },
       "app_session_status": {
         "name": "Connexion passerelle Internet"
       },
@@ -927,6 +933,9 @@
       },
       "stats_hwc_hours": {
         "name": "Heures de fonctionnement mode ECS"
+      },
+      "stats_cooling_hours": {
+        "name": "Heures de fonctionnement mode refroidissement"
       },
       "stats_hwc_valve_switches": {
         "name": "Commutations totales vanne 3 voies ECS"
@@ -1384,6 +1393,9 @@
       },
       "hw_scop_hwc_total": {
         "name": "SCOP ECS (total, PAC)"
+      },
+      "maintenance_date": {
+        "name": "Date du prochain entretien"
       },
       "backup_heater_power": {
         "name": "Puissance résistance d'appoint"

@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -198,6 +199,29 @@ def _get_condensate_tray_heater_switches(coord: SaunierGeniaCoordinator) -> int 
         val = coord.get_int(circuit, msg, "value")
         if val is not None:
             return val
+    return None
+
+
+def _get_maintenance_date(coord: SaunierGeniaCoordinator) -> date | None:
+    """Parse controller MaintenanceDate (DD.MM.YYYY or YYYY-MM-DD) as a date object."""
+    raw = coord.get_str(CIRCUIT_BASS3, "MaintenanceDate", "value")
+    if not raw:
+        return None
+    text = raw.strip()
+    if "." in text:
+        parts = text.split(".")
+        if len(parts) == 3:
+            try:
+                return date(int(parts[2]), int(parts[1]), int(parts[0]))
+            except ValueError:
+                return None
+    if "-" in text:
+        parts = text.split("-")
+        if len(parts) == 3:
+            try:
+                return date(int(parts[0]), int(parts[1]), int(parts[2]))
+            except ValueError:
+                return None
     return None
 
 
@@ -1838,6 +1862,19 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         is_integer=True,
     ),
     SaunierGeniaSensorEntityDescription(
+        key="stats_cooling_hours",
+        translation_key="stats_cooling_hours",
+        device_key=DEVICE_OUTDOOR_UNIT,
+        circuit=CIRCUIT_HMUX0,
+        message="RunStatsCoolingHours",
+        field="value",
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        is_integer=True,
+    ),
+    SaunierGeniaSensorEntityDescription(
         key="stats_hwc_valve_switches",
         translation_key="stats_hwc_valve_switches",
         device_key=DEVICE_OUTDOOR_UNIT,
@@ -3339,6 +3376,9 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         circuit=CIRCUIT_HMUX0,
         message="RunDataScopHcMonth",
         field="value",
+        fallback_circuit=CIRCUIT_HMUX0,
+        fallback_message="CopHcMonth",
+        fallback_field="value",
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=1,
@@ -3363,6 +3403,9 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         circuit=CIRCUIT_HMUX0,
         message="RunDataScopHwcMonth",
         field="value",
+        fallback_circuit=CIRCUIT_HMUX0,
+        fallback_message="CopHwcMonth",
+        fallback_field="value",
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=1,
@@ -3379,6 +3422,17 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=1,
         entity_registry_enabled_default=False,
+    ),
+    SaunierGeniaSensorEntityDescription(
+        key="maintenance_date",
+        translation_key="maintenance_date",
+        device_key=DEVICE_CLIMATE_CONTROLLER,
+        circuit=CIRCUIT_BASS3,
+        message="MaintenanceDate",
+        field="value",
+        device_class=SensorDeviceClass.DATE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_get_maintenance_date,
     ),
     SaunierGeniaSensorEntityDescription(
         key="backup_heater_power",

@@ -104,7 +104,7 @@ r;u,,,RunDataCondensateTemp,refrigerant temperature after condenser/building hea
 
 r;u,,,RunStatsHMUHours,HMU total operating hours,,,b509,540200b80b,ign,,IGN:4,,,,value,,ULG,,h,hours
 r;u,,,RunStatsHcHours,heating operating hours,,,b509,540200b90b,ign,,IGN:4,,,,value,,ULG,,h,hours
-u,,,RunStatsCoolingHours,cooling operating hours (Vaillant: ApplianceOperatingHoursCooling),,,b509,540200bb0b,ign,,IGN:4,,,,value,,ULG,,h,hours
+r;u,,,RunStatsCoolingHours,cooling operating hours (Vaillant: ApplianceOperatingHoursCooling),,,b509,540200bb0b,ign,,IGN:4,,,,value,,ULG,,h,hours
 r;u,,,RunStatsHwcHours,hot water operating hours,,,b509,540200bc0b,ign,,IGN:4,,,,value,,ULG,,h,total runtime of Hwc mode
 r;u,,,RunStatsCompressorHours,compressor operating hours,,,b509,540200c20b,ign,,IGN:4,,,,value,,ULG,,h,hours
 r;u,,,RunStatsCompressorStarts,compressor start count,,,b509,540200c30b,ign,,IGN:4,,,,value,,ULG,,,start count
@@ -129,8 +129,8 @@ u,,,RunDataInverterCurrentLimit,inverter input current limit (Vaillant: Inv_Inpu
 u,,,RunDataBuildingCircuitFlow,building circuit flow rate (passive b509),,,b509,540200ba09,ign,,IGN:4,,,,value,,EXP,,l/h,
 u,,,RunDataSuperheatTarget,target superheating (T.0.87 / Vaillant: RefrigerantCircuitTargetSuperheating),,,b509,540200a80e,ign,,IGN:4,,,,value,,EXP,,K,
 u,,,RunDataSubcoolingTarget,setpoint subcooling (T.0.89 / Vaillant: RefrigerantCircuitSetpointSubcooling),,,b509,540200ac0e,ign,,IGN:4,,,,value,,EXP,,K,
-u,,,RunDataFourWayValve,4-way reversing valve status (Vaillant: FourWayValve),,,b509,540200190a,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
-u,,,RunDataHighPressureSwitch,refrigerant high pressure switch (Vaillant: RefrigerantCircuitHighPressureSwitch),,,b509,540200f709,ign,,IGN:4,,,,value,,UCH,0=no;1=yes,,
+r;u,,,RunDataFourWayValve,4-way reversing valve status (Vaillant: FourWayValve),,,b509,540200190a,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
+r;u,,,RunDataHighPressureSwitch,refrigerant high pressure switch (Vaillant: RefrigerantCircuitHighPressureSwitch),,,b509,540200f709,ign,,IGN:4,,,,value,,UCH,0=no;1=yes,,
 u,,,RunDataWaterPressure,water pressure sensor (Vaillant: WaterPressureSensor),,,b509,5402007409,ign,,IGN:4,,,,value,,EXP,,bar,
 u,,,RunDataCurOpMode,current operation mode (Vaillant: ASW1_CurOpMode),,,b509,540200490d,ign,,IGN:4,,,,status,,UCH,0=off;1=heating;2=hwc;4=defrost,,
 u,,,RunDataReqOpMode,requested operation mode (Vaillant: ASW1_ReqOpMode),,,b509,540200480d,ign,,IGN:4,,,,status,,UCH,,,

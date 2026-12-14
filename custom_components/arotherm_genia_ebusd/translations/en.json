@@ -672,6 +672,12 @@
       "maintenance_due": {
         "name": "Maintenance Due"
       },
+      "four_way_valve": {
+        "name": "4-Way Reversing Valve"
+      },
+      "high_pressure_cutout": {
+        "name": "High Pressure Cutout"
+      },
       "app_session_status": {
         "name": "Internet Gateway Connection"
       },
@@ -927,6 +933,9 @@
       },
       "stats_hwc_hours": {
         "name": "DHW Mode Operating Hours"
+      },
+      "stats_cooling_hours": {
+        "name": "Cooling Mode Operating Hours"
       },
       "stats_hwc_valve_switches": {
         "name": "DHW 3-Way Valve Total Switches"
@@ -1384,6 +1393,9 @@
       },
       "hw_scop_hwc_total": {
         "name": "DHW SCOP (Total, Hardware)"
+      },
+      "maintenance_date": {
+        "name": "Next Maintenance Date"
       },
       "backup_heater_power": {
         "name": "Backup Heater Power"

@@ -714,6 +714,7 @@ ESSENTIAL_HYDRATION_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_BASS3, "MultiRelaySetting"),
     (CIRCUIT_BASS3, "MultiInputSetting"),
     (CIRCUIT_BASS3, "MaintenanceDue"),
+    (CIRCUIT_BASS3, "MaintenanceDate"),
     (CIRCUIT_BASS3, "Hc1CircuitType"),
     (CIRCUIT_BASS3, "Hc1MixerMovement"),
     (CIRCUIT_BASS3, "Hc1HeatCurveAdaption"),
@@ -756,6 +757,9 @@ ESSENTIAL_HYDRATION_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_HMUX0, "RunStatsHcHours"),
     (CIRCUIT_HMUX0, "RunStatsAuxHeaterSwitches"),
     (CIRCUIT_HMUX0, "RunStatsHwcHours"),
+    (CIRCUIT_HMUX0, "RunStatsCoolingHours"),
+    (CIRCUIT_HMUX0, "RunDataFourWayValve"),
+    (CIRCUIT_HMUX0, "RunDataHighPressureSwitch"),
     (CIRCUIT_HMUX0, "RunStatsHwcValveSwitches"),
     (CIRCUIT_HMUX0, "RunStatsCompressorHours"),
     (CIRCUIT_HMUX0, "RunStatsCompressorStarts"),
@@ -825,10 +829,11 @@ OPTIONAL_CONTROLLER_ENERGY_MESSAGES: frozenset[str] = frozenset(
     }
 )
 
-# Disabled-by-default slow cumulative controller counters (non-energy) polled every 6h when enabled.
+# Disabled-by-default slow controller registers (non-energy) polled every 6h when enabled.
 OPTIONAL_CONTROLLER_SLOW_MESSAGES: frozenset[str] = frozenset(
     {
         "SolarPumpHours",
+        "GlobalSystemOff",
     }
 )
 
@@ -858,11 +863,15 @@ OPTIONAL_OUTDOOR_LIVE_MESSAGES: frozenset[str] = frozenset(
     }
 )
 
-# Disabled-by-default slow outdoor EU Data Act lifetime counters polled every 6h ONLY when enabled.
+# Disabled-by-default slow outdoor EU Data Act / monthly SCOP counters polled every 6h ONLY when enabled.
 OPTIONAL_OUTDOOR_SLOW_MESSAGES: frozenset[str] = frozenset(
     {
+        "RunDataScopHcMonth",
         "RunDataScopHcTotal",
+        "RunDataScopHwcMonth",
         "RunDataScopHwcTotal",
+        "CopHcMonth",
+        "CopHwcMonth",
     }
 )
 
@@ -990,6 +999,8 @@ FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES: tuple[str, ...] = (
     "RunStatsHcHours",
     "RunStatsAuxHeaterSwitches",
     "RunStatsHwcHours",
+    "RunStatsCoolingHours",
+    "RunDataFourWayValve",
     "RunStatsHwcValveSwitches",
     "RunStatsCompressorHours",
     "RunStatsCompressorStarts",
@@ -1128,6 +1139,24 @@ HMUX0_EXCLUSIVE_MESSAGES: frozenset[str] = frozenset(
         "RunStatsCompressorHc",
         "RunStatsCompressorHwc",
         "RunStatsCompressorCool",
+    }
+)
+
+# Optional disabled-by-default outdoor messages exclusive to Monobloc (08.hmux0.csv)
+OPTIONAL_HMUX0_EXCLUSIVE_MESSAGES: frozenset[str] = frozenset(
+    {
+        "RunDataScopHcMonth",
+        "RunDataScopHcTotal",
+        "RunDataScopHwcMonth",
+        "RunDataScopHwcTotal",
+    }
+)
+
+# Messages exclusive to HMU00 units (08.hmu*.csv) that do not exist on Monobloc (08.hmux0.csv)
+HMU_EXCLUSIVE_MESSAGES: frozenset[str] = frozenset(
+    {
+        "CopHcMonth",
+        "CopHwcMonth",
     }
 )
 

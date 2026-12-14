@@ -231,7 +231,9 @@ class TestCommunityFixtures(unittest.TestCase):
         self.assertEqual(fan1_hours, 1342.0)
         self.assertEqual(fan2_hours, 1342.0)
 
-        # Verify dual fan start counts and defrost starts via sensor entities
+        # Verify dual fan start counts, cooling hours, maintenance date, and SystemFlowTemp
+        from datetime import date
+
         fan1_starts_desc = next(
             d for d in SENSOR_DESCRIPTIONS if d.key == "stats_fan1_starts"
         )
@@ -243,6 +245,15 @@ class TestCommunityFixtures(unittest.TestCase):
             for d in SENSOR_DESCRIPTIONS
             if d.key == "stats_condensate_tray_heater_switches"
         )
+        cooling_hours_desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "stats_cooling_hours"
+        )
+        maint_date_desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "maintenance_date"
+        )
+        sys_flow_desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "system_flow_temp"
+        )
 
         s_fan1_starts = SaunierGeniaSensor(coord, fan1_starts_desc)
         s_fan2_starts = SaunierGeniaSensor(coord, fan2_starts_desc)
@@ -252,6 +263,13 @@ class TestCommunityFixtures(unittest.TestCase):
         self.assertEqual(s_fan2_starts.native_value, 1092)
         # Legacy RunStatsDeiceStarts (0x0be4) in older fixture falls back seamlessly
         self.assertEqual(s_tray_switches.native_value, 29)
+        self.assertEqual(SaunierGeniaSensor(coord, cooling_hours_desc).native_value, 2)
+        self.assertEqual(
+            SaunierGeniaSensor(coord, maint_date_desc).native_value, date(2027, 1, 29)
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, sys_flow_desc).native_value, 31.5
+        )
 
         # Verify energy registers and heating seasonal COP
         elec_hc = coord.get_float("hmux0", "PrEnergyElectricHc")
@@ -436,8 +454,20 @@ class TestCommunityFixtures(unittest.TestCase):
         hours_desc = next(
             d for d in SENSOR_DESCRIPTIONS if d.key == "stats_compressor_hours"
         )
+        scop_hc_desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "hw_scop_hc_month"
+        )
+        scop_hwc_desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "hw_scop_hwc_month"
+        )
         self.assertEqual(SaunierGeniaSensor(coord, starts_desc).native_value, 1213)
         self.assertEqual(SaunierGeniaSensor(coord, hours_desc).native_value, 5387)
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, scop_hc_desc).native_value, 4.8
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, scop_hwc_desc).native_value, 3.1
+        )
 
 
 if __name__ == "__main__":

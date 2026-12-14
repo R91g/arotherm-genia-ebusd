@@ -116,6 +116,7 @@ from .const import (
     FALLBACK_SLOW_VWZIO_MESSAGES,
     HEATING_VETO_SFMODE_FRESHNESS_SECONDS,
     HMU_DEFERRED_B516_MESSAGES,
+    HMU_EXCLUSIVE_MESSAGES,
     HMU_FLOW_PRESSURE_MIN_SW,
     HMU_HW5103_HYDRATION_MESSAGES,
     HMUX0_CUSTOM_SIGNATURE_MESSAGES,
@@ -143,6 +144,7 @@ from .const import (
     MIXER_MODULE_VR70,
     MIXER_MODULE_VR71,
     OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
+    OPTIONAL_HMUX0_EXCLUSIVE_MESSAGES,
     OPTIONAL_OUTDOOR_LIVE_MESSAGES,
     OUTDOOR_B516_ENERGY_MESSAGES,
     OUTDOOR_CIRCUITS,
@@ -4236,6 +4238,21 @@ class SaunierGeniaCoordinator:
         _LOGGER.info("Completed initial staggered eBUSd hydration queue")
         self._async_verify_custom_csv_after_hydration()
 
+    def _filter_stale_poll_messages(
+        self,
+        messages: list[tuple[str, str]],
+        interval_seconds: int,
+    ) -> list[tuple[str, str]]:
+        """Drop messages that already received fresh MQTT telemetry within the current cycle."""
+        now = time.time()
+        freshness_window = max(30.0, float(interval_seconds) * 0.85)
+        stale: list[tuple[str, str]] = []
+        for circuit, message in messages:
+            last_ts = self.get_message_timestamp(circuit, message)
+            if last_ts is None or (now - last_ts) >= freshness_window:
+                stale.append((circuit, message))
+        return stale
+
     async def _async_run_fallback_poll(self, _now: datetime) -> None:
         """Periodic fast fallback poll (full when no gateway, or outdoor/hydraulic-only when opt-in with gateway)."""
         supplementary_gateway_mode = self.has_migo_link
@@ -4250,6 +4267,7 @@ class SaunierGeniaCoordinator:
                 fallback_energy_messages: list[tuple[str, str]] = [
                     (CIRCUIT_HMU, "RunDataCompressorSpeed"),
                     (CIRCUIT_HMU, "RunDataFan1Speed"),
+                    (CIRCUIT_HMU, "RunDataBuildingCPumpPower"),
                     (CIRCUIT_HMU, "RunDataHeatOutput"),
                     (CIRCUIT_HMU, "RunDataCondensationTemp"),
                     (CIRCUIT_HMU, "RunDataCondensateTemp"),
@@ -4269,6 +4287,7 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMU, "StateCompressor"),
                     (CIRCUIT_HMU, "RunDataCompressorSpeed"),
                     (CIRCUIT_HMU, "RunDataFan1Speed"),
+                    (CIRCUIT_HMU, "RunDataBuildingCPumpPower"),
                     (CIRCUIT_HMU, "PowerStatus"),
                     (CIRCUIT_HMU, "RunDataElectricPowerConsumption"),
                     (CIRCUIT_HMU, "RunDataFlowRate"),
@@ -4281,6 +4300,11 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMU, "RunDataEvaporationTemp"),
                     (CIRCUIT_HMU, "RunDataSuperheat"),
                     (CIRCUIT_HMU, "SubcoolingTemp"),
+                    (CIRCUIT_HMU, "RunDataHighPressure"),
+                    (CIRCUIT_HMU, "RunDataAirInletTemp"),
+                    (CIRCUIT_HMU, "RunDataCompressorInletTemp"),
+                    (CIRCUIT_HMU, "RunDataCompressorOutletTemp"),
+                    (CIRCUIT_HMU, "RunDataEEVOutletTemp"),
                     (CIRCUIT_HMU, "YieldHc"),
                     (CIRCUIT_HMU, "YieldHwc"),
                     (CIRCUIT_HMU, "YieldCooling"),
@@ -4290,6 +4314,7 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMU, "TotalEnergyUsage"),
                     (CIRCUIT_HMU, "FlowPressure"),
                     (CIRCUIT_HMU, "EnergyIntegral"),
+                    (CIRCUIT_HMU, "RunDataHighPressureSwitch"),
                     (CIRCUIT_VWZIO, "PowerStatus"),
                     (CIRCUIT_VWZIO, "PrEnergyElectricHc"),
                     (CIRCUIT_VWZIO, "PrEnergyElectricHwc"),
@@ -4313,6 +4338,7 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMUX0, "HMUStatusCode"),
                     (CIRCUIT_HMUX0, "RunDataCompressorSpeed"),
                     (CIRCUIT_HMUX0, "RunDataFan1Speed"),
+                    (CIRCUIT_HMUX0, "RunDataBuildingCPumpPower"),
                     (CIRCUIT_HMUX0, "PowerStatus"),
                     (CIRCUIT_HMUX0, "RunDataHeatOutput"),
                     (CIRCUIT_HMUX0, "RunDataEnergyIntegral"),
@@ -4342,6 +4368,7 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMUX0, "StateCompressor"),
                     (CIRCUIT_HMUX0, "RunDataCompressorSpeed"),
                     (CIRCUIT_HMUX0, "RunDataFan1Speed"),
+                    (CIRCUIT_HMUX0, "RunDataBuildingCPumpPower"),
                     (CIRCUIT_HMUX0, "PowerStatus"),
                     (CIRCUIT_HMUX0, "RunDataElectricPowerConsumption"),
                     (CIRCUIT_HMUX0, "RunDataFlowRate"),
@@ -4354,6 +4381,13 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMUX0, "RunDataCondensateTemp"),
                     (CIRCUIT_HMUX0, "RunDataEvaporationTemp"),
                     (CIRCUIT_HMUX0, "RunDataSuperheat"),
+                    (CIRCUIT_HMUX0, "SubcoolingTemp"),
+                    (CIRCUIT_HMUX0, "RunDataHighPressure"),
+                    (CIRCUIT_HMUX0, "RunDataAirInletTemp"),
+                    (CIRCUIT_HMUX0, "RunDataCompressorInletTemp"),
+                    (CIRCUIT_HMUX0, "RunDataCompressorOutletTemp"),
+                    (CIRCUIT_HMUX0, "RunDataEEVOutletTemp"),
+                    (CIRCUIT_HMUX0, "RunDataHighPressureSwitch"),
                     (CIRCUIT_HMUX0, "PrEnergyElectricHc"),
                     (CIRCUIT_HMUX0, "PrEnergyElectricHwc"),
                     (CIRCUIT_HMUX0, "PrEnergyElectricCool"),
@@ -4386,6 +4420,11 @@ class SaunierGeniaCoordinator:
             elif self.has_vr71:
                 core_messages.append((CIRCUIT_VR71, "SensorData1"))
                 core_messages.append((CIRCUIT_VR71, "SensorData2"))
+        core_messages = self._filter_stale_poll_messages(
+            core_messages, max(60, int(self.fallback_poll_interval))
+        )
+        if not core_messages:
+            return
         self._hydration_task = self.hass.async_create_background_task(
             self._async_force_poll_queue(core_messages),
             name=f"{self.entry.domain}_fallback_poll",
@@ -4452,12 +4491,36 @@ class SaunierGeniaCoordinator:
                 slow_messages.append((CIRCUIT_VR70, "Currenterror"))
             elif self.has_vr71:
                 slow_messages.append((CIRCUIT_VR71, "Currenterror"))
+        slow_messages = self._filter_stale_poll_messages(
+            slow_messages, FALLBACK_SLOW_POLL_INTERVAL_SECONDS
+        )
+        if not slow_messages and supplementary_gateway_mode:
+            return
+        if not slow_messages and not self._collect_active_timer_slot_messages(
+            only_if_missing=False
+        ):
+            return
         self._hydration_task = self.hass.async_create_background_task(
             self._async_force_poll_queue(
                 slow_messages, expand_timer_slots=not supplementary_gateway_mode
             ),
             name=f"{self.entry.domain}_fallback_slow_poll",
         )
+
+    def _is_unsupported_optional_outdoor_message(
+        self, circuit: str, message: str
+    ) -> bool:
+        """Return True when an optional outdoor register does not belong to the active outdoor circuit."""
+        if circuit not in OUTDOOR_CIRCUITS:
+            return False
+        is_hmu_circuit = self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
+        if is_hmu_circuit:
+            return (
+                message in HMUX0_EXCLUSIVE_MESSAGES
+                or message in OPTIONAL_HMUX0_EXCLUSIVE_MESSAGES
+                or message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
+            )
+        return message in HMU_EXCLUSIVE_MESSAGES
 
     @callback
     def async_register_optional_poll(self, circuit: str, message: str) -> CALLBACK_TYPE:
@@ -4474,18 +4537,10 @@ class SaunierGeniaCoordinator:
                 self._async_run_optional_energy_poll,
                 timedelta(seconds=OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS),
             )
-        is_unsupported_hmux0_msg = (
-            circuit in OUTDOOR_CIRCUITS
-            and (
-                message in HMUX0_EXCLUSIVE_MESSAGES
-                or message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
-            )
-            and self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
-        )
         if (
             self._initial_hydration_started
             and not self._unloaded
-            and not is_unsupported_hmux0_msg
+            and not self._is_unsupported_optional_outdoor_message(circuit, message)
             and not self.has_message(circuit, message)
             and self.is_ebus_operational
         ):
@@ -4512,7 +4567,7 @@ class SaunierGeniaCoordinator:
 
     @callback
     def _async_run_optional_energy_poll(self, _now: datetime) -> None:
-        """Periodic 6-hour poll for user-enabled optional controller energy counters."""
+        """Periodic 6-hour poll for user-enabled optional controller/outdoor slow counters."""
         if self._unloaded or not self._optional_poll_counts:
             return
         if not self.is_ebus_operational:
@@ -4522,7 +4577,16 @@ class SaunierGeniaCoordinator:
             and not self._optional_energy_poll_task.done()
         ):
             return
-        messages = list(self._optional_poll_counts.keys())
+        messages = self._filter_stale_poll_messages(
+            [
+                (circuit, message)
+                for circuit, message in self._optional_poll_counts
+                if not self._is_unsupported_optional_outdoor_message(circuit, message)
+            ],
+            OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
+        )
+        if not messages:
+            return
         self._optional_energy_poll_task = self._schedule_background_task(
             self._async_force_poll_queue(messages),
             name=f"{DOMAIN}_optional_energy_poll_{self.entry.entry_id}",

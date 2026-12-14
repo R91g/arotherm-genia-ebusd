@@ -57,7 +57,7 @@ r2;u,,,RunDataFlowRate,building circuit water flow rate (display D.060),,,b509,5
 r;u,,,RunDataMaxResidualHead,"maximum residual pump head (display D.231, constant setting)",,,b509,540200680b,ign,,IGN:4,,,,value,,UIN,,mbar,
 r;u,,,RunStatsHMUHours,,,,b509,540200b80b,ign,,IGN:4,,,,value,,ULG,,h,hours
 r;u,,,RunStatsHcHours,,,,b509,540200b90b,ign,,IGN:4,,,,value,,ULG,,h,hours
-u,,,RunStatsCoolingHours,cooling operating hours (Vaillant: ApplianceOperatingHoursCooling),,,b509,540200bb0b,ign,,IGN:4,,,,value,,ULG,,h,hours
+r;u,,,RunStatsCoolingHours,cooling operating hours (Vaillant: ApplianceOperatingHoursCooling),,,b509,540200bb0b,ign,,IGN:4,,,,value,,ULG,,h,hours
 r;u,,,RunStatsHwcHours,,,,b509,540200bc0b,ign,,IGN:4,,,,value,,ULG,,h,total runtime of Hwc mode
 r9;u,,,RunStatsAuxHeaterSwitches,switching operations of the auxiliary heater (display D.074),,,b509,540200c00b,ign,,IGN:4,,,,value,,ULG,,,
 r;u,,,RunStatsHwcValveSwitches,DHW 3-way valve switches (Vaillant: DHW_TWV_Commutations),,,b509,540200c10b,ign,,IGN:4,,,,value,,ULG,,,DHW 3-way valve switches
@@ -118,10 +118,10 @@ u,,,RunDataEvapCapacity,"evaporator capacity (Vaillant: AI_EvapCapacity, 0.1 kW)
 u,,,RunDataElectricPower100,"electrical power consumption in 100 W steps (Vaillant: AI_ApplCapacity)",,,b509,540200010b,ign,,IGN:4,,,,value,,ULG,-100,W,
 u,,,RunDataInverterCurrentLimit,"inverter input current limit (Vaillant: Inv_InputCurrentLimit)",,,b509,5402007c08,ign,,IGN:4,,,,value,,EXP,,A,
 u,,,RunDataSuperheatTarget,superheat target (Vaillant: RefrigerantCircuitTargetSuperheating),,,b509,540200d610,ign,,IGN:4,,,,value,,SIN,16,K,
-u,,,RunDataScopHcMonth,"SCOP heating, current month (Vaillant: ScopCurrentMonthCentralHeating)",,,b509,540200f40a,ign,,IGN:4,,,,value,,UCH,10,,
-u,,,RunDataScopHcTotal,"SCOP heating, total (Vaillant: ScopTotalCentralHeating)",,,b509,540200f60a,ign,,IGN:4,,,,value,,UCH,10,,
-u,,,RunDataScopHwcMonth,"SCOP domestic hot water, current month (Vaillant: ScopCurrentMonthDomesticHotWater)",,,b509,540200f80a,ign,,IGN:4,,,,value,,UCH,10,,
-u,,,RunDataScopHwcTotal,"SCOP domestic hot water, total (Vaillant: ScopTotalDomesticHotWater)",,,b509,540200fa0a,ign,,IGN:4,,,,value,,UCH,10,,
+r;u,,,RunDataScopHcMonth,"SCOP heating, current month (Vaillant: ScopCurrentMonthCentralHeating)",,,b509,540200f40a,ign,,IGN:4,,,,value,,UCH,10,,
+r;u,,,RunDataScopHcTotal,"SCOP heating, total (Vaillant: ScopTotalCentralHeating)",,,b509,540200f60a,ign,,IGN:4,,,,value,,UCH,10,,
+r;u,,,RunDataScopHwcMonth,"SCOP domestic hot water, current month (Vaillant: ScopCurrentMonthDomesticHotWater)",,,b509,540200f80a,ign,,IGN:4,,,,value,,UCH,10,,
+r;u,,,RunDataScopHwcTotal,"SCOP domestic hot water, total (Vaillant: ScopTotalDomesticHotWater)",,,b509,540200fa0a,ign,,IGN:4,,,,value,,UCH,10,,
 r;u,,,SubcoolingTargetTemp,D.374 subcooling target (display verified),,,b51a,05ff354a,ign,,IGN:3,,,,value,,SIN,16,K,,ign_2,,IGN:5,,,
 r;u,,,SubcoolingTemp,D.375 subcooling (display verified),,,b51a,05ff354b,ign,,IGN:3,,,,value,,SIN,16,K,,ign_2,,IGN:5,,,
 u,,,RunDataEnvHexInletTempB51a,evaporator inlet temperature (Vaillant: EnvironmentCircuitHeatExchangerInletTemperature),,,b51a,05ff3702,ign,,IGN:3,,,,value,,SIN,16,°C,,ign_2,,IGN:5,,,
@@ -130,7 +130,7 @@ u,,,RunDataCompressorOutletTempB51a,compressor outlet temperature (Vaillant: Com
 u,,,RunDataHighPressureB51a,refrigerant high pressure (Vaillant: RefrigerantCircuitHighPressureSensor),,,b51a,05ff370b,ign,,IGN:3,,,,value,,UIN,10,bar,,ign_2,,IGN:5,,,
 u,,,RunDataActiveErrors,"currently active error codes of the outdoor unit (Vaillant: MaintenanceList; 0xffff = empty)",,,b509,5402008c13,ign,,IGN:4,,,,error,,UIN,,,,error_1,,UIN,,,,error_2,,UIN,,,,error_3,,UIN,,,,error_4,,UIN,,,
 u,,,RunDataWaterPressure,"building circuit water pressure (1/64 bar, follows the controller water pressure)",,,b509,5402003b0b,ign,,IGN:4,,,,value,,UIN,64,bar,
-u,,,RunDataFourWayValve,"4-way valve status, observed on during core defrost phase (Vaillant: FourWayValve)",,,b509,540200190a,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
+r;u,,,RunDataFourWayValve,"4-way valve status, observed on during core defrost phase (Vaillant: FourWayValve)",,,b509,540200190a,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
 u,,,RunDataReqOpMode,"requested operation mode (Vaillant: ASW1_ReqOpMode)",,,b509,540200480d,ign,,IGN:4,,,,value,,UCH,,,
 u,,,RunDataCurOpMode,"current operation mode (Vaillant: ASW1_CurOpMode)",,,b509,540200490d,ign,,IGN:4,,,,value,,UCH,0=standby;1=heating;2=hwc;3=cooling;4=defrost,,
 u,,,RunDataNoiseReductionDemand,noise reduction demand (Vaillant: ASW1_NoiseReductionDemand),,,b509,5402004e0d,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,
@@ -141,7 +141,7 @@ u,,,RunDataBuildPumpModeHwc,"building circuit pump mode DHW, 29 = Auto (Vaillant
 u,,,RunDataCoolingTechnology,cooling technology (Vaillant: CoolingTechnology),,,b509,540200650b,ign,,IGN:4,,,,value,,UCH,0=no_cooling;1=active_cooling,,
 u,,,RunDataHwcOperationMode,DHW operation mode at indoor unit (Vaillant: DomesticHotWaterOperationMode),,,b509,540200770b,ign,,IGN:4,,,,value,,UCH,0=eco;1=normal;2=balance,,
 u,,,RunDataMaxNoiseRedPower,maximum power in noise reduction mode (Vaillant: HP_MaxNoiseRedPower),,,b509,5402007c0b,ign,,IGN:4,,,,value,,UCH,,%,
-u,,,RunDataHighPressureSwitch,"refrigerant high pressure switch, 1 = closed (Vaillant: RefrigerantCircuitHighPressureSwitch)",,,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,
+r;u,,,RunDataHighPressureSwitch,"refrigerant high pressure switch, 1 = closed (Vaillant: RefrigerantCircuitHighPressureSwitch)",,,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,
 u,,,RunDataLimpHomeList,"irreversible limp home list (Vaillant: LimpHomeModeIrreversibleList; 0xffff = empty)",,,b509,5402008a13,ign,,IGN:4,,,,s1,,UIN,,,,s2,,UIN,,,,s3,,UIN,,,,s4,,UIN,,,,s5,,UIN,,,
 # Installer settings and counters via b51a 05ff HH LL (display-verified D-codes)
 r;u,,,CompressorStartHeatingFrom,"D.230 compressor start heating at energy integral (display -60 °min; setting, range -120..-30 step 5)",,,b51a,05ff341e,ign,,IGN:3,,,,value,,SIN,,°min,,ign_2,,IGN:5,,,

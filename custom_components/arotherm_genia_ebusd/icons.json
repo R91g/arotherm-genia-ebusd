@@ -362,6 +362,20 @@
           "off": "mdi:wrench-check"
         }
       },
+      "four_way_valve": {
+        "default": "mdi:valve",
+        "state": {
+          "on": "mdi:valve-open",
+          "off": "mdi:valve-closed"
+        }
+      },
+      "high_pressure_cutout": {
+        "default": "mdi:gauge-full",
+        "state": {
+          "on": "mdi:alert-circle",
+          "off": "mdi:check-circle-outline"
+        }
+      },
       "app_session_status": {
         "default": "mdi:lan-connect",
         "state": {
@@ -837,6 +851,9 @@
       "stats_hwc_hours": {
         "default": "mdi:timer-sand"
       },
+      "stats_cooling_hours": {
+        "default": "mdi:timer-sand"
+      },
       "stats_hwc_valve_switches": {
         "default": "mdi:valve"
       },
@@ -1136,6 +1153,9 @@
       },
       "hw_scop_hwc_total": {
         "default": "mdi:chart-line"
+      },
+      "maintenance_date": {
+        "default": "mdi:wrench-clock"
       },
       "backup_heater_power": {
         "default": "mdi:heating-coil"

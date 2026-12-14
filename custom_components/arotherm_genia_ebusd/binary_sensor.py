@@ -186,6 +186,40 @@ def _check_maintenance_due(coord: SaunierGeniaCoordinator) -> bool | None:
     return val.lower() in ("yes", "1", "on", "true")
 
 
+def _get_maintenance_due_attrs(
+    coord: SaunierGeniaCoordinator,
+) -> dict[str, Any] | None:
+    raw = coord.get_str(CIRCUIT_BASS3, "MaintenanceDate", "value")
+    if raw:
+        return {"next_maintenance_date": raw.strip()}
+    return None
+
+
+def _check_four_way_valve(coord: SaunierGeniaCoordinator) -> bool | None:
+    val = coord.get_str(CIRCUIT_HMUX0, "RunDataFourWayValve", "value")
+    if val is None:
+        return None
+    lower = val.strip().lower()
+    if lower in ("on", "1", "yes", "true"):
+        return True
+    if lower in ("off", "0", "no", "false"):
+        return False
+    return None
+
+
+def _check_high_pressure_cutout(coord: SaunierGeniaCoordinator) -> bool | None:
+    """Return True when the NC refrigerant high-pressure switch opens (cutout active)."""
+    val = coord.get_str(CIRCUIT_HMUX0, "RunDataHighPressureSwitch", "value")
+    if val is None:
+        return None
+    lower = val.strip().lower()
+    if lower in ("1", "yes", "on", "true"):
+        return False
+    if lower in ("0", "no", "off", "false"):
+        return True
+    return None
+
+
 def _check_app_session_status(coord: SaunierGeniaCoordinator) -> bool | None:
     lpc_val = coord.get_str(CIRCUIT_BASS3, "GatewayLpcSignal", "value")
     if lpc_val is not None:
@@ -512,6 +546,28 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=_check_maintenance_due,
+        attr_fn=_get_maintenance_due_attrs,
+    ),
+    SaunierGeniaBinarySensorEntityDescription(
+        key="four_way_valve",
+        translation_key="four_way_valve",
+        device_key=DEVICE_OUTDOOR_UNIT,
+        circuit=CIRCUIT_HMUX0,
+        message="RunDataFourWayValve",
+        field="value",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        is_on_fn=_check_four_way_valve,
+    ),
+    SaunierGeniaBinarySensorEntityDescription(
+        key="high_pressure_cutout",
+        translation_key="high_pressure_cutout",
+        device_key=DEVICE_OUTDOOR_UNIT,
+        circuit=CIRCUIT_HMUX0,
+        message="RunDataHighPressureSwitch",
+        field="value",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        is_on_fn=_check_high_pressure_cutout,
     ),
     SaunierGeniaBinarySensorEntityDescription(
         key="app_session_status",
@@ -713,6 +769,8 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
         elif description.key == "defrost_active":
             subs.append((CIRCUIT_HMUX0, "PowerStatus"))
             subs.append((CIRCUIT_HMUX0, "StateCompressor"))
+        elif description.key == "maintenance_due":
+            subs.append((CIRCUIT_BASS3, "MaintenanceDate"))
         elif description.key == "app_session_status":
             subs.append((CIRCUIT_BASS3, "AppSessionStatus"))
         elif description.key == "active_fault":

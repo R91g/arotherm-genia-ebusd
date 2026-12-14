@@ -14,7 +14,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CIRCUIT_BASS3, DEVICE_CLIMATE_CONTROLLER, DOMAIN
+from .const import (
+    CIRCUIT_BASS3,
+    DEVICE_CLIMATE_CONTROLLER,
+    DOMAIN,
+    OPTIONAL_CONTROLLER_SLOW_MESSAGES,
+)
 from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
@@ -455,6 +460,20 @@ class SaunierGeniaStandardSwitch(SaunierGeniaEntity, SwitchEntity):
             unique_id_suffix=unique_id_suffix,
         )
         self.entity_description = description
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to updates and register optional slow polling when enabled."""
+        await super().async_added_to_hass()
+        desc = self.entity_description
+        if (
+            desc.circuit == CIRCUIT_BASS3
+            and desc.message in OPTIONAL_CONTROLLER_SLOW_MESSAGES
+        ):
+            self.async_on_remove(
+                self.coordinator.async_register_optional_poll(
+                    desc.circuit, desc.message
+                )
+            )
 
     @property
     def is_on(self) -> bool | None:

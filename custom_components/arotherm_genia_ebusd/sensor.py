@@ -340,6 +340,15 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                         desc.circuit, desc.message
                     )
                 )
+                if (
+                    desc.fallback_circuit == CIRCUIT_HMUX0
+                    and desc.fallback_message in OPTIONAL_OUTDOOR_SLOW_MESSAGES
+                ):
+                    self.async_on_remove(
+                        self.coordinator.async_register_optional_poll(
+                            desc.fallback_circuit, desc.fallback_message
+                        )
+                    )
         elif desc.circuit == CIRCUIT_VWZIO:
             if desc.message in OPTIONAL_VWZIO_LIVE_MESSAGES:
                 self.async_on_remove(

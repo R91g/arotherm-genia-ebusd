@@ -672,6 +672,12 @@
       "maintenance_due": {
         "name": "Wartung fällig"
       },
+      "four_way_valve": {
+        "name": "4-Wege-Umschaltventil"
+      },
+      "high_pressure_cutout": {
+        "name": "Hochdruck-Abschaltung"
+      },
       "app_session_status": {
         "name": "Internet-Gateway-Verbindung"
       },
@@ -927,6 +933,9 @@
       },
       "stats_hwc_hours": {
         "name": "Betriebsstunden Warmwassermodus"
+      },
+      "stats_cooling_hours": {
+        "name": "Betriebsstunden Kühlmodus"
       },
       "stats_hwc_valve_switches": {
         "name": "Schaltzyklen 3-Wege-Warmwasserventil"
@@ -1384,6 +1393,9 @@
       },
       "hw_scop_hwc_total": {
         "name": "Warmwasser SCOP (Gesamt, Wärmepumpe)"
+      },
+      "maintenance_date": {
+        "name": "Nächstes Wartungsdatum"
       },
       "backup_heater_power": {
         "name": "Heizstab Leistung"

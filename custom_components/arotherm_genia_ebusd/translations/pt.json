@@ -672,6 +672,12 @@
       "maintenance_due": {
         "name": "Manutenção necessária"
       },
+      "four_way_valve": {
+        "name": "Válvula inversora de 4 vias"
+      },
+      "high_pressure_cutout": {
+        "name": "Corte por alta pressão"
+      },
       "app_session_status": {
         "name": "Ligação do gateway de internet"
       },
@@ -927,6 +933,9 @@
       },
       "stats_hwc_hours": {
         "name": "Horas de funcionamento em modo AQS"
+      },
+      "stats_cooling_hours": {
+        "name": "Horas de funcionamento em modo arrefecimento"
       },
       "stats_hwc_valve_switches": {
         "name": "Total de comutações da válvula de 3 vias de AQS"
@@ -1384,6 +1393,9 @@
       },
       "hw_scop_hwc_total": {
         "name": "SCOP AQS (total, bomba)"
+      },
+      "maintenance_date": {
+        "name": "Data da próxima manutenção"
       },
       "backup_heater_power": {
         "name": "Potência resistência de apoio"

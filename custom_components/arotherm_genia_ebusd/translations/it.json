@@ -672,6 +672,12 @@
       "maintenance_due": {
         "name": "Manutenzione richiesta"
       },
+      "four_way_valve": {
+        "name": "Valvola di inversione a 4 vie"
+      },
+      "high_pressure_cutout": {
+        "name": "Blocco alta pressione"
+      },
       "app_session_status": {
         "name": "Connessione gateway Internet"
       },
@@ -927,6 +933,9 @@
       },
       "stats_hwc_hours": {
         "name": "Ore di funzionamento ACS"
+      },
+      "stats_cooling_hours": {
+        "name": "Ore di funzionamento raffrescamento"
       },
       "stats_hwc_valve_switches": {
         "name": "Commutazioni totali valvola a 3 vie ACS"
@@ -1384,6 +1393,9 @@
       },
       "hw_scop_hwc_total": {
         "name": "SCOP ACS (totale, PdC)"
+      },
+      "maintenance_date": {
+        "name": "Data prossima manutenzione"
       },
       "backup_heater_power": {
         "name": "Potenza resistenza ausiliaria"

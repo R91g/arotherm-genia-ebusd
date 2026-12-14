@@ -7600,6 +7600,92 @@ class TestCoordinatorLogic(unittest.TestCase):
                 f"{entry.entry_id}_{STORAGE_AUTO_ENABLE_UID_SUFFIXES[lower_msg]}",
             )
 
+    def test_fallback_and_optional_polls_skip_fresh_messages(self) -> None:
+        """Verify fast fallback, slow fallback, and optional 6h polls skip messages with fresh MQTT telemetry."""
+        import time as _time
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            CIRCUIT_HMUX0,
+            CONF_HAS_MIGO_LINK,
+            FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
+            OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
+        )
+
+        hass = MagicMock()
+        done_task = MagicMock()
+        done_task.done.return_value = True
+
+        def _fake_bg_task(coro: Any, name: Any = None) -> MagicMock:
+            if hasattr(coro, "close"):
+                coro.close()
+            return done_task
+
+        hass.async_create_background_task = _fake_bg_task
+        entry = MagicMock()
+        entry.entry_id = "test_freshness_filter"
+        entry.data = {CONF_HAS_MIGO_LINK: False}
+        entry.options = {"fallback_poll_interval": 300}
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._active_outdoor_circuit = CIRCUIT_HMUX0
+        coord._last_telemetry_time = _time.monotonic()
+        coord._state[(CIRCUIT_HMUX0, "RunDataFlowTemp")] = {"value": 42.0}
+
+        now = _time.time()
+        # Mark r1/r9 messages fresh (15s ago) and one message stale (400s ago)
+        coord._message_timestamps[(CIRCUIT_HMUX0, "rundataflowtemp")] = now - 15.0
+        coord._message_timestamps[(CIRCUIT_HMUX0, "rundatahighpressure")] = now - 15.0
+        coord._message_timestamps[(CIRCUIT_HMUX0, "rundataairinlettemp")] = now - 400.0
+        coord._message_timestamps[(CIRCUIT_BASS3, "z1roomtemp")] = now - 20.0
+
+        with patch.object(
+            coord, "_async_force_poll_queue", return_value=None
+        ) as mock_fast:
+            asyncio.run(coord._async_run_fallback_poll(datetime.now()))
+            mock_fast.assert_called_once()
+            fast_queue = mock_fast.call_args[0][0]
+            # Fresh messages must be skipped (zero duplicate bus traffic)
+            self.assertNotIn((CIRCUIT_HMUX0, "RunDataFlowTemp"), fast_queue)
+            self.assertNotIn((CIRCUIT_HMUX0, "RunDataHighPressure"), fast_queue)
+            self.assertNotIn((CIRCUIT_BASS3, "Z1RoomTemp"), fast_queue)
+            # Stale & unseen messages (including r9 rescue on --pollinterval=0) must be polled
+            self.assertIn((CIRCUIT_HMUX0, "RunDataAirInletTemp"), fast_queue)
+            self.assertIn((CIRCUIT_HMUX0, "RunDataCompressorInletTemp"), fast_queue)
+            self.assertIn((CIRCUIT_HMUX0, "RunDataBuildingCPumpPower"), fast_queue)
+            self.assertIn((CIRCUIT_HMUX0, "SubcoolingTemp"), fast_queue)
+            self.assertIn((CIRCUIT_HMUX0, "RunDataHighPressureSwitch"), fast_queue)
+
+        # Slow fallback skips fresh hourly items and polls stale ones
+        coord._message_timestamps[(CIRCUIT_HMUX0, "runstatscoolinghours")] = now - 100.0
+        coord._message_timestamps[(CIRCUIT_HMUX0, "rundatafourwayvalve")] = (
+            now - FALLBACK_SLOW_POLL_INTERVAL_SECONDS
+        )
+        with patch.object(
+            coord, "_async_force_poll_queue", return_value=None
+        ) as mock_slow:
+            asyncio.run(coord._async_run_fallback_slow_poll(datetime.now()))
+            mock_slow.assert_called_once()
+            slow_queue = mock_slow.call_args[0][0]
+            self.assertNotIn((CIRCUIT_HMUX0, "RunStatsCoolingHours"), slow_queue)
+            self.assertIn((CIRCUIT_HMUX0, "RunDataFourWayValve"), slow_queue)
+
+        # Optional 6h poll skips fresh messages and polls stale ones
+        coord._optional_poll_counts[(CIRCUIT_HMUX0, "RunDataScopHcMonth")] = 1
+        coord._optional_poll_counts[(CIRCUIT_HMUX0, "RunDataScopHwcMonth")] = 1
+        coord._message_timestamps[(CIRCUIT_HMUX0, "rundatascophcmonth")] = now - 60.0
+        coord._message_timestamps[(CIRCUIT_HMUX0, "rundatascophwcmonth")] = (
+            now - OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS
+        )
+        coord._schedule_background_task = MagicMock(side_effect=_fake_bg_task)
+        with patch.object(
+            coord, "_async_force_poll_queue", return_value=None
+        ) as mock_opt:
+            coord._async_run_optional_energy_poll(datetime.now())
+            mock_opt.assert_called_once()
+            opt_queue = mock_opt.call_args[0][0]
+            self.assertNotIn((CIRCUIT_HMUX0, "RunDataScopHcMonth"), opt_queue)
+            self.assertIn((CIRCUIT_HMUX0, "RunDataScopHwcMonth"), opt_queue)
+
 
 if __name__ == "__main__":
     unittest.main()

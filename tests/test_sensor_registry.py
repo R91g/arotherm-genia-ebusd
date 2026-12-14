@@ -544,7 +544,7 @@ class TestSensorRegistry(unittest.TestCase):
         from homeassistant.const import EntityCategory
 
         stats_descs = [d for d in SENSOR_DESCRIPTIONS if d.key.startswith("stats_")]
-        self.assertEqual(len(stats_descs), 27)
+        self.assertEqual(len(stats_descs), 28)
         for desc in stats_descs:
             self.assertEqual(
                 desc.entity_category,
@@ -1255,13 +1255,37 @@ class TestSensorRegistry(unittest.TestCase):
         descs = {d.key: d for d in SENSOR_DESCRIPTIONS}
 
         for key, expected_msg in (
+            ("hw_scop_hc_month", "RunDataScopHcMonth"),
             ("hw_scop_hc_total", "RunDataScopHcTotal"),
+            ("hw_scop_hwc_month", "RunDataScopHwcMonth"),
             ("hw_scop_hwc_total", "RunDataScopHwcTotal"),
         ):
             ent = SaunierGeniaSensor(coord, descs[key])
             ent.hass = hass
             asyncio.run(ent.async_added_to_hass())
             self.assertIn((CIRCUIT_HMUX0, expected_msg), coord._optional_poll_counts)
+
+        # Monthly SCOP sensors also register their HMU00 Cop*Month fallback and filter by active circuit
+        self.assertIn((CIRCUIT_HMUX0, "CopHcMonth"), coord._optional_poll_counts)
+        self.assertIn((CIRCUIT_HMUX0, "CopHwcMonth"), coord._optional_poll_counts)
+        coord._active_outdoor_circuit = CIRCUIT_HMUX0
+        self.assertFalse(
+            coord._is_unsupported_optional_outdoor_message(
+                CIRCUIT_HMUX0, "RunDataScopHcMonth"
+            )
+        )
+        self.assertTrue(
+            coord._is_unsupported_optional_outdoor_message(CIRCUIT_HMUX0, "CopHcMonth")
+        )
+        coord._active_outdoor_circuit = "hmu"
+        self.assertTrue(
+            coord._is_unsupported_optional_outdoor_message(
+                CIRCUIT_HMUX0, "RunDataScopHcMonth"
+            )
+        )
+        self.assertFalse(
+            coord._is_unsupported_optional_outdoor_message(CIRCUIT_HMUX0, "CopHcMonth")
+        )
 
         backup_ent = SaunierGeniaSensor(coord, descs["backup_heater_power"])
         backup_ent.hass = hass
@@ -1270,6 +1294,111 @@ class TestSensorRegistry(unittest.TestCase):
             (CIRCUIT_VWZIO, "RunDataBackupHeaterPower"),
             coord._optional_live_poll_counts,
         )
+
+        # Disabled-by-default GlobalSystemOff switch also registers 6h optional polling when enabled
+        from custom_components.arotherm_genia_ebusd.const import CIRCUIT_BASS3
+        from custom_components.arotherm_genia_ebusd.switch import (
+            STANDARD_SWITCH_DESCRIPTIONS,
+            SaunierGeniaStandardSwitch,
+        )
+
+        gso_desc = next(
+            d for d in STANDARD_SWITCH_DESCRIPTIONS if d.key == "global_system_off"
+        )
+        gso_ent = SaunierGeniaStandardSwitch(coord, gso_desc)
+        gso_ent.hass = hass
+        asyncio.run(gso_ent.async_added_to_hass())
+        self.assertIn((CIRCUIT_BASS3, "GlobalSystemOff"), coord._optional_poll_counts)
+
+    def test_cooling_hours_maintenance_date_scop_fallback_and_safety_binary_sensors(
+        self,
+    ) -> None:
+        """Verify stats_cooling_hours, maintenance_date, HMU CopHcMonth/CopHwcMonth fallback, four_way_valve, and high_pressure_cutout."""
+        from datetime import date
+        from unittest.mock import MagicMock
+
+        from custom_components.arotherm_genia_ebusd.binary_sensor import (
+            BINARY_SENSOR_DESCRIPTIONS,
+            SaunierGeniaBinarySensor,
+        )
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            CIRCUIT_HMUX0,
+        )
+        from custom_components.arotherm_genia_ebusd.coordinator import (
+            SaunierGeniaCoordinator,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "test_diag_entities"
+        entry.data = {}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        descs = {d.key: d for d in SENSOR_DESCRIPTIONS}
+        bdescs = {d.key: d for d in BINARY_SENSOR_DESCRIPTIONS}
+
+        # 1. stats_cooling_hours (integer diagnostic counter)
+        coord._state[(CIRCUIT_HMUX0, "RunStatsCoolingHours")] = {"value": 246}
+        self.assertEqual(
+            SaunierGeniaSensor(coord, descs["stats_cooling_hours"]).native_value, 246
+        )
+
+        # 2. hw_scop_hc_month & hw_scop_hwc_month fall back to CopHcMonth / CopHwcMonth on HMU00
+        coord._state[(CIRCUIT_HMUX0, "CopHcMonth")] = {"value": 5.3}
+        coord._state[(CIRCUIT_HMUX0, "CopHwcMonth")] = {"value": 2.8}
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hw_scop_hc_month"]).native_value, 5.3
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hw_scop_hwc_month"]).native_value, 2.8
+        )
+        # Primary RunDataScop* takes precedence when present
+        coord._state[(CIRCUIT_HMUX0, "RunDataScopHcMonth")] = {"value": 4.9}
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hw_scop_hc_month"]).native_value, 4.9
+        )
+
+        # 3. maintenance_date parsing (DD.MM.YYYY, YYYY-MM-DD, invalid) + maintenance_due attribute
+        coord._state[(CIRCUIT_BASS3, "MaintenanceDate")] = {"value": "29.01.2027"}
+        coord._state[(CIRCUIT_BASS3, "MaintenanceDue")] = {"value": "no"}
+        maint_sensor = SaunierGeniaSensor(coord, descs["maintenance_date"])
+        self.assertEqual(maint_sensor.native_value, date(2027, 1, 29))
+        maint_bin = SaunierGeniaBinarySensor(coord, bdescs["maintenance_due"])
+        self.assertFalse(maint_bin.is_on)
+        self.assertEqual(
+            maint_bin.extra_state_attributes, {"next_maintenance_date": "29.01.2027"}
+        )
+
+        coord._state[(CIRCUIT_BASS3, "MaintenanceDate")] = {"value": "2028-03-15"}
+        self.assertEqual(maint_sensor.native_value, date(2028, 3, 15))
+        coord._state[(CIRCUIT_BASS3, "MaintenanceDate")] = {"value": "00.00.0000"}
+        self.assertIsNone(maint_sensor.native_value)
+
+        # 4. four_way_valve binary sensor
+        valve_bin = SaunierGeniaBinarySensor(coord, bdescs["four_way_valve"])
+        self.assertIsNone(valve_bin.is_on)
+        coord._state[(CIRCUIT_HMUX0, "RunDataFourWayValve")] = {"value": "off"}
+        self.assertFalse(valve_bin.is_on)
+        coord._state[(CIRCUIT_HMUX0, "RunDataFourWayValve")] = {"value": "on"}
+        self.assertTrue(valve_bin.is_on)
+
+        # 5. high_pressure_cutout binary sensor (NC polarity: 1/yes = closed/OK -> False; 0/no = open/Problem -> True)
+        hp_bin = SaunierGeniaBinarySensor(coord, bdescs["high_pressure_cutout"])
+        self.assertIsNone(hp_bin.is_on)
+        coord._state[(CIRCUIT_HMUX0, "RunDataHighPressureSwitch")] = {"value": "yes"}
+        self.assertFalse(hp_bin.is_on)
+        coord._state[(CIRCUIT_HMUX0, "RunDataHighPressureSwitch")] = {"value": 1}
+        self.assertFalse(hp_bin.is_on)
+        coord._state[(CIRCUIT_HMUX0, "RunDataHighPressureSwitch")] = {"value": "no"}
+        self.assertTrue(hp_bin.is_on)
+        coord._state[(CIRCUIT_HMUX0, "RunDataHighPressureSwitch")] = {"value": 0}
+        self.assertTrue(hp_bin.is_on)
 
 
 if __name__ == "__main__":
