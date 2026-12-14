@@ -146,12 +146,12 @@ from .const import (
     OPTIONAL_OUTDOOR_LIVE_MESSAGES,
     OUTDOOR_B516_ENERGY_MESSAGES,
     OUTDOOR_CIRCUITS,
+    PASSIVE_AUTO_ENABLE_UID_SUFFIXES,
     SCAN_ADDRESS_TO_DEVICE_KEY,
     SCAN_TOPIC_CIRCUITS,
     SENTINEL_COOLING_THRESHOLD,
     SET_CONFIRMATION_DELAY_SECONDS,
     SLOW_POLLING_WARNING_THRESHOLD_SECONDS,
-    SOLAR_AUTO_ENABLE_UID_SUFFIXES,
     TCP_WRITE_MAX_ATTEMPTS,
     TCP_WRITE_RETRY_DELAYS,
     TCP_WRITE_TIMEOUT_SECONDS,
@@ -2226,7 +2226,7 @@ class SaunierGeniaCoordinator:
                     DEVICE_CLIMATE_CONTROLLER, model_only=True
                 )
             if (
-                msg_lower in SOLAR_AUTO_ENABLE_UID_SUFFIXES
+                msg_lower in PASSIVE_AUTO_ENABLE_UID_SUFFIXES
                 and not self._is_ebusd_err_msg(parsed)
             ):
                 self._async_maybe_auto_enable_solar_entity(msg_lower, parsed)
@@ -3806,14 +3806,16 @@ class SaunierGeniaCoordinator:
     def _async_maybe_auto_enable_solar_entity(
         self, msg_lower: str, parsed: dict[str, Any]
     ) -> None:
-        """One-shot passive auto-enable for disabled-by-default solar entities.
+        """One-shot passive auto-enable for disabled-by-default optional controller entities.
 
+        Covers optional solar telemetry and optional hydraulic/storage probes
+        (SystemFlowTemp, HcStorageTempTop/Bottom, HwcStorageTempTop/Bottom).
         Only promotes entities disabled by the integration (never overrides user
         disables and never auto-disables back, preventing config-entry reload loops).
         """
         if msg_lower in self._auto_enabled_solar_messages:
             return
-        uid_suffix = SOLAR_AUTO_ENABLE_UID_SUFFIXES.get(msg_lower)
+        uid_suffix = PASSIVE_AUTO_ENABLE_UID_SUFFIXES.get(msg_lower)
         if not uid_suffix:
             return
         raw_val = parsed.get("value")
@@ -3860,7 +3862,7 @@ class SaunierGeniaCoordinator:
             self._auto_enabled_solar_messages.add(msg_lower)
             if reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
                 _LOGGER.info(
-                    "Detected live solar telemetry (%s); auto-enabling %s",
+                    "Detected live optional controller telemetry (%s); auto-enabling %s",
                     msg_lower,
                     reg_entry.entity_id,
                 )

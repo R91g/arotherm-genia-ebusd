@@ -1003,6 +1003,21 @@
       "hwc_flow_temp": {
         "name": "Temperatura de ida para AQS"
       },
+      "system_flow_temp": {
+        "name": "Temperatura de ida do sistema"
+      },
+      "hc_storage_temp_top": {
+        "name": "Temperatura depósito de inércia (Superior)"
+      },
+      "hc_storage_temp_bottom": {
+        "name": "Temperatura depósito de inércia (Inferior)"
+      },
+      "hwc_storage_temp_top": {
+        "name": "Temperatura do acumulador de AQS (Superior)"
+      },
+      "hwc_storage_temp_bottom": {
+        "name": "Temperatura do acumulador de AQS (Inferior)"
+      },
       "z1_status": {
         "name": "Estado do circuito Zona 1",
         "state": {

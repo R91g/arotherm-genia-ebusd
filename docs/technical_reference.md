@@ -372,9 +372,10 @@ Exposing raw sentinel values directly to Home Assistant causes thermostat cards 
 
 ## 7. Absent Sensor Probes (`IGN:4` + IEEE 754 `EXP`)
 
-In many installations, optional sensor inputs (such as `SolarStorageTempBottom`, `SolarStorageTempTop`, `HwcStorageTempTop`, `HcStorageTempTop`, or `HcStorageTempBottom`) are physically unpopulated:
+In many installations, optional sensor inputs (such as `SystemFlowTemp`, `SolarStorageTempBottom`, `SolarStorageTempTop`, `HwcStorageTempTop`, `HwcStorageTempBottom`, `HcStorageTempTop`, or `HcStorageTempBottom`) are physically unpopulated:
 - In legacy `ebusd` templates, decoding unpopulated probes with `D1C` or `D2C` produced corrupted values (`-99 °C` or `3276.7 °C`).
 - **Implementation in `15.*.csv`:** Controller `b5 24` probe registers skip the 4-byte command echo (`IGN:4`) and decode the payload as 32-bit IEEE 754 float (`EXP`). When no probe is wired, the controller emits an IEEE NaN frame (`-` in `ebusd`), which the coordinator maps cleanly to `None` (`Unknown` / absent) without log spam.
+- **Passive Auto-Enable (`entity_registry_enabled_default=False`):** These optional probe sensors start disabled by default (generating zero bus traffic while absent) and auto-enable once automatically if valid finite telemetry arrives passively on the bus (or poll on demand when manually enabled by users without a cloud gateway).
 
 ---
 

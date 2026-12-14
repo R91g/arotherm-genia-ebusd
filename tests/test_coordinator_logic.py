@@ -7453,6 +7453,153 @@ class TestCoordinatorLogic(unittest.TestCase):
         coord._async_run_optional_live_poll(MagicMock())
         coord._schedule_background_task.assert_not_called()
 
+    def test_optional_storage_and_system_flow_sensors_auto_enable_passively(
+        self,
+    ) -> None:
+        """Verify SystemFlowTemp and buffer/DHW storage probes start disabled, auto-enable on finite readings, and register optional live polling."""
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            OPTIONAL_CONTROLLER_LIVE_MESSAGES,
+            STORAGE_AUTO_ENABLE_UID_SUFFIXES,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        expected = {
+            "system_flow_temp": ("SystemFlowTemp", "systemflowtemp"),
+            "hc_storage_temp_top": ("HcStorageTempTop", "hcstoragetemptop"),
+            "hc_storage_temp_bottom": ("HcStorageTempBottom", "hcstoragetempbottom"),
+            "hwc_storage_temp_top": ("HwcStorageTempTop", "hwcstoragetemptop"),
+            "hwc_storage_temp_bottom": ("HwcStorageTempBottom", "hwcstoragetempbottom"),
+        }
+        descs = {d.key: d for d in SENSOR_DESCRIPTIONS if d.key in expected}
+        self.assertEqual(set(descs), set(expected))
+        for key, (msg_name, _) in expected.items():
+            self.assertFalse(
+                descs[key].entity_registry_enabled_default,
+                f"Optional probe sensor {key} must default to disabled",
+            )
+            self.assertIn(msg_name, OPTIONAL_CONTROLLER_LIVE_MESSAGES)
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "test_storage_auto_enable"
+        entry.data = {}
+        entry.options = {"fallback_poll_interval": 120}
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        def make_reg_entry(entity_id: str, suffix: str, disabled_by: Any) -> MagicMock:
+            re_obj = MagicMock()
+            re_obj.entity_id = entity_id
+            re_obj.unique_id = f"{entry.entry_id}_{suffix}"
+            re_obj.disabled_by = disabled_by
+            return re_obj
+
+        reg_entries = [
+            make_reg_entry(
+                "sensor.system_flow_temp",
+                STORAGE_AUTO_ENABLE_UID_SUFFIXES["systemflowtemp"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+            make_reg_entry(
+                "sensor.hc_storage_temp_top",
+                STORAGE_AUTO_ENABLE_UID_SUFFIXES["hcstoragetemptop"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+            make_reg_entry(
+                "sensor.hc_storage_temp_bottom",
+                STORAGE_AUTO_ENABLE_UID_SUFFIXES["hcstoragetempbottom"],
+                er.RegistryEntryDisabler.USER,
+            ),
+            make_reg_entry(
+                "sensor.hwc_storage_temp_top",
+                STORAGE_AUTO_ENABLE_UID_SUFFIXES["hwcstoragetemptop"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+            make_reg_entry(
+                "sensor.hwc_storage_temp_bottom",
+                STORAGE_AUTO_ENABLE_UID_SUFFIXES["hwcstoragetempbottom"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+        ]
+        ent_reg = MagicMock()
+
+        def push_mqtt(topic: str, payload: str) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            coord._async_on_mqtt_message(msg)
+
+        with (
+            patch.object(er, "async_get", return_value=ent_reg),
+            patch.object(
+                er, "async_entries_for_config_entry", return_value=reg_entries
+            ),
+        ):
+            # Disconnected probes (NaN -> null) and eBUSd errors must NOT auto-enable
+            push_mqtt("ebusd/bass3/SystemFlowTemp", '{"value": {"value": null}}')
+            push_mqtt("ebusd/bass3/HcStorageTempTop", '{"value": {"value": null}}')
+            push_mqtt("ebusd/bass3/HcStorageTempBottom", '{"value": {"value": null}}')
+            push_mqtt("ebusd/bass3/HwcStorageTempTop", '{"value": {"value": null}}')
+            push_mqtt("ebusd/bass3/HwcStorageTempBottom", "ERR: invalid position")
+            ent_reg.async_update_entity.assert_not_called()
+
+            # Valid finite readings auto-enable INTEGRATION-disabled probes once
+            push_mqtt("ebusd/ctlv3/SystemFlowTemp", '{"value": {"value": 31.5}}')
+            push_mqtt("ebusd/ctlv3/HcStorageTempTop", '{"value": {"value": 44.2}}')
+            push_mqtt("ebusd/ctlv3/HwcStorageTempTop", '{"value": {"value": 51.0}}')
+            push_mqtt("ebusd/ctlv3/HwcStorageTempBottom", '{"value": {"value": 42.5}}')
+
+            # User-disabled probe must NOT be re-enabled
+            push_mqtt("ebusd/ctlv3/HcStorageTempBottom", '{"value": {"value": 38.0}}')
+
+            enabled_ids = [
+                call.args[0] for call in ent_reg.async_update_entity.call_args_list
+            ]
+            self.assertEqual(
+                enabled_ids,
+                [
+                    "sensor.system_flow_temp",
+                    "sensor.hc_storage_temp_top",
+                    "sensor.hwc_storage_temp_top",
+                    "sensor.hwc_storage_temp_bottom",
+                ],
+            )
+            for call in ent_reg.async_update_entity.call_args_list:
+                self.assertEqual(call.kwargs, {"disabled_by": None})
+
+            # Repeated valid frames must NOT trigger redundant registry updates
+            push_mqtt("ebusd/ctlv3/SystemFlowTemp", '{"value": {"value": 32.0}}')
+            self.assertEqual(ent_reg.async_update_entity.call_count, 4)
+
+        # Sensors expose exact float values and match expected unique_id suffixes
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["system_flow_temp"]).native_value, 32.0
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hc_storage_temp_top"]).native_value, 44.2
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hc_storage_temp_bottom"]).native_value,
+            38.0,
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hwc_storage_temp_top"]).native_value, 51.0
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, descs["hwc_storage_temp_bottom"]).native_value,
+            42.5,
+        )
+        for key, (_, lower_msg) in expected.items():
+            sensor = SaunierGeniaSensor(coord, descs[key])
+            self.assertEqual(
+                sensor.unique_id,
+                f"{entry.entry_id}_{STORAGE_AUTO_ENABLE_UID_SUFFIXES[lower_msg]}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

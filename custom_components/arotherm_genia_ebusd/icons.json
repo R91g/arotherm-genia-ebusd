@@ -945,6 +945,21 @@
       "hwc_flow_temp": {
         "default": "mdi:thermometer-water"
       },
+      "system_flow_temp": {
+        "default": "mdi:thermometer-water"
+      },
+      "hc_storage_temp_top": {
+        "default": "mdi:water-thermometer"
+      },
+      "hc_storage_temp_bottom": {
+        "default": "mdi:water-thermometer"
+      },
+      "hwc_storage_temp_top": {
+        "default": "mdi:water-thermometer"
+      },
+      "hwc_storage_temp_bottom": {
+        "default": "mdi:water-thermometer"
+      },
       "bass3_energy_hc_this_month": {
         "default": "mdi:fire"
       },

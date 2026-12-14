@@ -1003,6 +1003,21 @@
       "hwc_flow_temp": {
         "name": "Warmwasser-Vorlauftemperatur"
       },
+      "system_flow_temp": {
+        "name": "Systemvorlauftemperatur"
+      },
+      "hc_storage_temp_top": {
+        "name": "Pufferspeichertemperatur (Oben)"
+      },
+      "hc_storage_temp_bottom": {
+        "name": "Pufferspeichertemperatur (Unten)"
+      },
+      "hwc_storage_temp_top": {
+        "name": "Warmwasserspeicher-Temperatur (Oben)"
+      },
+      "hwc_storage_temp_bottom": {
+        "name": "Warmwasserspeicher-Temperatur (Unten)"
+      },
       "z1_status": {
         "name": "Status Heizkreis Zone 1",
         "state": {

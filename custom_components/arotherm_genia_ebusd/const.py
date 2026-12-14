@@ -832,8 +832,9 @@ OPTIONAL_CONTROLLER_SLOW_MESSAGES: frozenset[str] = frozenset(
     }
 )
 
-# Disabled-by-default live controller solar registers polled on demand (at fallback interval)
-# ONLY while enabled AND not already receiving fresh passive/external telemetry.
+# Disabled-by-default live controller solar & optional hydraulic/storage probe
+# registers polled on demand (at fallback interval) ONLY while enabled AND not
+# already receiving fresh passive/external telemetry.
 OPTIONAL_CONTROLLER_LIVE_MESSAGES: frozenset[str] = frozenset(
     {
         "SolarPump",
@@ -841,6 +842,11 @@ OPTIONAL_CONTROLLER_LIVE_MESSAGES: frozenset[str] = frozenset(
         "SolarYieldTemp",
         "SolarStorageTempBottom",
         "SolarStorageTempTop",
+        "SystemFlowTemp",
+        "HcStorageTempTop",
+        "HcStorageTempBottom",
+        "HwcStorageTempTop",
+        "HwcStorageTempBottom",
     }
 )
 
@@ -907,6 +913,22 @@ SOLAR_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
     "solarstoragetemptop": "bass3_solarstoragetemptop_value",
     "solarpumphours": "bass3_solarpumphours_value",
     "solaryieldtotal": "bass3_solaryieldtotal_value",
+}
+
+# Mapping from lowercased controller optional hydraulic/storage probe message name ->
+# entity unique_id suffix for one-shot passive auto-enable when valid finite
+# temperature telemetry arrives (disconnected probes report IEEE 754 NaN -> None).
+STORAGE_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
+    "systemflowtemp": "bass3_systemflowtemp_value",
+    "hcstoragetemptop": "bass3_hcstoragetemptop_value",
+    "hcstoragetempbottom": "bass3_hcstoragetempbottom_value",
+    "hwcstoragetemptop": "bass3_hwcstoragetemptop_value",
+    "hwcstoragetempbottom": "bass3_hwcstoragetempbottom_value",
+}
+
+PASSIVE_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
+    **SOLAR_AUTO_ENABLE_UID_SUFFIXES,
+    **STORAGE_AUTO_ENABLE_UID_SUFFIXES,
 }
 
 FALLBACK_FAST_BASS3_MESSAGES: list[tuple[str, str]] = [

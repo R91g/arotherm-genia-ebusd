@@ -1003,6 +1003,21 @@
       "hwc_flow_temp": {
         "name": "Temperatura de impulsión ACS"
       },
+      "system_flow_temp": {
+        "name": "Temperatura de impulsión del sistema"
+      },
+      "hc_storage_temp_top": {
+        "name": "Temperatura depósito de inercia (Superior)"
+      },
+      "hc_storage_temp_bottom": {
+        "name": "Temperatura depósito de inercia (Inferior)"
+      },
+      "hwc_storage_temp_top": {
+        "name": "Temperatura depósito ACS (Superior)"
+      },
+      "hwc_storage_temp_bottom": {
+        "name": "Temperatura depósito ACS (Inferior)"
+      },
       "z1_status": {
         "name": "Estado del circuito Zona 1",
         "state": {

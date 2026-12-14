@@ -1003,6 +1003,21 @@
       "hwc_flow_temp": {
         "name": "Température de départ ECS"
       },
+      "system_flow_temp": {
+        "name": "Température de départ système"
+      },
+      "hc_storage_temp_top": {
+        "name": "Température ballon tampon (Haut)"
+      },
+      "hc_storage_temp_bottom": {
+        "name": "Température ballon tampon (Bas)"
+      },
+      "hwc_storage_temp_top": {
+        "name": "Température ballon ECS (Haut)"
+      },
+      "hwc_storage_temp_bottom": {
+        "name": "Température ballon ECS (Bas)"
+      },
       "z1_status": {
         "name": "État du circuit Zone 1",
         "state": {

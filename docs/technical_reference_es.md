@@ -373,9 +373,10 @@ Cuando se apaga la calefacción o la refrigeración, el firmware inyecta valores
 
 ## 7. Sondas No Conectadas (`IGN:4` + IEEE 754 `EXP`)
 
-En muchas instalaciones hay entradas de sonda opcionales sin cablear (`SolarStorageTempBottom`, `SolarStorageTempTop`, `HwcStorageTempTop`, `HcStorageTempTop`, `HcStorageTempBottom`):
+En muchas instalaciones hay entradas de sonda opcionales sin cablear (`SystemFlowTemp`, `SolarStorageTempBottom`, `SolarStorageTempTop`, `HwcStorageTempTop`, `HwcStorageTempBottom`, `HcStorageTempTop`, `HcStorageTempBottom`):
 - En plantillas heredadas de `ebusd`, decodificar entradas vacías como `D1C` o `D2C` producía valores corruptos (`-99 °C` o `3276,7 °C`).
 - **Implementación en `15.*.csv`:** Los registros de sonda bajo `b5 24` saltan el eco de 4 bytes (`IGN:4`) y leen el resultado en IEEE 754 de 32 bits (`EXP`). Cuando no hay sonda física, la placa emite una trama NaN (`-` en `ebusd`), que el coordinador trata limpiamente como ausente (`Unknown`) sin errores.
+- **Auto-habilitación Pasiva (`entity_registry_enabled_default=False`):** Estos sensores opcionales nacen deshabilitados por defecto (sin generar tráfico en el bus si la sonda no existe) y se auto-habilitan automáticamente una sola vez al recibir una temperatura válida finita de forma pasiva (o se sondean bajo demanda si el usuario sin pasarela los habilita manualmente).
 
 ---
 

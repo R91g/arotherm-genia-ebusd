@@ -1003,6 +1003,21 @@
       "hwc_flow_temp": {
         "name": "Temperatura di mandata ACS"
       },
+      "system_flow_temp": {
+        "name": "Temperatura di mandata impianto"
+      },
+      "hc_storage_temp_top": {
+        "name": "Temperatura puffer inerziale (Superiore)"
+      },
+      "hc_storage_temp_bottom": {
+        "name": "Temperatura puffer inerziale (Inferiore)"
+      },
+      "hwc_storage_temp_top": {
+        "name": "Temperatura bollitore ACS (Superiore)"
+      },
+      "hwc_storage_temp_bottom": {
+        "name": "Temperatura bollitore ACS (Inferiore)"
+      },
       "z1_status": {
         "name": "Stato circuito Zona 1",
         "state": {

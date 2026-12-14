@@ -1003,6 +1003,21 @@
       "hwc_flow_temp": {
         "name": "DHW Flow Temperature"
       },
+      "system_flow_temp": {
+        "name": "System Flow Temperature"
+      },
+      "hc_storage_temp_top": {
+        "name": "Buffer Tank Temperature (Top)"
+      },
+      "hc_storage_temp_bottom": {
+        "name": "Buffer Tank Temperature (Bottom)"
+      },
+      "hwc_storage_temp_top": {
+        "name": "DHW Tank Temperature (Top)"
+      },
+      "hwc_storage_temp_bottom": {
+        "name": "DHW Tank Temperature (Bottom)"
+      },
       "z1_status": {
         "name": "Zone 1 Circuit Status",
         "state": {
