@@ -66,6 +66,7 @@ Import ready-to-use Home Assistant automations in one click:
 | [Supported Hardware](docs/hardware.md) ([ES](docs/hardware_es.md)) | Full model tables and per-board validation status |
 | [Installation](docs/installation.md) ([ES](docs/installation_es.md)) | Prerequisites, wiring, ebusd CSV deployment, HACS/manual install, first-run checks |
 | [Configuration](docs/configuration.md) ([ES](docs/configuration_es.md)) | Reconfiguration, runtime options, everyday use, Energy Dashboard setup |
+| [Entities & Polling](docs/entities.md) ([ES](docs/entities_es.md)) | Full entity catalog by device, polling architecture, and disabled-by-default entities |
 | [Actions (Services)](docs/services.md) ([ES](docs/services_es.md)) | All `arotherm_genia_ebusd.*` actions with parameters and YAML examples |
 | [Troubleshooting & FAQ](docs/troubleshooting.md) ([ES](docs/troubleshooting_es.md)) | Diagnostics, common questions, how to report an issue |
 | [Technical Reference](docs/technical_reference.md) ([ES](docs/technical_reference_es.md)) | Reverse-engineered eBUS protocol: frames, registers, timers, locks |

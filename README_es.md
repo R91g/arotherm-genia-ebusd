@@ -66,6 +66,7 @@ Importa automatizaciones listas para usar en Home Assistant con un clic:
 | [Hardware Compatible](docs/hardware_es.md) ([EN](docs/hardware.md)) | Tablas completas de modelos y estado de validación por placa |
 | [Instalación](docs/installation_es.md) ([EN](docs/installation.md)) | Requisitos, cableado, despliegue de CSV en ebusd, instalación HACS/manual, verificación inicial |
 | [Configuración](docs/configuration_es.md) ([EN](docs/configuration.md)) | Reconfiguración, opciones en caliente, uso diario, Panel de Energía |
+| [Entidades y Sondeo](docs/entities_es.md) ([EN](docs/entities.md)) | Catálogo completo de entidades por dispositivo, arquitectura de sondeo y entidades deshabilitadas |
 | [Acciones (Servicios)](docs/services_es.md) ([EN](docs/services.md)) | Todas las acciones `arotherm_genia_ebusd.*` con parámetros y ejemplos YAML |
 | [Solución de Problemas y FAQ](docs/troubleshooting_es.md) ([EN](docs/troubleshooting.md)) | Diagnósticos, preguntas frecuentes, cómo reportar un issue |
 | [Referencia Técnica](docs/technical_reference_es.md) ([EN](docs/technical_reference.md)) | Protocolo eBUS obtenido por ingeniería inversa: tramas, registros, temporizadores, bloqueos |
