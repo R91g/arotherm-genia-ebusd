@@ -4105,7 +4105,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             # find Hc3CircuitType -> missing (pre-v1.5.0)
             b"ERR: element not found\n",
             b"\n",
-            # find -f LpcPowerLimit -> missing (pre-v1.5.0)
+            # find -f RunDataHighPressureSwitch -> missing (pre-v1.5.0)
             b"ERR: element not found\n",
             b"\n",
         ]
@@ -4122,7 +4122,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         mock_writer.write.assert_any_call(b"find Hc3CircuitType\n")
-        mock_writer.write.assert_any_call(b"find -f LpcPowerLimit\n")
+        mock_writer.write.assert_any_call(b"find -f RunDataHighPressureSwitch\n")
         mock_writer.write.assert_any_call(b"quit\n")
 
         # 2. After user updates CSVs to v1.5.0 -> TCP find returns valid messages -> repairs auto-cleared
@@ -4134,7 +4134,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"bass3 Hc3CircuitType = inactive\n",
             b"\n",
-            b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
+            b"r;u,hmux0,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,\n",
             b"\n",
         ]
         mock_reader2 = AsyncMock()
@@ -4151,7 +4151,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
 
-        # 3. Only LpcPowerLimit missing on hmux0 (present only on vwzio) -> outdated_hmux0_csv raised, controller stays clear
+        # 3. Only RunDataHighPressureSwitch still passive `u`-only on hmux0 -> outdated_hmux0_csv raised, controller stays clear
         tcp_responses_only_hmux0_missing = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
@@ -4160,7 +4160,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"bass3 Hc3CircuitType = inactive\n",
             b"\n",
-            b"uw,vwzio,LpcPowerLimit,lpc,,76,b531,01,value,,UIN,-10,W,\n",
+            b"u,hmux0,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,\n",
             b"\n",
         ]
         mock_reader3 = AsyncMock()

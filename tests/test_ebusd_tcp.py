@@ -806,15 +806,18 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertFalse(any(cmd.startswith(b"read -c scan.") for cmd in cmds2))
 
     def test_tcp_verifies_passive_v131_csv_definitions_and_vwzio(self) -> None:
-        """TCP find -f LpcPowerLimit verifies latest v1.5.0 signature per circuit (HMUX0, HMU00, VWZIO) without masking."""
+        """TCP find -f verifies latest v1.5.0 outdoor (readable RunDataHighPressureSwitch) and hydraulic (LpcPowerLimit) CSVs independently."""
         coord = self._make_coord()
-        # 1. Both HMUX0 and VWZIO missing LpcPowerLimit -> both repairs raised
+        # 1. Pre-final beta HMUX0 (passive `u` RunDataHighPressureSwitch) + outdated VWZIO (missing LpcPowerLimit) -> both repairs raised
         tcp_legacy = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
-            # find -f LpcPowerLimit -> missing on both circuits
+            # find -f RunDataHighPressureSwitch -> passive u-only (beta.6)
+            b"u,hmux0,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,\n",
+            b"\n",
+            # find -f LpcPowerLimit -> missing on vwzio
             b"ERR: element not found\n",
             b"\n",
         ]
@@ -836,11 +839,13 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # 2. Only HMUX0 updated (has LpcPowerLimit), VWZIO still outdated -> HMUX0 clears, VWZIO stays active (no cross-circuit masking)
+        # 2. Only HMUX0 updated (r;u RunDataHighPressureSwitch), VWZIO still outdated (LpcPowerLimit only on hmux0) -> HMUX0 clears, VWZIO stays active
         tcp_partial = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
+            b"\n",
+            b"r;u,hmux0,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,\n",
             b"\n",
             b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
             b"\n",
@@ -869,6 +874,8 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
+            b"r;u,hmux0,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,\n",
+            b"\n",
             b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
             b"uw,vwzio,LpcPowerLimit,lpc,,76,b531,01,value,,UIN,-10,W,\n",
             b"\n",
@@ -891,17 +898,17 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # 4. Verify HMU00 missing LpcPowerLimit triggers ISSUE_OUTDATED_HMU_CSV and clears once present
+        # 4. Verify HMU00 with passive `u` RunDataHighPressureSwitch triggers ISSUE_OUTDATED_HMU_CSV and clears once `r;u`
         coord_hmu = self._make_coord()
-        tcp_hmu_v141 = [
+        tcp_hmu_beta6 = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
-            b"ERR: element not found\n",
+            b"u,hmu,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,0=no;1=yes,,\n",
             b"\n",
         ]
         r3 = AsyncMock()
-        r3.readline = AsyncMock(side_effect=tcp_hmu_v141)
+        r3.readline = AsyncMock(side_effect=tcp_hmu_beta6)
         w3 = MagicMock()
         w3.drain = AsyncMock()
         w3.wait_closed = AsyncMock()
@@ -921,7 +928,7 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
-            b"uw,hmu,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
+            b"r;u,hmu,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,0=no;1=yes,,\n",
             b"\n",
         ]
         r4 = AsyncMock()
@@ -941,7 +948,7 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
 
         self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord_hmu._active_repair_issues)
 
-        # 5. MQTT-only check: ERR: element not found on hmux0/hmu LpcPowerLimit raises and clears outdated outdoor repairs
+        # 5. MQTT-only check: ERR: element not found on hmux0/hmu RunDataHighPressureSwitch raises and clears outdated outdoor repairs
         coord_mqtt = self._make_coord()
 
         def _pub_mqtt(topic: str, payload: str) -> None:
@@ -951,14 +958,14 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             msg.retain = False
             coord_mqtt._async_on_mqtt_message(msg)
 
-        _pub_mqtt("ebusd/hmux0/LpcPowerLimit", "ERR: element not found")
+        _pub_mqtt("ebusd/hmux0/RunDataHighPressureSwitch", "ERR: element not found")
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
-        _pub_mqtt("ebusd/hmux0/LpcPowerLimit", '{"value": {"value": 655350}}')
+        _pub_mqtt("ebusd/hmux0/RunDataHighPressureSwitch", '{"value": {"value": 1}}')
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
 
-        _pub_mqtt("ebusd/hmu/LpcPowerLimit", "ERR: element not found")
+        _pub_mqtt("ebusd/hmu/RunDataHighPressureSwitch", "ERR: element not found")
         self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
-        _pub_mqtt("ebusd/hmu/LpcPowerLimit", '{"value": {"value": 655350}}')
+        _pub_mqtt("ebusd/hmu/RunDataHighPressureSwitch", '{"value": {"value": "yes"}}')
         self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
 
     def test_mqtt_detects_v132_missing_registers_without_tcp(self) -> None:

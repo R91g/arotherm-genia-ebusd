@@ -2879,6 +2879,13 @@ class SaunierGeniaCoordinator:
                 "runstatsauxheaterswitches",
                 "runstatscondensatetrayheaterhours",
                 "runstatshwcvalveswitches",
+                "runstatscoolinghours",
+                "rundatafourwayvalve",
+                "rundatahighpressureswitch",
+                "rundatascophcmonth",
+                "rundatascophctotal",
+                "rundatascophwcmonth",
+                "rundatascophwctotal",
                 "hwcoperatingmode",
                 "buildingpumpmodulation",
                 "lpcpowerlimit",
@@ -2926,6 +2933,9 @@ class SaunierGeniaCoordinator:
 
             elif msg_lower in (
                 "runstatscondensatetrayheaterhours",
+                "runstatscoolinghours",
+                "rundatafourwayvalve",
+                "rundatahighpressureswitch",
                 "prenergyelectrichc",
                 "subcoolingtemp",
                 "hwcoperatingmode",
@@ -4966,10 +4976,52 @@ class SaunierGeniaCoordinator:
         elif check_vr71 and vr71_ok and not self._missing_controller_registers:
             self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
 
-        # 2 & 3. Outdoor (08.hmux0 / 08.hmu*) and Hydraulic (76.vwzio* / 76.vwz) CSVs —
-        #        single latest v1.5.0 signature verified per exact circuit via one `find -f LpcPowerLimit`
-        #        query (prevents an updated 08.* CSV from masking an outdated 76.* CSV, or vice versa).
-        if has_outdoor_csv or has_vwzio_csv:
+        # 2. Outdoor (08.hmux0 / 08.hmu*) CSVs — verify RunDataHighPressureSwitch is
+        #    defined as readable (`r;u` / `r`) on the active outdoor circuit (catches both
+        #    v1.4.1 and pre-final v1.5.0 betas where it was passive `u`-only).
+        if has_outdoor_csv:
+            hp_defs, missing_hp = await _tcp_find_defs("RunDataHighPressureSwitch")
+            readable_hp_circuits = {
+                parts[1].strip().lower()
+                for line in hp_defs
+                if len(parts := line.split(",", 3)) >= 4
+                and parts[2].strip().lower() == "rundatahighpressureswitch"
+                and any(
+                    tok.strip().startswith("r")
+                    for tok in parts[0].strip().lower().split(";")
+                )
+            }
+            is_hmux0_csv = any(
+                "hmux0" in d["csv"].lower() or d["id"].lower() == "hmux0"
+                for d in loaded_csv_devices
+            )
+            outdoor_issue = (
+                ISSUE_OUTDATED_HMUX0_CSV if is_hmux0_csv else ISSUE_OUTDATED_HMU_CSV
+            )
+            active_out_circuits = (
+                (CIRCUIT_HMUX0,) if is_hmux0_csv else (CIRCUIT_HMU, CIRCUIT_HMU00)
+            )
+            target_missing_set = (
+                self._missing_hmux0_registers
+                if is_hmux0_csv
+                else self._missing_hmu_registers
+            )
+            if missing_hp or (
+                hp_defs
+                and not any(c in readable_hp_circuits for c in active_out_circuits)
+            ):
+                target_missing_set.add("rundatahighpressureswitch")
+                self._async_set_repair_issue(outdoor_issue, active=True)
+            elif any(c in readable_hp_circuits for c in active_out_circuits):
+                target_missing_set.clear()
+                for c_out in active_out_circuits:
+                    self._missing_outdoor_silent_circuits.discard(c_out)
+                    self._active_poll_legacy_outdoor_circuits.discard(c_out)
+                    self._legacy_hmu_field_circuits.discard(c_out)
+                self._async_set_repair_issue(outdoor_issue, active=False)
+
+        # 3. Hydraulic (76.vwzio* / 76.vwz) CSVs — verify LpcPowerLimit on a hydraulic circuit.
+        if has_vwzio_csv:
             lpc_defs, missing_lpc = await _tcp_find_defs("LpcPowerLimit")
             lpc_circuits = {
                 parts[1].strip().lower()
@@ -4977,46 +5029,15 @@ class SaunierGeniaCoordinator:
                 if len(parts := line.split(",", 3)) >= 4
                 and parts[2].strip().lower() == "lpcpowerlimit"
             }
-
-            if has_outdoor_csv:
-                is_hmux0_csv = any(
-                    "hmux0" in d["csv"].lower() or d["id"].lower() == "hmux0"
-                    for d in loaded_csv_devices
-                )
-                outdoor_issue = (
-                    ISSUE_OUTDATED_HMUX0_CSV if is_hmux0_csv else ISSUE_OUTDATED_HMU_CSV
-                )
-                active_out_circuits = (
-                    (CIRCUIT_HMUX0,) if is_hmux0_csv else (CIRCUIT_HMU, CIRCUIT_HMU00)
-                )
-                target_missing_set = (
-                    self._missing_hmux0_registers
-                    if is_hmux0_csv
-                    else self._missing_hmu_registers
-                )
-                if missing_lpc or (
-                    lpc_defs and not any(c in lpc_circuits for c in active_out_circuits)
-                ):
-                    target_missing_set.add("lpcpowerlimit")
-                    self._async_set_repair_issue(outdoor_issue, active=True)
-                elif any(c in lpc_circuits for c in active_out_circuits):
-                    target_missing_set.clear()
-                    for c_out in active_out_circuits:
-                        self._missing_outdoor_silent_circuits.discard(c_out)
-                        self._active_poll_legacy_outdoor_circuits.discard(c_out)
-                        self._legacy_hmu_field_circuits.discard(c_out)
-                    self._async_set_repair_issue(outdoor_issue, active=False)
-
-            if has_vwzio_csv:
-                if missing_lpc or (
-                    lpc_defs and not any(c in lpc_circuits for c in HYDRAULIC_CIRCUITS)
-                ):
-                    self._missing_vwzio_registers.add("lpcpowerlimit")
-                    self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
-                elif any(c in lpc_circuits for c in HYDRAULIC_CIRCUITS):
-                    self._missing_vwzio_registers.clear()
-                    self._legacy_vwzio_active_poll = False
-                    self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
+            if missing_lpc or (
+                lpc_defs and not any(c in lpc_circuits for c in HYDRAULIC_CIRCUITS)
+            ):
+                self._missing_vwzio_registers.add("lpcpowerlimit")
+                self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
+            elif any(c in lpc_circuits for c in HYDRAULIC_CIRCUITS):
+                self._missing_vwzio_registers.clear()
+                self._legacy_vwzio_active_poll = False
+                self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
 
     async def _async_fetch_ebusd_tcp_info(self) -> None:
         """Fetch daemon health, metrics, and loaded CSV status directly from eBUSd TCP socket."""
