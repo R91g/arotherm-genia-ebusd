@@ -6,7 +6,7 @@ Las bombas aerotérmicas de Vaillant y Saunier Duval comparten las mismas placas
 
 ## Estado de Validación
 
-La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`, módulo hidráulico `76.vwzio` y receptor inalámbrico `04.netx3` / `f6.netx3`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.720`, `15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `52.vr_70`, `26.vr_71`, `f6.netx2`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
+La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`, módulo hidráulico `76.vwzio` y receptor inalámbrico `04.netx3` / `f6.netx3`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.720`, `15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `76.vwz`, `52.vr_70`, `26.vr_71`, `f6.netx2`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
 
 ## Unidades Exteriores - Bombas de Calor (`08.hmux0` / `08.hmu` / `08.hmu.HW5103`)
 
@@ -16,6 +16,7 @@ La instalación de referencia del desarrollador es un regulador `15.bass3` con u
 | **`aroTHERM pro` (`/7.1 A`)** | `aroTHERM pro VWL 35/7.1 A 230V`<br>`aroTHERM pro VWL 55/7.1 A 230V`<br>`aroTHERM pro VWL 75/7.1 A 230V`<br>`aroTHERM pro VWL 85/7.1 A 230V`<br>`aroTHERM pro VWL 125/7.1 A 230V`<br>`aroTHERM pro VWL 125/7.1 A 400V`<br>`aroTHERM pro VWL 155/7.1 A 230V`<br>`aroTHERM pro VWL 155/7.1 A 400V` | — |
 | **`aroTHERM plus` (`/8.1 A`)** | `aroTHERM plus VWL 35/8.1 A 230V`<br>`aroTHERM plus VWL 55/8.1 A 230V`<br>`aroTHERM plus VWL 75/8.1 A 230V`<br>`aroTHERM plus VWL 105/8.1 A 230V`<br>`aroTHERM plus VWL 105/8.1 A 400V`<br>`aroTHERM plus VWL 125/8.1 A 230V`<br>`aroTHERM plus VWL 125/8.1 A 400V` | — |
 | **`aroTHERM plus` (`/6 A`) / `GeniaAir Max`** | `aroTHERM plus VWL 35/6 A 230V`<br>`aroTHERM plus VWL 55/6 A 230V`<br>`aroTHERM plus VWL 75/6 A 230V`<br>`aroTHERM plus VWL 105/6 A 230V`<br>`aroTHERM plus VWL 125/6 A 230V`<br>`aroTHERM plus VWL 125/6 A` | `GeniaAir Max 4`<br>`GeniaAir Max 6`<br>`GeniaAir Max 8`<br>`GeniaAir Max 11`<br>`GeniaAir Max 15` |
+| **`aroTHERM Split` (`/5 AS`) / `GeniaAir Split`** | `aroTHERM Split VWL 35/5 AS 230V`<br>`aroTHERM Split VWL 55/5 AS 230V`<br>`aroTHERM Split VWL 75/5 AS 230V`<br>`aroTHERM Split VWL 105/5 AS`<br>`aroTHERM Split VWL 125/5 AS` | `GeniaAir Split 4`<br>`GeniaAir Split 6`<br>`GeniaAir Split 8`<br>`GeniaAir Split 12` |
 
 ## Módulos Hidráulicos Interiores, Interfaces y Torres (`76.vwzio` / `76.vwzio.HW0504` / `76.vwz`)
 
@@ -23,7 +24,8 @@ La instalación de referencia del desarrollador es un regulador `15.bass3` con u
 | :--- | :--- | :--- |
 | **Módulo Hidráulico Mural (con resistencia de apoyo)** | `VWZ MEH 97/7`<br>`VWZ MEH 97/6` | `HPIM 7 230V`<br>`Módulo Hidráulico HE 9-7 W` |
 | **Módulo Hidráulico Mural / Interfaz** | `VWZ MH 97/7`<br>`VWZ AI 7/230V` | `HPIM 7 230V` |
-| **Torre Hidráulica Todo-en-Uno (ACS integrada)** | `uniTOWER VIH QW 190/7`<br>`uniTOWER VIH QW 190/6` | `GeniaSet FEW/FIW 200-7` |
+| **Torre Hidráulica Todo-en-Uno (ACS integrada)** | `uniTOWER VIH QW 190/7`<br>`uniTOWER VIH QW 190/6`<br>`uniTOWER Split VWL 58/5 IS` / `78/5 IS` / `128/5 IS` | `GeniaSet FEW/FIW 200-7`<br>`GeniaSet Split FEW 190-5` |
+| **Módulo Hidráulico Mural Split (`ID=VWZ00`, `76.vwz.csv`)** | `Estación Hidráulica VWL 57/5 IS`<br>`Estación Hidráulica VWL 77/5 IS`<br>`Estación Hidráulica VWL 127/5 IS` | `Módulo Hidráulico HA 4-5 / 6-5 WSB`<br>`Módulo Hidráulico HA 8-5 / 12-5 WSB` |
 
 ## Reguladores del Sistema y Accesorios Opcionales
 
@@ -45,5 +47,5 @@ Las instalaciones con **2 o 3 circuitos de calefacción/refrigeración** (por ej
 
 ## Coexistencia con la Pasarela Cloud
 
-Una pasarela oficial (`myVAILLANT connect` / `MiGo Link`) **no es necesaria**. La integración combina la escucha pasiva con las lecturas programadas que el propio `ebusd` realiza en la unidad exterior para los registros CSV marcados como `r1` (`RunDataElectricPowerConsumption`, con `PowerStatus` como respaldo) y `r2` (`RunDataFlowTemp`, `RunDataReturnTemp`, `RunDataFlowRate`). Además: si hay una pasarela instalada, la integración aprovecha pasivamente el tráfico que esta genera; si no la hay, desactiva la opción de pasarela durante la configuración y la integración añade un sondeo `/get` de respaldo suave para los registros básicos con intervalo configurable (por defecto `300 s`).
+Una pasarela oficial (`myVAILLANT connect` / `MiGo Link`) **no es necesaria**. La integración combina la escucha pasiva con las lecturas programadas que el propio `ebusd` realiza en la unidad exterior para los registros CSV marcados como `r1` (`RunDataElectricPowerConsumption`, con `PowerStatus` como respaldo) y `r2` (`RunDataFlowTemp`, `RunDataReturnTemp`, `RunDataFlowRate`). Además: si hay una pasarela instalada, la integración aprovecha pasivamente el tráfico que esta genera (y ofrece la opción opt-in **Sondear estadísticas y refrigerante de la unidad exterior con pasarela en nube** en **Configurar** para pasarelas como `VR 940f` que omiten los registros exteriores `b5 09`/`b5 16`); si no la hay, desactiva la opción de pasarela durante la configuración y la integración añade un sondeo `/get` de respaldo suave para los registros básicos con intervalo configurable (por defecto `300 s`).
 

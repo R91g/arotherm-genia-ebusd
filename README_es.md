@@ -28,6 +28,7 @@ Las definiciones de registros que `ebusd` incluye por defecto son anteriores a e
 - Calendarios de programación semanal, sensores resumen y escritura de horarios de calefacción, refrigeración, ACS, circulación y modo silencioso (hasta 12 franjas/día en calefacción, refrigeración y modo silencioso; hasta 3 franjas/día en ACS y circulación; resolución de 1 minuto en `BASS3`/`BASV3`/`CTLV3`/`CTLS3` y rejilla de 10 minutos en `720`/`CTLV2`/`CTLS2`/`BASS2`/`BASV2`), además de las acciones `read_time_program` / `write_time_program` para editarlos visualmente con **[citoki/ebusd-time-program](https://github.com/citoki/ebusd-time-program)** (`source: arotherm_genia_ebusd`).
 - Quick veto nativo en calefacción, quick veto temporal persistente en refrigeración, refuerzo de ventilación intensiva (30 minutos) y programación de vacaciones con fecha y hora y sensores unificados de tiempo restante entre reinicios.
 - Contadores de energía por modo con resolución de Wh, potencia térmica y COP/EER calculados, listos para el Panel de Energía.
+- Soporte con preset nativo en **[Sturmi77/heatpump-hydraulic-card](https://github.com/Sturmi77/heatpump-hydraulic-card)** (`preset: arotherm_ebusd`) para mostrar automáticamente un diagrama hidráulico y frigorífico animado con COP en vivo, flujos de potencia y controles rápidos.
 - **Alerta de salud del sistema** agregada (`system_health_alert`) que vigila fallos de placa (`Currenterror` / `HMUStatusCode`), límites de presión de agua y pérdida sostenida del bus eBUS (debounce de `90 s`), acompañada de blueprints oficiales en un clic.
 - Diagnóstico TCP opcional de `ebusd` (`info` y verificación CSV `find`), avisos Repair automáticos de CSV ausentes o desactualizados, volcados anonimizados y acciones de lectura/escritura simbólica de registros.
 - Interfaz en inglés, español, alemán, francés, italiano y portugués.
@@ -86,6 +87,7 @@ ruff format --check .
 - **[signalkraft/ebusd-vaillant-component](https://github.com/signalkraft/ebusd-vaillant-component):** inspiración para los servicios de volcado de diagnóstico y grabación de topics en vivo.
 - **[MarkBovee/vaillant-ebus](https://github.com/MarkBovee/vaillant-ebus):** exploración de registros de reguladores Vaillant y capturas reales de la comunidad.
 - **[citoki/ebusd-time-program](https://github.com/citoki/ebusd-time-program):** tarjeta Lovelace complementaria para la edición visual de la programación semanal (`source: arotherm_genia_ebusd`).
+- **[Sturmi77/heatpump-hydraulic-card](https://github.com/Sturmi77/heatpump-hydraulic-card):** tarjeta Lovelace complementaria de diagrama hidráulico con preset nativo autodetectado (`preset: arotherm_ebusd`).
 
 ## Apoya Este Proyecto
 

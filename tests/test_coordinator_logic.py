@@ -4105,8 +4105,8 @@ class TestCoordinatorLogic(unittest.TestCase):
             # find Hc3CircuitType -> missing (pre-v1.5.0)
             b"ERR: element not found\n",
             b"\n",
-            # find -f HMUStatusCode -> missing 272=building_circuit_head_limit_active
-            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active,,\n",
+            # find -f LpcPowerLimit -> missing (pre-v1.5.0)
+            b"ERR: element not found\n",
             b"\n",
         ]
         mock_reader = AsyncMock()
@@ -4122,7 +4122,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         mock_writer.write.assert_any_call(b"find Hc3CircuitType\n")
-        mock_writer.write.assert_any_call(b"find -f HMUStatusCode\n")
+        mock_writer.write.assert_any_call(b"find -f LpcPowerLimit\n")
         mock_writer.write.assert_any_call(b"quit\n")
 
         # 2. After user updates CSVs to v1.5.0 -> TCP find returns valid messages -> repairs auto-cleared
@@ -4134,7 +4134,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"bass3 Hc3CircuitType = inactive\n",
             b"\n",
-            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
+            b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
             b"\n",
         ]
         mock_reader2 = AsyncMock()
@@ -4151,8 +4151,8 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
 
-        # 3. Only HMUStatusCode missing S.272 -> outdated_hmux0_csv raised, controller stays clear
-        tcp_responses_only_s272_missing = [
+        # 3. Only LpcPowerLimit missing on hmux0 (present only on vwzio) -> outdated_hmux0_csv raised, controller stays clear
+        tcp_responses_only_hmux0_missing = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
@@ -4160,11 +4160,11 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"bass3 Hc3CircuitType = inactive\n",
             b"\n",
-            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active;516=deicing_active,,\n",
+            b"uw,vwzio,LpcPowerLimit,lpc,,76,b531,01,value,,UIN,-10,W,\n",
             b"\n",
         ]
         mock_reader3 = AsyncMock()
-        mock_reader3.readline = AsyncMock(side_effect=tcp_responses_only_s272_missing)
+        mock_reader3.readline = AsyncMock(side_effect=tcp_responses_only_hmux0_missing)
         mock_writer3 = MagicMock()
         mock_writer3.drain = AsyncMock()
         mock_writer3.wait_closed = AsyncMock()

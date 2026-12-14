@@ -806,17 +806,15 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertFalse(any(cmd.startswith(b"read -c scan.") for cmd in cmds2))
 
     def test_tcp_verifies_passive_v131_csv_definitions_and_vwzio(self) -> None:
-        """TCP find/-f checks latest single v1.5.0 signature per board (HMUX0, HMU00, VWZIO)."""
+        """TCP find -f LpcPowerLimit verifies latest v1.5.0 signature per circuit (HMUX0, HMU00, VWZIO) without masking."""
         coord = self._make_coord()
+        # 1. Both HMUX0 and VWZIO missing LpcPowerLimit -> both repairs raised
         tcp_legacy = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
-            # HMUX0 missing S.272 in HMUStatusCode
-            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,104=heat_compressor_active;516=deicing_active,,\n",
-            b"\n",
-            # VWZIO missing v1.5.0 LpcPowerLimit
+            # find -f LpcPowerLimit -> missing on both circuits
             b"ERR: element not found\n",
             b"\n",
         ]
@@ -838,15 +836,41 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # Updating CSVs to v1.5.0 definitions clears both repairs cleanly
+        # 2. Only HMUX0 updated (has LpcPowerLimit), VWZIO still outdated -> HMUX0 clears, VWZIO stays active (no cross-circuit masking)
+        tcp_partial = [
+            b"version: ebusd 26.1\n",
+            b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
+            b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
+            b"\n",
+            b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
+            b"\n",
+        ]
+        r_partial = AsyncMock()
+        r_partial.readline = AsyncMock(side_effect=tcp_partial)
+        w_partial = MagicMock()
+        w_partial.drain = AsyncMock()
+        w_partial.wait_closed = AsyncMock()
+
+        with (
+            patch("asyncio.open_connection", return_value=(r_partial, w_partial)),
+            patch(
+                "homeassistant.helpers.device_registry.async_get",
+                return_value=MagicMock(),
+            ),
+        ):
+            asyncio.run(coord._async_fetch_ebusd_tcp_info())
+
+        self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
+        self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
+
+        # 3. Updating both CSVs to v1.5.0 definitions clears both repairs cleanly
         tcp_updated = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
-            b"r,hmux0,HMUStatusCode,status,,08,b503,0003,status,,UIN,272=building_circuit_head_limit_active;516=deicing_active,,\n",
-            b"\n",
-            b"vwzio LpcPowerLimit = 655350\n",
+            b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
+            b"uw,vwzio,LpcPowerLimit,lpc,,76,b531,01,value,,UIN,-10,W,\n",
             b"\n",
         ]
         r2 = AsyncMock()
@@ -867,13 +891,13 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # Verify HMU00 with pre-v1.5.0 YieldCooling ULG,10,kWh triggers ISSUE_OUTDATED_HMU_CSV and clears on ULG,,kWh
+        # 4. Verify HMU00 missing LpcPowerLimit triggers ISSUE_OUTDATED_HMU_CSV and clears once present
         coord_hmu = self._make_coord()
         tcp_hmu_v141 = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
-            b"r9,hmu,YieldCooling,cooling yield,,08,b51a,05ff322c,ign,,IGN:3,,,,value,,ULG,10,kWh,\n",
+            b"ERR: element not found\n",
             b"\n",
         ]
         r3 = AsyncMock()
@@ -897,7 +921,7 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
-            b"r9,hmu,YieldCooling,cooling yield,,08,b51a,05ff322c,ign,,IGN:3,,,,value,,ULG,,kWh,\n",
+            b"uw,hmu,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
             b"\n",
         ]
         r4 = AsyncMock()
@@ -916,6 +940,26 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             asyncio.run(coord_hmu._async_fetch_ebusd_tcp_info())
 
         self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord_hmu._active_repair_issues)
+
+        # 5. MQTT-only check: ERR: element not found on hmux0/hmu LpcPowerLimit raises and clears outdated outdoor repairs
+        coord_mqtt = self._make_coord()
+
+        def _pub_mqtt(topic: str, payload: str) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload.encode("utf-8")
+            msg.retain = False
+            coord_mqtt._async_on_mqtt_message(msg)
+
+        _pub_mqtt("ebusd/hmux0/LpcPowerLimit", "ERR: element not found")
+        self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
+        _pub_mqtt("ebusd/hmux0/LpcPowerLimit", '{"value": {"value": 655350}}')
+        self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
+
+        _pub_mqtt("ebusd/hmu/LpcPowerLimit", "ERR: element not found")
+        self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
+        _pub_mqtt("ebusd/hmu/LpcPowerLimit", '{"value": {"value": 655350}}')
+        self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
 
     def test_mqtt_detects_v132_missing_registers_without_tcp(self) -> None:
         """MQTT ERR responses on v1.3.2/v1.4.0 registers trigger and clear HMUX0, HMU, VWZIO, and controller repairs."""

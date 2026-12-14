@@ -2879,6 +2879,8 @@ class SaunierGeniaCoordinator:
                 "runstatshwcvalveswitches",
                 "hwcoperatingmode",
                 "buildingpumpmodulation",
+                "lpcpowerlimit",
+                "lpcnominalpowerrange",
             ):
                 if is_missing_err:
                     self._missing_hmux0_registers.add(msg_lower)
@@ -2925,6 +2927,8 @@ class SaunierGeniaCoordinator:
                 "prenergyelectrichc",
                 "subcoolingtemp",
                 "hwcoperatingmode",
+                "lpcpowerlimit",
+                "lpcnominalpowerrange",
             ):
                 if is_missing_err:
                     self._missing_hmu_registers.add(msg_lower)
@@ -4896,91 +4900,57 @@ class SaunierGeniaCoordinator:
         elif check_vr71 and vr71_ok and not self._missing_controller_registers:
             self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
 
-        # 2. Outdoor CSVs — single latest signature per board:
-        #    - 08.hmux0.csv: HMUStatusCode 272=building_circuit_head_limit_active (unchanged since v1.4.1)
-        #    - 08.hmu*.csv: YieldCooling raw ULG kWh without /10 divisor (v1.5.0)
-        if has_outdoor_csv:
-            is_hmux0_csv = any(
-                "hmux0" in d["csv"].lower() or d["id"].lower() == "hmux0"
-                for d in loaded_csv_devices
-            )
-            outdoor_issue = (
-                ISSUE_OUTDATED_HMUX0_CSV if is_hmux0_csv else ISSUE_OUTDATED_HMU_CSV
-            )
-            active_out_circuits = (
-                (CIRCUIT_HMUX0,) if is_hmux0_csv else (CIRCUIT_HMU, CIRCUIT_HMU00)
-            )
-            target_missing_set = (
-                self._missing_hmux0_registers
-                if is_hmux0_csv
-                else self._missing_hmu_registers
-            )
+        # 2 & 3. Outdoor (08.hmux0 / 08.hmu*) and Hydraulic (76.vwzio* / 76.vwz) CSVs —
+        #        single latest v1.5.0 signature verified per exact circuit via one `find -f LpcPowerLimit`
+        #        query (prevents an updated 08.* CSV from masking an outdated 76.* CSV, or vice versa).
+        if has_outdoor_csv or has_vwzio_csv:
+            lpc_defs, missing_lpc = await _tcp_find_defs("LpcPowerLimit")
+            lpc_circuits = {
+                parts[1].strip().lower()
+                for line in lpc_defs
+                if len(parts := line.split(",", 3)) >= 4
+                and parts[2].strip().lower() == "lpcpowerlimit"
+            }
 
-            has_outdoor_err = False
-            outdoor_verified = False
-            if is_hmux0_csv:
-                raw_defs, missing_defs = await _tcp_find_defs("HMUStatusCode")
-                status_code_defs = [
-                    line
-                    for line in raw_defs
-                    if len(line.split(",", 3)) >= 4
-                    and line.split(",", 3)[1].strip().lower() in active_out_circuits
-                    and line.split(",", 3)[2].strip().lower() == "hmustatuscode"
-                ]
-                if missing_defs:
-                    target_missing_set.add("hmustatuscode_s272")
-                    has_outdoor_err = True
-                elif status_code_defs:
-                    outdoor_verified = True
-                    if any(
-                        "building_circuit_head_limit_active" in row.lower()
-                        for row in status_code_defs
-                    ):
-                        target_missing_set.discard("hmustatuscode_s272")
-                    else:
-                        target_missing_set.add("hmustatuscode_s272")
-                        has_outdoor_err = True
-            else:
-                raw_defs, missing_defs = await _tcp_find_defs("YieldCooling")
-                yield_cooling_defs = [
-                    line
-                    for line in raw_defs
-                    if len(line.split(",", 3)) >= 4
-                    and line.split(",", 3)[1].strip().lower() in active_out_circuits
-                    and line.split(",", 3)[2].strip().lower() == "yieldcooling"
-                ]
-                if missing_defs:
-                    target_missing_set.add("yieldcooling_ulg")
-                    has_outdoor_err = True
-                elif yield_cooling_defs:
-                    outdoor_verified = True
-                    if any(",ulg,,kwh" in row.lower() for row in yield_cooling_defs):
-                        target_missing_set.discard("yieldcooling_ulg")
-                    else:
-                        target_missing_set.add("yieldcooling_ulg")
-                        has_outdoor_err = True
+            if has_outdoor_csv:
+                is_hmux0_csv = any(
+                    "hmux0" in d["csv"].lower() or d["id"].lower() == "hmux0"
+                    for d in loaded_csv_devices
+                )
+                outdoor_issue = (
+                    ISSUE_OUTDATED_HMUX0_CSV if is_hmux0_csv else ISSUE_OUTDATED_HMU_CSV
+                )
+                active_out_circuits = (
+                    (CIRCUIT_HMUX0,) if is_hmux0_csv else (CIRCUIT_HMU, CIRCUIT_HMU00)
+                )
+                target_missing_set = (
+                    self._missing_hmux0_registers
+                    if is_hmux0_csv
+                    else self._missing_hmu_registers
+                )
+                if missing_lpc or (
+                    lpc_defs and not any(c in lpc_circuits for c in active_out_circuits)
+                ):
+                    target_missing_set.add("lpcpowerlimit")
+                    self._async_set_repair_issue(outdoor_issue, active=True)
+                elif any(c in lpc_circuits for c in active_out_circuits):
+                    target_missing_set.clear()
+                    for c_out in active_out_circuits:
+                        self._missing_outdoor_silent_circuits.discard(c_out)
+                        self._active_poll_legacy_outdoor_circuits.discard(c_out)
+                        self._legacy_hmu_field_circuits.discard(c_out)
+                    self._async_set_repair_issue(outdoor_issue, active=False)
 
-            if has_outdoor_err:
-                self._async_set_repair_issue(outdoor_issue, active=True)
-            elif outdoor_verified:
-                target_missing_set.clear()
-                for c_out in active_out_circuits:
-                    self._missing_outdoor_silent_circuits.discard(c_out)
-                    self._active_poll_legacy_outdoor_circuits.discard(c_out)
-                    self._legacy_hmu_field_circuits.discard(c_out)
-                self._async_set_repair_issue(outdoor_issue, active=False)
-
-        # 3. Hydraulic interface CSVs (76.vwzio.csv / 76.vwzio.HW0504.csv) — single latest v1.5.0 signature:
-        #    LpcPowerLimit (b5 31 01, §14a EnWG LPC; implies all v1.4.x SG Ready / SetMode / backup heater updates)
-        if has_vwzio_csv:
-            vwz_lpc_resp = await _tcp_find("LpcPowerLimit")
-            if self._is_missing_element_err(vwz_lpc_resp):
-                self._missing_vwzio_registers.add("lpcpowerlimit")
-                self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
-            elif vwz_lpc_resp is not None and not vwz_lpc_resp.startswith("ERR:"):
-                self._missing_vwzio_registers.clear()
-                self._legacy_vwzio_active_poll = False
-                self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
+            if has_vwzio_csv:
+                if missing_lpc or (
+                    lpc_defs and not any(c in lpc_circuits for c in HYDRAULIC_CIRCUITS)
+                ):
+                    self._missing_vwzio_registers.add("lpcpowerlimit")
+                    self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
+                elif any(c in lpc_circuits for c in HYDRAULIC_CIRCUITS):
+                    self._missing_vwzio_registers.clear()
+                    self._legacy_vwzio_active_poll = False
+                    self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
 
     async def _async_fetch_ebusd_tcp_info(self) -> None:
         """Fetch daemon health, metrics, and loaded CSV status directly from eBUSd TCP socket."""

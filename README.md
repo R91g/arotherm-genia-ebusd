@@ -28,6 +28,7 @@ ebusd's default register definitions predate these R290 heat pump boards and do 
 - Weekly schedule calendars, summary sensors and writing for heating, cooling, DHW, circulation and silent mode (up to 12 slots/day for heating, cooling and silent mode; up to 3 slots/day for DHW and circulation; 1-minute resolution on `BASS3`/`BASV3`/`CTLV3`/`CTLS3`, 10-minute grid on `720`/`CTLV2`/`CTLS2`/`BASS2`/`BASV2`), plus `read_time_program` / `write_time_program` actions for visual schedule editing with **[citoki/ebusd-time-program](https://github.com/citoki/ebusd-time-program)** (`source: arotherm_genia_ebusd`).
 - Native heating quick veto, persistent timed cooling quick veto, 30-minute intensive ventilation boost, and full date/time holiday scheduling with unified remaining-duration sensors across restarts.
 - Wh-resolution energy counters per mode, computed thermal power and COP/EER, ready for the Energy Dashboard.
+- Built-in preset support in **[Sturmi77/heatpump-hydraulic-card](https://github.com/Sturmi77/heatpump-hydraulic-card)** (`preset: arotherm_ebusd`) for an auto-detected animated hydraulic and refrigerant-circuit diagram with live COP, power flows and quick controls.
 - Aggregated **System Health Alert** (`system_health_alert`) monitoring board faults (`Currenterror` / `HMUStatusCode`), water pressure bounds, and sustained eBUS loss (`90 s` debounce), paired with one-click automation blueprints.
 - Optional ebusd TCP diagnostics (`info` and CSV `find` verification), automatic outdated/missing-CSV Repairs, anonymized dumps and symbolic register read/write actions.
 - UI in English, Spanish, German, French, Italian and Portuguese.
@@ -86,6 +87,7 @@ ruff format --check .
 - **[signalkraft/ebusd-vaillant-component](https://github.com/signalkraft/ebusd-vaillant-component):** inspiration for the diagnostic dump and live topic recording services.
 - **[MarkBovee/vaillant-ebus](https://github.com/MarkBovee/vaillant-ebus):** exploration of Vaillant controller registers and real-world capture fixtures.
 - **[citoki/ebusd-time-program](https://github.com/citoki/ebusd-time-program):** companion Lovelace card for visual weekly schedule editing (`source: arotherm_genia_ebusd`).
+- **[Sturmi77/heatpump-hydraulic-card](https://github.com/Sturmi77/heatpump-hydraulic-card):** companion Lovelace hydraulic diagram card with native auto-detected preset (`preset: arotherm_ebusd`).
 
 ## Support This Project
 
