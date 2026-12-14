@@ -318,10 +318,10 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             "26", detected_id="VR_71", detected_sw="0201", detected_hw="0503"
         )
         dev_info = build_device_info(coord, DEVICE_MIXER_MODULE)
-        self.assertIn("VR 71", dev_info["name"])
-        self.assertIn("26.vr_71", dev_info["model"])
-        self.assertEqual(dev_info["sw_version"], "0201")
-        self.assertEqual(dev_info["hw_version"], "0503")
+        self.assertIn("VR 71", dev_info.name or "")
+        self.assertIn("26.vr_71", dev_info.model or "")
+        self.assertEqual(dev_info.sw_version, "0201")
+        self.assertEqual(dev_info.hw_version, "0503")
 
         # VR 71 Currenterror propagates into active_fault and system_health_alert
         coord._state[(CIRCUIT_VR71, "currenterror")] = {"error": "42"}
@@ -1832,6 +1832,233 @@ class TestMultiZoneAndVr71(unittest.TestCase):
                 )
             )
             self.assertEqual(_get_thermal_hc_wh(coord), 99000000.0)
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_vwz_late_detection_triggers_missing_hydraulic_rehydration(self) -> None:
+        """Switching active hydraulic circuit vwzio -> vwz after initial hydration re-polls missing registers."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_VWZ,
+            CIRCUIT_VWZIO,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_NONE)
+            _, coord = _make_hass_and_coord(entry)
+
+            # Before initial hydration starts, switching vwzio -> vwz must NOT start an early hydration task
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwz/SecondaryCircuitStatus",
+                    payload=b'{"0": {"value": 0}, "1": {"value": 1}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(coord.active_hydraulic_circuit, CIRCUIT_VWZ)
+            self.assertIsNone(coord._hydration_task)
+            await coord.async_unload()
+
+            # After initial hydration already finished while circuit was still default vwzio,
+            # receiving a vwz MQTT message must re-hydrate missing hydraulic registers (e.g. Currenterror,
+            # RunStatsHwcValveSwitches) while skipping already-cached messages.
+            hass2, coord2 = _make_hass_and_coord(entry)
+            hass2.async_create_background_task = MagicMock(
+                side_effect=lambda coro, name=None: asyncio.create_task(coro)
+            )
+            coord2._initial_hydration_started = True
+            scheduled_queues: list[list[tuple[str, str]]] = []
+
+            async def _fake_run_queue(messages: list[tuple[str, str]]) -> None:
+                scheduled_queues.append(list(messages))
+
+            coord2._async_run_hydration_queue = _fake_run_queue  # type: ignore[method-assign]
+
+            # Stay on default vwzio -> no extra re-hydration
+            coord2._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwzio/SecondaryCircuitStatus",
+                    payload=b'{"0": {"value": 0}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(coord2.active_hydraulic_circuit, CIRCUIT_VWZIO)
+            self.assertEqual(scheduled_queues, [])
+
+            # First frame on ebusd/vwz/PrEnergyElectricHc transitions vwzio -> vwz
+            coord2._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwz/PrEnergyElectricHc",
+                    payload=b'{"energy": {"value": 114000}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(coord2.active_hydraulic_circuit, CIRCUIT_VWZ)
+            self.assertIsNotNone(coord2._hydration_task)
+            await coord2._hydration_task  # type: ignore[misc]
+            self.assertEqual(len(scheduled_queues), 1)
+            queued = scheduled_queues[0]
+            self.assertIn((CIRCUIT_VWZ, "Currenterror"), queued)
+            self.assertIn((CIRCUIT_VWZ, "RunStatsHwcValveSwitches"), queued)
+            # Message that triggered the transition is already cached -> not re-polled
+            self.assertNotIn((CIRCUIT_VWZ, "PrEnergyElectricHc"), queued)
+            # Zero-regression check: subsequent vwz frames do not trigger duplicate re-hydration
+            coord2._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/vwz/PrEnergyElectricHwc",
+                    payload=b'{"energy": {"value": 0}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(len(scheduled_queues), 1)
+
+            # Same behavior when detected via TCP scan.76 while a hydration queue is already active
+            _, coord3 = _make_hass_and_coord(entry)
+            coord3._initial_hydration_started = True
+            coord3._pending_hydration = [(CIRCUIT_VWZIO, "PrEnergyElectricHc")]
+            fake_running_task = MagicMock()
+            fake_running_task.done.return_value = False
+            coord3._hydration_task = fake_running_task
+            coord3._async_apply_scan_device_info(
+                "76",
+                detected_id="VWZ00",
+                detected_sw="0522",
+                detected_hw="5103",
+                payload_hint='MF=Vaillant;ID=VWZ00;SW=0522;HW=5103 loaded "vaillant/76.vwz.csv"',
+            )
+            self.assertEqual(coord3.active_hydraulic_circuit, CIRCUIT_VWZ)
+            self.assertIn((CIRCUIT_VWZ, "Currenterror"), coord3._pending_hydration)
+            self.assertIn(
+                (CIRCUIT_VWZ, "RunStatsHwcValveSwitches"), coord3._pending_hydration
+            )
+            # Already pending on vwzio -> not duplicated
+            self.assertNotIn(
+                (CIRCUIT_VWZ, "PrEnergyElectricHc"), coord3._pending_hydration
+            )
+            coord3._hydration_task = None
+
+            await coord2.async_unload()
+            await coord3.async_unload()
+
+        asyncio.run(_run())
+
+    def test_opt_in_outdoor_stats_polling_with_gateway_and_hmu_counter_shadowing(
+        self,
+    ) -> None:
+        """Issue #32: opt-in gateway outdoor/hydraulic polling skips controller/r9 msgs, and HMU counters don't shadow."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMU,
+            CIRCUIT_VWZIO,
+            CONF_HAS_MIGO_LINK,
+            CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_compressor_hours,
+            _get_compressor_starts,
+        )
+
+        async def _run() -> None:
+            # 1. Default (opt-in OFF) with cloud gateway present -> zero fallback polling
+            entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_NONE)
+            entry.data[CONF_HAS_MIGO_LINK] = True
+            entry.options = {CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY: False}
+            hass, coord = _make_hass_and_coord(entry)
+            coord._active_outdoor_circuit = CIRCUIT_HMU
+            coord._outdoor_b516_energy_detected = True
+
+            polled_calls: list[tuple[list[tuple[str, str]], bool]] = []
+
+            async def _fake_force_poll(
+                messages: list[tuple[str, str]], *, expand_timer_slots: bool = False
+            ) -> None:
+                polled_calls.append((list(messages), expand_timer_slots))
+
+            coord._async_force_poll_queue = _fake_force_poll  # type: ignore[method-assign]
+            hass.async_create_background_task = MagicMock(
+                side_effect=lambda coro, name=None: asyncio.create_task(coro)
+            )
+
+            with patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_track_time_interval"
+            ) as mock_track:
+                coord.async_update_options()
+                mock_track.assert_not_called()
+
+            await coord._async_run_fallback_poll(datetime.now(UTC))
+            await coord._async_run_fallback_slow_poll(datetime.now(UTC))
+            self.assertEqual(polled_calls, [])
+
+            # 2. Opt-in ON with cloud gateway present -> supplementary outdoor + hydraulic polling only
+            entry.options = {CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY: True}
+            with patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_track_time_interval",
+                return_value=MagicMock(),
+            ) as mock_track:
+                coord.async_update_options()
+                self.assertEqual(mock_track.call_count, 2)
+
+            await coord._async_run_fallback_poll(datetime.now(UTC))
+            self.assertIsNotNone(coord._hydration_task)
+            await coord._hydration_task  # type: ignore[misc]
+            self.assertEqual(len(polled_calls), 1)
+            fast_msgs, fast_expand = polled_calls[0]
+            self.assertFalse(fast_expand)
+            # Polls missing outdoor/refrigerant/energy registers
+            self.assertIn((CIRCUIT_HMU, "RunDataFan1Speed"), fast_msgs)
+            self.assertIn((CIRCUIT_HMU, "RunDataEvaporationTemp"), fast_msgs)
+            self.assertIn((CIRCUIT_HMU, "SubcoolingTemp"), fast_msgs)
+            self.assertIn((CIRCUIT_HMU, "PrEnergyElectricHc"), fast_msgs)
+            self.assertIn((CIRCUIT_VWZIO, "PrEnergyElectricHc"), fast_msgs)
+            # Never polls controller registers or eBUSd r1/r2/r9 registers in supplementary mode
+            self.assertFalse(any(c == CIRCUIT_BASS3 for c, _ in fast_msgs))
+            self.assertNotIn((CIRCUIT_HMU, "RunDataFlowTemp"), fast_msgs)
+            self.assertNotIn((CIRCUIT_HMU, "YieldHc"), fast_msgs)
+
+            await coord._async_run_fallback_slow_poll(datetime.now(UTC))
+            self.assertIsNotNone(coord._hydration_task)
+            await coord._hydration_task  # type: ignore[misc]
+            self.assertEqual(len(polled_calls), 2)
+            slow_msgs, slow_expand = polled_calls[1]
+            self.assertFalse(slow_expand)
+            self.assertIn((CIRCUIT_HMU, "RunStatsCompressorStarts"), slow_msgs)
+            self.assertIn((CIRCUIT_HMU, "RunStatsCompressorHours"), slow_msgs)
+            self.assertIn((CIRCUIT_HMU, "RunDataEEVPositionAbs"), slow_msgs)
+            self.assertIn((CIRCUIT_VWZIO, "Currenterror"), slow_msgs)
+            self.assertFalse(any(c == CIRCUIT_BASS3 for c, _ in slow_msgs))
+            self.assertNotIn((CIRCUIT_HMU, "CompressorHours"), slow_msgs)
+
+            # 3. HMU00 monotonic counter shadowing fix: stale startup RunStats* must not shadow live r9 Compressor*
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/hmu/RunStatsCompressorStarts",
+                    payload=b'{"value": {"value": 1210}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/hmu/CompressorStarts",
+                    payload=b'{"value": {"value": 1213}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/hmu/RunStatsCompressorHours",
+                    payload=b'{"value": {"value": 5272}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/hmu/CompressorHours",
+                    payload=b'{"value": {"value": 5387}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(_get_compressor_starts(coord), 1213)
+            self.assertEqual(_get_compressor_hours(coord), 5387)
 
             await coord.async_unload()
 

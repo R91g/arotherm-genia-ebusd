@@ -98,6 +98,7 @@ async def async_get_config_entry_diagnostics(
             "indoor_model": coordinator.indoor_model,
             "has_wireless_room_unit": coordinator.has_wireless_room_unit,
             "has_migo_link": coordinator.has_migo_link,
+            "poll_outdoor_stats_with_gateway": coordinator.poll_outdoor_stats_with_gateway,
             "force_dhw_boost": coordinator.force_dhw_boost,
             "dhw_boost_forced_active": coordinator.dhw_boost_forced_active,
             "active_controller_circuit": coordinator.active_controller_circuit,

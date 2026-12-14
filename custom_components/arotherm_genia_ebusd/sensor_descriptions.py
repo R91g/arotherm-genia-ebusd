@@ -128,6 +128,37 @@ def _get_vwzio_error(coord: SaunierGeniaCoordinator) -> str | None:
     return _format_currenterror_msg(coord.get_message(CIRCUIT_VWZIO, "Currenterror"))
 
 
+def _get_monotonic_outdoor_counter(
+    coord: SaunierGeniaCoordinator,
+    primary_msg: str,
+    fallback_msg: str,
+) -> int | None:
+    """Read a monotonic outdoor counter across RunStats* and HMU D-code aliases without stale shadowing."""
+    vals = [
+        val
+        for circuit, msg in (
+            (CIRCUIT_HMUX0, primary_msg),
+            (CIRCUIT_HMU, fallback_msg),
+        )
+        if (val := coord.get_int(circuit, msg, "value")) is not None
+    ]
+    return max(vals) if vals else None
+
+
+def _get_compressor_hours(coord: SaunierGeniaCoordinator) -> int | None:
+    """Return the freshest monotonic total compressor operating hours."""
+    return _get_monotonic_outdoor_counter(
+        coord, "RunStatsCompressorHours", "CompressorHours"
+    )
+
+
+def _get_compressor_starts(coord: SaunierGeniaCoordinator) -> int | None:
+    """Return the freshest monotonic total compressor start count."""
+    return _get_monotonic_outdoor_counter(
+        coord, "RunStatsCompressorStarts", "CompressorStarts"
+    )
+
+
 def _get_hwc_valve_switches(coord: SaunierGeniaCoordinator) -> int | None:
     """Read DHW 3-way valve switches (0x0bc1), with legacy RunStatsHwcStarts fallback."""
     for circuit, msg in (
@@ -1743,6 +1774,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         fallback_circuit=CIRCUIT_HMU,
         fallback_message="CompressorHours",
         fallback_field="value",
+        value_fn=_get_compressor_hours,
         native_unit_of_measurement=UnitOfTime.HOURS,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -1759,6 +1791,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         fallback_circuit=CIRCUIT_HMU,
         fallback_message="CompressorStarts",
         fallback_field="value",
+        value_fn=_get_compressor_starts,
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
         is_integer=True,

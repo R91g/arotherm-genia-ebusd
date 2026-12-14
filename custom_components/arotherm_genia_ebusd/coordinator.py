@@ -66,6 +66,7 @@ from .const import (
     CONF_MANUFACTURER,
     CONF_MQTT_PREFIX,
     CONF_OUTDOOR_MODEL,
+    CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
     CONTROLLER_CIRCUITS,
     CSV_INSTALL_ONE_LINER,
     CSV_REPAIR_ISSUES,
@@ -89,6 +90,7 @@ from .const import (
     DEFAULT_MAX_TIMER_SLOTS,
     DEFAULT_MQTT_PREFIX,
     DEFAULT_OUTDOOR_MODEL,
+    DEFAULT_POLL_OUTDOOR_STATS_WITH_GATEWAY,
     DEFAULT_QUICK_VETO_BOOST_DELTA,
     DEFAULT_QUICK_VETO_DURATION,
     DEVICE_CLIMATE_CONTROLLER,
@@ -819,10 +821,20 @@ class SaunierGeniaCoordinator:
 
     @property
     def fallback_poll_interval(self) -> int:
-        """Return fallback poll interval in seconds when has_migo_link is False."""
+        """Return fallback poll interval in seconds when fallback/supplementary polling is active."""
         return int(
             self.entry.options.get(
                 CONF_FALLBACK_POLL_INTERVAL, DEFAULT_FALLBACK_POLL_INTERVAL
+            )
+        )
+
+    @property
+    def poll_outdoor_stats_with_gateway(self) -> bool:
+        """Return True when opt-in supplementary outdoor/hydraulic polling is enabled alongside a cloud gateway."""
+        return bool(
+            self.entry.options.get(
+                CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+                DEFAULT_POLL_OUTDOOR_STATS_WITH_GATEWAY,
             )
         )
 
@@ -1791,13 +1803,20 @@ class SaunierGeniaCoordinator:
             self._fallback_slow_poll_unsub()
             self._fallback_slow_poll_unsub = None
 
-        if not self.has_migo_link:
+        if not self.has_migo_link or self.poll_outdoor_stats_with_gateway:
             interval = max(60, self.fallback_poll_interval)
-            _LOGGER.info(
-                "MiGo Link (f1) disabled; enabling fast fallback MQTT /get polling every %ds and hourly slow sync (%ds)",
-                interval,
-                FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
-            )
+            if not self.has_migo_link:
+                _LOGGER.info(
+                    "MiGo Link (f1) disabled; enabling fast fallback MQTT /get polling every %ds and hourly slow sync (%ds)",
+                    interval,
+                    FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
+                )
+            else:
+                _LOGGER.info(
+                    "Cloud gateway active with opt-in outdoor/hydraulic polling; polling missing outdoor/hydraulic registers every %ds and slow stats hourly (%ds)",
+                    interval,
+                    FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
+                )
             self._fallback_poll_unsub = async_track_time_interval(
                 self.hass,
                 self._async_run_fallback_poll,
@@ -2172,6 +2191,7 @@ class SaunierGeniaCoordinator:
 
         # Dynamic aliasing for hydraulic interface circuits (vwzio <-> vwz <-> vwz00)
         if circuit_key in HYDRAULIC_CIRCUITS:
+            old_hydraulic = self._active_hydraulic_circuit
             self._active_hydraulic_circuit = circuit_key
             for alt_circuit in HYDRAULIC_CIRCUITS:
                 if alt_circuit != circuit_key:
@@ -2194,6 +2214,8 @@ class SaunierGeniaCoordinator:
                         self._async_notify_message_listeners(
                             alt_circuit, canonical_alias
                         )
+            if old_hydraulic != circuit_key:
+                self._async_on_hydraulic_circuit_changed(circuit_key)
 
         # Dynamic aliasing for climate controller circuits (bass3 <-> basv3 <-> ctlv2 <-> ctlv3 <-> 720)
         if circuit_key in CONTROLLER_CIRCUITS:
@@ -3972,6 +3994,53 @@ class SaunierGeniaCoordinator:
             self._async_recalculate_thermodynamics()
 
     @callback
+    def _async_on_hydraulic_circuit_changed(self, new_circuit: str) -> None:
+        """Re-hydrate missing hydraulic registers when active circuit switches (e.g. vwzio -> vwz)."""
+        if self._unloaded:
+            return
+        candidate_messages: list[str] = list(
+            dict.fromkeys(
+                [
+                    *(
+                        m
+                        for c, m in ESSENTIAL_HYDRATION_MESSAGES
+                        if c in HYDRAULIC_CIRCUITS
+                    ),
+                    *(
+                        m
+                        for c, m in FALLBACK_SLOW_VWZIO_MESSAGES
+                        if c in HYDRAULIC_CIRCUITS
+                    ),
+                    *(
+                        m
+                        for c, m in self._optional_poll_counts
+                        if c in HYDRAULIC_CIRCUITS
+                    ),
+                ]
+            )
+        )
+        pending_msgs = {
+            m for c, m in self._pending_hydration if c in HYDRAULIC_CIRCUITS
+        }
+        missing_hydraulic = [
+            (new_circuit, m)
+            for m in candidate_messages
+            if not self.has_message(new_circuit, m)
+            and m not in pending_msgs
+            and self._unsupported_msg_key(new_circuit, m)
+            not in self._unsupported_bus_messages
+        ]
+        if not missing_hydraulic:
+            return
+        if self._hydration_task is not None and not self._hydration_task.done():
+            self._pending_hydration.extend(missing_hydraulic)
+        elif self._initial_hydration_started:
+            self._hydration_task = self.hass.async_create_background_task(
+                self._async_run_hydration_queue(missing_hydraulic),
+                name=f"{self.entry.domain}_hydraulic_late_hydration",
+            )
+
+    @callback
     def _async_start_initial_hydration(self, _now: datetime) -> None:
         """Start background task to hydrate missing messages after retained wait."""
         self._hydration_timer_unsub = None
@@ -4162,44 +4231,65 @@ class SaunierGeniaCoordinator:
         self._async_verify_custom_csv_after_hydration()
 
     async def _async_run_fallback_poll(self, _now: datetime) -> None:
-        """Periodic fast fallback poll for dynamic telemetry when has_migo_link is False."""
-        if self.has_migo_link:
+        """Periodic fast fallback poll (full when no gateway, or outdoor/hydraulic-only when opt-in with gateway)."""
+        supplementary_gateway_mode = self.has_migo_link
+        if supplementary_gateway_mode and not self.poll_outdoor_stats_with_gateway:
             return
         if self._hydration_task is not None and not self._hydration_task.done():
             return
         # Poll dynamic operational states, live thermodynamics & energy counters with gentle spacing
         if self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
-            fallback_energy_messages: list[tuple[str, str]] = [
-                (CIRCUIT_HMU, "HMUStatusCode"),
-                (CIRCUIT_HMU, "StateCompressor"),
-                (CIRCUIT_HMU, "RunDataCompressorSpeed"),
-                (CIRCUIT_HMU, "PowerStatus"),
-                (CIRCUIT_HMU, "RunDataElectricPowerConsumption"),
-                (CIRCUIT_HMU, "RunDataFlowRate"),
-                (CIRCUIT_HMU, "RunDataFlowTemp"),
-                (CIRCUIT_HMU, "RunDataReturnTemp"),
-                (CIRCUIT_HMU, "RunDataFlowTempDesired"),
-                (CIRCUIT_HMU, "RunDataHeatOutput"),
-                (CIRCUIT_HMU, "RunDataCondensationTemp"),
-                (CIRCUIT_HMU, "RunDataCondensateTemp"),
-                (CIRCUIT_HMU, "RunDataEvaporationTemp"),
-                (CIRCUIT_HMU, "RunDataSuperheat"),
-                (CIRCUIT_HMU, "SubcoolingTemp"),
-                (CIRCUIT_HMU, "YieldHc"),
-                (CIRCUIT_HMU, "YieldHwc"),
-                (CIRCUIT_HMU, "YieldCooling"),
-                (CIRCUIT_HMU, "CopHc"),
-                (CIRCUIT_HMU, "CopHwc"),
-                (CIRCUIT_HMU, "CopCooling"),
-                (CIRCUIT_HMU, "TotalEnergyUsage"),
-                (CIRCUIT_HMU, "FlowPressure"),
-                (CIRCUIT_HMU, "EnergyIntegral"),
-                (CIRCUIT_VWZIO, "PowerStatus"),
-                (CIRCUIT_VWZIO, "PrEnergyElectricHc"),
-                (CIRCUIT_VWZIO, "PrEnergyElectricHwc"),
-                (CIRCUIT_VWZIO, "PrEnergyThermalHc"),
-                (CIRCUIT_VWZIO, "PrEnergyThermalHwc"),
-            ]
+            if supplementary_gateway_mode:
+                # Skip registers already polled by eBUSd r1/r2/r9 in 08.hmu.HW5103.csv
+                fallback_energy_messages: list[tuple[str, str]] = [
+                    (CIRCUIT_HMU, "RunDataCompressorSpeed"),
+                    (CIRCUIT_HMU, "RunDataFan1Speed"),
+                    (CIRCUIT_HMU, "RunDataHeatOutput"),
+                    (CIRCUIT_HMU, "RunDataCondensationTemp"),
+                    (CIRCUIT_HMU, "RunDataCondensateTemp"),
+                    (CIRCUIT_HMU, "RunDataEvaporationTemp"),
+                    (CIRCUIT_HMU, "RunDataSuperheat"),
+                    (CIRCUIT_HMU, "SubcoolingTemp"),
+                    (CIRCUIT_HMU, "FlowPressure"),
+                    (CIRCUIT_VWZIO, "PowerStatus"),
+                    (CIRCUIT_VWZIO, "PrEnergyElectricHc"),
+                    (CIRCUIT_VWZIO, "PrEnergyElectricHwc"),
+                    (CIRCUIT_VWZIO, "PrEnergyThermalHc"),
+                    (CIRCUIT_VWZIO, "PrEnergyThermalHwc"),
+                ]
+            else:
+                fallback_energy_messages = [
+                    (CIRCUIT_HMU, "HMUStatusCode"),
+                    (CIRCUIT_HMU, "StateCompressor"),
+                    (CIRCUIT_HMU, "RunDataCompressorSpeed"),
+                    (CIRCUIT_HMU, "RunDataFan1Speed"),
+                    (CIRCUIT_HMU, "PowerStatus"),
+                    (CIRCUIT_HMU, "RunDataElectricPowerConsumption"),
+                    (CIRCUIT_HMU, "RunDataFlowRate"),
+                    (CIRCUIT_HMU, "RunDataFlowTemp"),
+                    (CIRCUIT_HMU, "RunDataReturnTemp"),
+                    (CIRCUIT_HMU, "RunDataFlowTempDesired"),
+                    (CIRCUIT_HMU, "RunDataHeatOutput"),
+                    (CIRCUIT_HMU, "RunDataCondensationTemp"),
+                    (CIRCUIT_HMU, "RunDataCondensateTemp"),
+                    (CIRCUIT_HMU, "RunDataEvaporationTemp"),
+                    (CIRCUIT_HMU, "RunDataSuperheat"),
+                    (CIRCUIT_HMU, "SubcoolingTemp"),
+                    (CIRCUIT_HMU, "YieldHc"),
+                    (CIRCUIT_HMU, "YieldHwc"),
+                    (CIRCUIT_HMU, "YieldCooling"),
+                    (CIRCUIT_HMU, "CopHc"),
+                    (CIRCUIT_HMU, "CopHwc"),
+                    (CIRCUIT_HMU, "CopCooling"),
+                    (CIRCUIT_HMU, "TotalEnergyUsage"),
+                    (CIRCUIT_HMU, "FlowPressure"),
+                    (CIRCUIT_HMU, "EnergyIntegral"),
+                    (CIRCUIT_VWZIO, "PowerStatus"),
+                    (CIRCUIT_VWZIO, "PrEnergyElectricHc"),
+                    (CIRCUIT_VWZIO, "PrEnergyElectricHwc"),
+                    (CIRCUIT_VWZIO, "PrEnergyThermalHc"),
+                    (CIRCUIT_VWZIO, "PrEnergyThermalHwc"),
+                ]
             if not self._is_hmu_flow_pressure_supported():
                 fallback_energy_messages = [
                     item
@@ -4211,57 +4301,94 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMU, m) for m in OUTDOOR_B516_ENERGY_MESSAGES
                 )
         else:
-            fallback_energy_messages = [
-                (CIRCUIT_HMUX0, "HMUStatusCode"),
-                (CIRCUIT_HMUX0, "StateCompressor"),
-                (CIRCUIT_HMUX0, "RunDataCompressorSpeed"),
-                (CIRCUIT_HMUX0, "PowerStatus"),
-                (CIRCUIT_HMUX0, "RunDataElectricPowerConsumption"),
-                (CIRCUIT_HMUX0, "RunDataFlowRate"),
-                (CIRCUIT_HMUX0, "RunDataFlowTemp"),
-                (CIRCUIT_HMUX0, "RunDataReturnTemp"),
-                (CIRCUIT_HMUX0, "RunDataFlowTempDesired"),
-                (CIRCUIT_HMUX0, "RunDataHeatOutput"),
-                (CIRCUIT_HMUX0, "RunDataEnergyIntegral"),
-                (CIRCUIT_HMUX0, "RunDataCondensationTemp"),
-                (CIRCUIT_HMUX0, "RunDataCondensateTemp"),
-                (CIRCUIT_HMUX0, "RunDataEvaporationTemp"),
-                (CIRCUIT_HMUX0, "RunDataSuperheat"),
-                (CIRCUIT_HMUX0, "PrEnergyElectricHc"),
-                (CIRCUIT_HMUX0, "PrEnergyElectricHwc"),
-                (CIRCUIT_HMUX0, "PrEnergyElectricCool"),
-                (CIRCUIT_HMUX0, "PrEnergyThermalHc"),
-                (CIRCUIT_HMUX0, "PrEnergyThermalHwc"),
-                (CIRCUIT_HMUX0, "PrEnergyThermalCool"),
-                (CIRCUIT_HMUX0, "PrEnergyEnvYieldHc"),
-                (CIRCUIT_HMUX0, "PrEnergyEnvYieldHwc"),
-                (CIRCUIT_HMUX0, "PrEnergyEnvYieldCool"),
-                (CIRCUIT_VWZIO, "PowerStatus"),
-                (CIRCUIT_VWZIO, "PrEnergyElectricHc"),
-                (CIRCUIT_VWZIO, "PrEnergyElectricHwc"),
-                (CIRCUIT_VWZIO, "PrEnergyThermalHc"),
-                (CIRCUIT_VWZIO, "PrEnergyThermalHwc"),
-            ]
-        core_messages = list(
-            dict.fromkeys([*FALLBACK_FAST_BASS3_MESSAGES, *fallback_energy_messages])
-        )
-        for zone_num in range(2, self.heating_circuits + 1):
-            for item in build_zone_fallback_fast_messages(zone_num):
-                if item not in core_messages:
-                    core_messages.append(item)
-        if self.has_vr70:
-            core_messages.append((CIRCUIT_VR70, "SensorData"))
-        elif self.has_vr71:
-            core_messages.append((CIRCUIT_VR71, "SensorData1"))
-            core_messages.append((CIRCUIT_VR71, "SensorData2"))
+            if supplementary_gateway_mode:
+                # Skip registers already polled by eBUSd r1/r2/r9 in 08.hmux0.csv
+                fallback_energy_messages = [
+                    (CIRCUIT_HMUX0, "HMUStatusCode"),
+                    (CIRCUIT_HMUX0, "RunDataCompressorSpeed"),
+                    (CIRCUIT_HMUX0, "RunDataFan1Speed"),
+                    (CIRCUIT_HMUX0, "PowerStatus"),
+                    (CIRCUIT_HMUX0, "RunDataHeatOutput"),
+                    (CIRCUIT_HMUX0, "RunDataEnergyIntegral"),
+                    (CIRCUIT_HMUX0, "RunDataCondensationTemp"),
+                    (CIRCUIT_HMUX0, "RunDataCondensateTemp"),
+                    (CIRCUIT_HMUX0, "RunDataEvaporationTemp"),
+                    (CIRCUIT_HMUX0, "RunDataSuperheat"),
+                    (CIRCUIT_HMUX0, "SubcoolingTemp"),
+                    (CIRCUIT_HMUX0, "PrEnergyElectricHc"),
+                    (CIRCUIT_HMUX0, "PrEnergyElectricHwc"),
+                    (CIRCUIT_HMUX0, "PrEnergyElectricCool"),
+                    (CIRCUIT_HMUX0, "PrEnergyThermalHc"),
+                    (CIRCUIT_HMUX0, "PrEnergyThermalHwc"),
+                    (CIRCUIT_HMUX0, "PrEnergyThermalCool"),
+                    (CIRCUIT_HMUX0, "PrEnergyEnvYieldHc"),
+                    (CIRCUIT_HMUX0, "PrEnergyEnvYieldHwc"),
+                    (CIRCUIT_HMUX0, "PrEnergyEnvYieldCool"),
+                    (CIRCUIT_VWZIO, "PowerStatus"),
+                    (CIRCUIT_VWZIO, "PrEnergyElectricHc"),
+                    (CIRCUIT_VWZIO, "PrEnergyElectricHwc"),
+                    (CIRCUIT_VWZIO, "PrEnergyThermalHc"),
+                    (CIRCUIT_VWZIO, "PrEnergyThermalHwc"),
+                ]
+            else:
+                fallback_energy_messages = [
+                    (CIRCUIT_HMUX0, "HMUStatusCode"),
+                    (CIRCUIT_HMUX0, "StateCompressor"),
+                    (CIRCUIT_HMUX0, "RunDataCompressorSpeed"),
+                    (CIRCUIT_HMUX0, "RunDataFan1Speed"),
+                    (CIRCUIT_HMUX0, "PowerStatus"),
+                    (CIRCUIT_HMUX0, "RunDataElectricPowerConsumption"),
+                    (CIRCUIT_HMUX0, "RunDataFlowRate"),
+                    (CIRCUIT_HMUX0, "RunDataFlowTemp"),
+                    (CIRCUIT_HMUX0, "RunDataReturnTemp"),
+                    (CIRCUIT_HMUX0, "RunDataFlowTempDesired"),
+                    (CIRCUIT_HMUX0, "RunDataHeatOutput"),
+                    (CIRCUIT_HMUX0, "RunDataEnergyIntegral"),
+                    (CIRCUIT_HMUX0, "RunDataCondensationTemp"),
+                    (CIRCUIT_HMUX0, "RunDataCondensateTemp"),
+                    (CIRCUIT_HMUX0, "RunDataEvaporationTemp"),
+                    (CIRCUIT_HMUX0, "RunDataSuperheat"),
+                    (CIRCUIT_HMUX0, "PrEnergyElectricHc"),
+                    (CIRCUIT_HMUX0, "PrEnergyElectricHwc"),
+                    (CIRCUIT_HMUX0, "PrEnergyElectricCool"),
+                    (CIRCUIT_HMUX0, "PrEnergyThermalHc"),
+                    (CIRCUIT_HMUX0, "PrEnergyThermalHwc"),
+                    (CIRCUIT_HMUX0, "PrEnergyThermalCool"),
+                    (CIRCUIT_HMUX0, "PrEnergyEnvYieldHc"),
+                    (CIRCUIT_HMUX0, "PrEnergyEnvYieldHwc"),
+                    (CIRCUIT_HMUX0, "PrEnergyEnvYieldCool"),
+                    (CIRCUIT_VWZIO, "PowerStatus"),
+                    (CIRCUIT_VWZIO, "PrEnergyElectricHc"),
+                    (CIRCUIT_VWZIO, "PrEnergyElectricHwc"),
+                    (CIRCUIT_VWZIO, "PrEnergyThermalHc"),
+                    (CIRCUIT_VWZIO, "PrEnergyThermalHwc"),
+                ]
+        if supplementary_gateway_mode:
+            core_messages = list(dict.fromkeys(fallback_energy_messages))
+        else:
+            core_messages = list(
+                dict.fromkeys(
+                    [*FALLBACK_FAST_BASS3_MESSAGES, *fallback_energy_messages]
+                )
+            )
+            for zone_num in range(2, self.heating_circuits + 1):
+                for item in build_zone_fallback_fast_messages(zone_num):
+                    if item not in core_messages:
+                        core_messages.append(item)
+            if self.has_vr70:
+                core_messages.append((CIRCUIT_VR70, "SensorData"))
+            elif self.has_vr71:
+                core_messages.append((CIRCUIT_VR71, "SensorData1"))
+                core_messages.append((CIRCUIT_VR71, "SensorData2"))
         self._hydration_task = self.hass.async_create_background_task(
             self._async_force_poll_queue(core_messages),
             name=f"{self.entry.domain}_fallback_poll",
         )
 
     async def _async_run_fallback_slow_poll(self, _now: datetime) -> None:
-        """Hourly MiGo-style fallback poll for config, stats, and weekly timers when has_migo_link is False."""
-        if self.has_migo_link:
+        """Hourly slow poll (full when no gateway, or outdoor/hydraulic stats-only when opt-in with gateway)."""
+        supplementary_gateway_mode = self.has_migo_link
+        if supplementary_gateway_mode and not self.poll_outdoor_stats_with_gateway:
             return
         if self._hydration_task is not None and not self._hydration_task.done():
             return
@@ -4274,14 +4401,18 @@ class SaunierGeniaCoordinator:
             (outdoor_circuit, msg)
             for msg in FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES
             if not (outdoor_circuit == CIRCUIT_HMU and msg in HMUX0_EXCLUSIVE_MESSAGES)
+            and not (
+                supplementary_gateway_mode and msg == "CompressorSilentOperationLevel"
+            )
         ]
         if outdoor_circuit == CIRCUIT_HMU:
-            slow_outdoor.extend(
-                [
-                    (CIRCUIT_HMU, "CompressorHours"),
-                    (CIRCUIT_HMU, "CompressorStarts"),
-                ]
-            )
+            if not supplementary_gateway_mode:
+                slow_outdoor.extend(
+                    [
+                        (CIRCUIT_HMU, "CompressorHours"),
+                        (CIRCUIT_HMU, "CompressorStarts"),
+                    ]
+                )
             if self._is_hmu_flow_pressure_supported():
                 slow_outdoor.extend(
                     [
@@ -4290,26 +4421,35 @@ class SaunierGeniaCoordinator:
                         (CIRCUIT_HMU, "CompressorCool"),
                     ]
                 )
-        slow_messages = list(
-            dict.fromkeys(
-                [
-                    *FALLBACK_SLOW_BASS3_MESSAGES,
-                    *slow_outdoor,
-                    *FALLBACK_SLOW_VWZIO_MESSAGES,
-                    *self._collect_active_timer_slot_messages(only_if_missing=False),
-                ]
+        if supplementary_gateway_mode:
+            slow_messages = list(
+                dict.fromkeys([*slow_outdoor, *FALLBACK_SLOW_VWZIO_MESSAGES])
             )
-        )
-        for zone_num in range(2, self.heating_circuits + 1):
-            for item in build_zone_fallback_slow_messages(zone_num):
-                if item not in slow_messages:
-                    slow_messages.append(item)
-        if self.has_vr70:
-            slow_messages.append((CIRCUIT_VR70, "Currenterror"))
-        elif self.has_vr71:
-            slow_messages.append((CIRCUIT_VR71, "Currenterror"))
+        else:
+            slow_messages = list(
+                dict.fromkeys(
+                    [
+                        *FALLBACK_SLOW_BASS3_MESSAGES,
+                        *slow_outdoor,
+                        *FALLBACK_SLOW_VWZIO_MESSAGES,
+                        *self._collect_active_timer_slot_messages(
+                            only_if_missing=False
+                        ),
+                    ]
+                )
+            )
+            for zone_num in range(2, self.heating_circuits + 1):
+                for item in build_zone_fallback_slow_messages(zone_num):
+                    if item not in slow_messages:
+                        slow_messages.append(item)
+            if self.has_vr70:
+                slow_messages.append((CIRCUIT_VR70, "Currenterror"))
+            elif self.has_vr71:
+                slow_messages.append((CIRCUIT_VR71, "Currenterror"))
         self._hydration_task = self.hass.async_create_background_task(
-            self._async_force_poll_queue(slow_messages, expand_timer_slots=True),
+            self._async_force_poll_queue(
+                slow_messages, expand_timer_slots=not supplementary_gateway_mode
+            ),
             name=f"{self.entry.domain}_fallback_slow_poll",
         )
 
@@ -8115,6 +8255,7 @@ class SaunierGeniaCoordinator:
                     CIRCUIT_VWZIO,
                 )
                 self._active_hydraulic_circuit = CIRCUIT_VWZIO
+                self._async_on_hydraulic_circuit_changed(CIRCUIT_VWZIO)
             elif "VWZ" in hint_upper and "VWZIO" not in hint_upper:
                 target_hyd = CIRCUIT_VWZ00 if "76.VWZ00" in hint_upper else CIRCUIT_VWZ
                 if self._active_hydraulic_circuit != target_hyd:
@@ -8124,6 +8265,7 @@ class SaunierGeniaCoordinator:
                         target_hyd,
                     )
                     self._active_hydraulic_circuit = target_hyd
+                    self._async_on_hydraulic_circuit_changed(target_hyd)
 
         # Update cache and notify Device Registry if any property changed
         target_dict = self._device_versions.setdefault(device_key, {})

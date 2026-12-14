@@ -181,7 +181,7 @@ class TestNumberPlatform(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.assertEqual(
-            silent_entity.device_info["identifiers"],
+            silent_entity.device_info.identifiers,
             {(DOMAIN, f"{self.entry.entry_id}_{DEVICE_OUTDOOR_UNIT}")},
         )
 

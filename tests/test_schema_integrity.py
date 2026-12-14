@@ -599,15 +599,24 @@ class TestSchemaIntegrity(unittest.TestCase):
         self.assertTrue(os.path.exists(vwz_path), "76.vwzio.csv missing")
         self.assertTrue(os.path.exists(vwz_hw_path), "76.vwzio.HW0504.csv missing")
         self.assertTrue(os.path.exists(vwz_generic_path), "76.vwz.csv missing")
-        with (
-            open(vwz_path, "rb") as fp_io,
-            open(vwz_generic_path, "rb") as fp_gen,
-        ):
-            self.assertEqual(
-                fp_io.read(),
-                fp_gen.read(),
-                "76.vwz.csv must stay byte-for-byte identical to 76.vwzio.csv",
-            )
+        with open(vwz_generic_path, "rb") as fp_gen:
+            vwz_gen_bytes = fp_gen.read()
+        self.assertNotIn(
+            b"\r\n",
+            vwz_gen_bytes,
+            "76.vwz.csv must use Unix LF line endings",
+        )
+        vwz_gen_text = vwz_gen_bytes.decode("utf-8")
+        self.assertIn(
+            ",secondary_pump_status,,UCH,",
+            vwz_gen_text,
+            "76.vwz.csv must decode b512,0f byte 2 as secondary_pump_status (not sg_ready_status)",
+        )
+        self.assertNotIn(
+            "sg_ready_status",
+            vwz_gen_text,
+            "76.vwz.csv must not map VWZ00 pump mode echo byte as sg_ready_status",
+        )
 
         def _parse_msgs(path: str) -> dict[str, tuple[str, str]]:
             msgs: dict[str, tuple[str, str]] = {}
@@ -621,6 +630,12 @@ class TestSchemaIntegrity(unittest.TestCase):
 
         vwz_5103 = _parse_msgs(vwz_path)
         vwz_0504 = _parse_msgs(vwz_hw_path)
+        vwz_generic = _parse_msgs(vwz_generic_path)
+        self.assertEqual(
+            vwz_generic,
+            vwz_5103,
+            "76.vwz.csv must keep exact message/address parity with 76.vwzio.csv",
+        )
 
         required_msgs = {
             "SetMode",

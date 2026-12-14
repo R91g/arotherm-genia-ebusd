@@ -454,10 +454,14 @@ def _async_cleanup_unconfigured_hardware_registry(
         else:
             dev_info = build_device_info(coordinator, DEVICE_MIXER_MODULE)
             update_kwargs: dict[str, Any] = {}
-            new_model = dev_info.get("model")
+            new_model = (
+                dev_info.model if hasattr(dev_info, "model") else dev_info.get("model")
+            )
             if new_model and new_model != mixer_device.model:
                 update_kwargs["model"] = new_model
-            new_name = dev_info.get("name")
+            new_name = (
+                dev_info.name if hasattr(dev_info, "name") else dev_info.get("name")
+            )
             if (
                 mixer_device.name_by_user is None
                 and new_name

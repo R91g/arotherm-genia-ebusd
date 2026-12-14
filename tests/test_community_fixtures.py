@@ -174,6 +174,13 @@ class TestCommunityFixtures(unittest.TestCase):
                         self.assertEqual(coord.active_controller_circuit, "ctlv2")
                         self.assertEqual(coord.active_outdoor_circuit, "hmu")
                         self.assertEqual(climate.current_humidity, 34)
+                    elif (
+                        fixture_name
+                        == "vaillant_arotherm_plus_75_6_meh97_6_ctlv3_drag0n141.json"
+                    ):
+                        self.assertEqual(coord.active_controller_circuit, "ctlv3")
+                        self.assertEqual(coord.active_outdoor_circuit, "hmu")
+                        self.assertEqual(climate.current_humidity, 24)
 
                     water_heater = SaunierGeniaWaterHeater(coord)
                     self.assertTrue(water_heater.available)
@@ -364,6 +371,73 @@ class TestCommunityFixtures(unittest.TestCase):
         self.assertEqual(SaunierGeniaSensor(coord, vr70_s1).native_value, 14.69)
         self.assertIsNone(SaunierGeniaSensor(coord, vr70_s3).native_value)
         self.assertEqual(SaunierGeniaSensor(coord, vr70_s6).native_value, 18.62)
+
+    def test_drag0n141_arotherm_plus_75_6_ctlv3_fixture_telemetry(self) -> None:
+        """Verify HMU00 SW=0905, CTLV3 SW=0808, VWZ MEH 97/6, and active heating telemetry from Issue #32."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CALC_GLOBAL_EFFICIENCY,
+            CALC_HC_COP,
+            CALC_HWC_COP,
+            CALC_LIVE_COP,
+            CONF_HAS_MIGO_LINK,
+            MANUFACTURER_VAILLANT,
+        )
+
+        fixture_path = os.path.join(
+            self.fixtures_dir,
+            "vaillant_arotherm_plus_75_6_meh97_6_ctlv3_drag0n141.json",
+        )
+        self.assertTrue(os.path.isfile(fixture_path))
+        with open(fixture_path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+
+        entry = MagicMock()
+        entry.entry_id = data["entry_id"]
+        entry.data = {
+            CONF_MQTT_PREFIX: data.get("mqtt_prefix", "ebusd"),
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: data["outdoor_model"],
+            CONF_INDOOR_MODEL: data["indoor_model"],
+            CONF_HAS_MIGO_LINK: True,
+        }
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+        coord._active_outdoor_circuit = data["active_outdoor_circuit"]
+        coord._active_controller_circuit = data["active_controller_circuit"]
+
+        for circuit, messages in data["values"].items():
+            c_key = circuit.lower()
+            target_circuits = [c_key]
+            if c_key in CONTROLLER_CIRCUITS:
+                target_circuits = list(CONTROLLER_CIRCUITS)
+            elif c_key in OUTDOOR_CIRCUITS:
+                target_circuits = list(OUTDOOR_CIRCUITS)
+            for msg_name, payload in messages.items():
+                for circ in target_circuits:
+                    coord._canonical_names[(circ, msg_name.lower())] = msg_name
+                    coord._state[(circ, msg_name)] = payload
+
+        coord._last_telemetry_time = 1000000000.0
+        coord._async_recalculate_thermodynamics()
+
+        self.assertEqual(coord.outdoor_model, "aroTHERM plus VWL 75/6 A 230V")
+        self.assertEqual(coord.indoor_model, "VWZ MEH 97/6")
+        self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_DELTA_T), 3.26)
+        self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_THERMAL_POWER), 3988.5)
+        self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_LIVE_COP), 5.5)
+        self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_HC_COP), 4.07)
+        self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_HWC_COP), 3.47)
+        self.assertEqual(coord.get_float(CALC_CIRCUIT, CALC_GLOBAL_EFFICIENCY), 4.02)
+
+        starts_desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "stats_compressor_starts"
+        )
+        hours_desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "stats_compressor_hours"
+        )
+        self.assertEqual(SaunierGeniaSensor(coord, starts_desc).native_value, 1213)
+        self.assertEqual(SaunierGeniaSensor(coord, hours_desc).native_value, 5387)
 
 
 if __name__ == "__main__":

@@ -1108,8 +1108,8 @@ class TestSensorRegistry(unittest.TestCase):
 
         # 3. Verify DeviceInfo for VR 70
         dev_info = build_device_info(coord, DEVICE_MIXER_MODULE)
-        self.assertEqual(dev_info["name"], "VR 70 (Mixer / Expansion Module)")
-        self.assertIn("52.vr_70", dev_info["model"])
+        self.assertEqual(dev_info.name, "VR 70 (Mixer / Expansion Module)")
+        self.assertIn("52.vr_70", dev_info.model or "")
 
         # 4. Feed live solar/mixer telemetry matching @rmalbrecht's VR 70 + MC1
         coord._state[(CIRCUIT_VR70, "SensorData")] = {

@@ -3,6 +3,7 @@ type,circuit,level,name,comment,qq,zz,pbsb,id,*name,part,type,divisor/values,uni
 *w,
 *u,
 *uw,
+*[id_sw],scan,,,,SW
 
 # ==============================================================================
 # 1. GENERAL PARAMETERS, HYDRAULICS, AND ENERGY TELEMETRY (BASS3)
@@ -64,7 +65,7 @@ r;u,,,BivalencePointHwc,bivalence point hot water,,,b524,020000000100,ign,,IGN:4
 w,,,BivalencePointHwc,bivalence point hot water,,,b524,020100000100,value,,EXP,,°C,bivalence point for hot water
 r;u,,,AlternativePoint,alternative point heating,,,b524,020000002200,ign,,IGN:4,,,,value,,EXP,,°C,alternative point threshold temperature
 w,,,AlternativePoint,alternative point heating,,,b524,020100002200,value,,EXP,,°C,alternative point threshold temperature
-r;u,,,Unknown04,unknown register 04 (uninstalled),,,b524,020000000400,data,,HEX:4,,,
+r;u,,,Unknown04,unknown register 04 (uninstalled),,,b524,020000000400,data,,HEX,,,
 r;u,,,SolarStorageTempBottom,solar storage temperature bottom,,,b524,020000006700,ign,,IGN:4,,,,value,,EXP,,°C,"solar temperature sensor, bottom"
 r;u,,,SolarStorageTempTop,solar storage temperature top,,,b524,020000006800,ign,,IGN:4,,,,value,,EXP,,°C,"solar temperature sensor, top"
 # Solar thermal circuit & FM5 / VR 70/71 configuration (on-demand r;u / passive — zero auto-polling)
@@ -181,7 +182,7 @@ w,,,Z1Shortname,short name zone 1,,,b524,020103001600,value,,STR:6,,,short name 
 r;u,,,Z1Name1,zone 1 label (first part),,,b524,020003001700,ign,,IGN:4,,,,value,,STR:5,,,name of zone 1
 w,,,Z1Name1,zone 1 label (first part),,,b524,020103001700,value,,STR:5,,,name of zone 1
 r;u,,,Z1Status,zone 1 status,,,b524,020003001b00,ign,,IGN:4,,,,value,,UIN,0=auto;1=ventilation;4=veto;7=holidayaway;9=load;10=off,,
-r;u,,,Z1HeatingState,zone 1 heating demand state,,,b524,020003002c00,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,heating demand status
+[id_sw>=200]r;u,,,Z1HeatingState,zone 1 heating demand state,,,b524,020003002c00,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,heating demand status
 r;u,,,Z1ManualTemp,manual heating setpoint zone 1,,,b524,020003002200,ign,,IGN:4,,,,value,,EXP,,°C,temperature
 w,,,Z1ManualTemp,manual heating setpoint zone 1,,,b524,020103002200,value,,EXP,,°C,temperature
 r;u,,,Z1CoolingManualTemp,manual cooling setpoint zone 1,,,b524,020003002300,ign,,IGN:4,,,,value,,EXP,,°C,desired cooling manual setpoint for zone 1
@@ -256,7 +257,7 @@ w,,,Z2Shortname,short name zone 2,,,b524,020103011600,value,,STR:6,,,short name 
 r;u,,,Z2Name1,zone 2 label (first part),,,b524,020003011700,ign,,IGN:4,,,,value,,STR:5,,,name of zone 2
 w,,,Z2Name1,zone 2 label (first part),,,b524,020103011700,value,,STR:5,,,name of zone 2
 r;u,,,Z2Status,zone 2 status,,,b524,020003011b00,ign,,IGN:4,,,,value,,UIN,0=auto;1=ventilation;4=veto;7=holidayaway;9=load;10=off,,
-r;u,,,Z2HeatingState,zone 2 heating demand state,,,b524,020003012c00,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,heating demand status
+[id_sw>=200]r;u,,,Z2HeatingState,zone 2 heating demand state,,,b524,020003012c00,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,heating demand status
 r;u,,,Hc2CircuitType,CircuitType heating circuit 2,,,b524,020002010200,ign,,IGN:4,,,,mctype,,UCH,0=inactive;1=mixer;2=fixed;3=hwc;4=returnincr;5=pool,,mixer type,ign_2,,IGN:1,,,
 r;u,,,Hc2FlowTemp,FlowTemp heating circuit 2,,,b524,020002010800,ign,,IGN:4,,,,value,,EXP,,°C,current flow temperature of Hc2
 r;u,,,Hc2ActualFlowTempDesired,ActualFlowTempDesired heating circuit 2,,,b524,020002010700,ign,,IGN:4,,,,value,,EXP,,°C,current flow temperature setpoint of Hc2
@@ -325,7 +326,7 @@ w,,,Z3Shortname,short name zone 3,,,b524,020103021600,value,,STR:6,,,short name 
 r;u,,,Z3Name1,zone 3 label (first part),,,b524,020003021700,ign,,IGN:4,,,,value,,STR:5,,,name of zone 3
 w,,,Z3Name1,zone 3 label (first part),,,b524,020103021700,value,,STR:5,,,name of zone 3
 r;u,,,Z3Status,zone 3 status,,,b524,020003021b00,ign,,IGN:4,,,,value,,UIN,0=auto;1=ventilation;4=veto;7=holidayaway;9=load;10=off,,
-r;u,,,Z3HeatingState,zone 3 heating demand state,,,b524,020003022c00,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,heating demand status
+[id_sw>=200]r;u,,,Z3HeatingState,zone 3 heating demand state,,,b524,020003022c00,ign,,IGN:4,,,,value,,UCH,0=off;1=on,,heating demand status
 r;u,,,Hc3CircuitType,CircuitType heating circuit 3,,,b524,020002020200,ign,,IGN:4,,,,mctype,,UCH,0=inactive;1=mixer;2=fixed;3=hwc;4=returnincr;5=pool,,mixer type,ign_2,,IGN:1,,,
 r;u,,,Hc3FlowTemp,FlowTemp heating circuit 3,,,b524,020002020800,ign,,IGN:4,,,,value,,EXP,,°C,current flow temperature of Hc3
 r;u,,,Hc3ActualFlowTempDesired,ActualFlowTempDesired heating circuit 3,,,b524,020002020700,ign,,IGN:4,,,,value,,EXP,,°C,current flow temperature setpoint of Hc3

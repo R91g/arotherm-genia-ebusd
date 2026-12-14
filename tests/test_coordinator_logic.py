@@ -1229,9 +1229,9 @@ class TestCoordinatorLogic(unittest.TestCase):
 
         # Initial DeviceInfo check
         dev_info_initial = build_device_info(coord, DEVICE_OUTDOOR_UNIT)
-        self.assertEqual(dev_info_initial["sw_version"], "0407")
-        self.assertEqual(dev_info_initial["hw_version"], "0504")
-        self.assertIsNone(dev_info_initial.get("serial_number"))
+        self.assertEqual(dev_info_initial.sw_version, "0407")
+        self.assertEqual(dev_info_initial.hw_version, "0504")
+        self.assertIsNone(dev_info_initial.serial_number)
 
         # Helper to push mock MQTT message
         def push_mqtt(topic: str, payload: str) -> None:
@@ -1261,10 +1261,10 @@ class TestCoordinatorLogic(unittest.TestCase):
 
         # Verify updated DeviceInfo
         dev_info_outdoor = build_device_info(coord, DEVICE_OUTDOOR_UNIT)
-        self.assertEqual(dev_info_outdoor["sw_version"], "0412")
-        self.assertEqual(dev_info_outdoor["hw_version"], "0508")
+        self.assertEqual(dev_info_outdoor.sw_version, "0412")
+        self.assertEqual(dev_info_outdoor.hw_version, "0508")
         self.assertEqual(
-            dev_info_outdoor["serial_number"],
+            dev_info_outdoor.serial_number,
             "21241000201234561234567890N1",
         )
 
@@ -1286,10 +1286,10 @@ class TestCoordinatorLogic(unittest.TestCase):
             "21241100206543214321654321N2",
         )
         dev_info_hydraulic = build_device_info(coord, DEVICE_HYDRAULIC_INTERFACE)
-        self.assertEqual(dev_info_hydraulic["sw_version"], "0510")
-        self.assertEqual(dev_info_hydraulic["hw_version"], "0505")
+        self.assertEqual(dev_info_hydraulic.sw_version, "0510")
+        self.assertEqual(dev_info_hydraulic.hw_version, "0505")
         self.assertEqual(
-            dev_info_hydraulic["serial_number"],
+            dev_info_hydraulic.serial_number,
             "21241100206543214321654321N2",
         )
 
@@ -1308,10 +1308,10 @@ class TestCoordinatorLogic(unittest.TestCase):
             "21241200209876549876543210N3",
         )
         dev_info_thermostat = build_device_info(coord, DEVICE_WIRELESS_THERMOSTAT)
-        self.assertEqual(dev_info_thermostat["sw_version"], "0135")
-        self.assertEqual(dev_info_thermostat["hw_version"], "0405")
+        self.assertEqual(dev_info_thermostat.sw_version, "0135")
+        self.assertEqual(dev_info_thermostat.hw_version, "0405")
         self.assertEqual(
-            dev_info_thermostat["serial_number"],
+            dev_info_thermostat.serial_number,
             "21241200209876549876543210N3",
         )
 
@@ -1320,34 +1320,28 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertEqual(coord.get_device_sw_version(DEVICE_CLIMATE_CONTROLLER), "0712")
         self.assertEqual(coord.get_device_hw_version(DEVICE_CLIMATE_CONTROLLER), "4306")
         dev_info_controller = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
-        self.assertEqual(dev_info_controller["sw_version"], "0712")
-        self.assertEqual(dev_info_controller["hw_version"], "4306")
+        self.assertEqual(dev_info_controller.sw_version, "0712")
+        self.assertEqual(dev_info_controller.hw_version, "4306")
 
         # 6. Verify via_device_id topology mapping without deprecated via_device
-        self.assertNotIn("via_device", dev_info_controller)
-        self.assertNotIn("via_device", dev_info_hydraulic)
-        self.assertNotIn("via_device", dev_info_thermostat)
+        self.assertIsNone(dev_info_controller.via_device)
+        self.assertIsNone(dev_info_hydraulic.via_device)
+        self.assertIsNone(dev_info_thermostat.via_device)
 
         coord.set_outdoor_device_id("reg_outdoor_12345")
         dev_info_controller_linked = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
-        self.assertEqual(
-            dev_info_controller_linked.get("via_device_id"), "reg_outdoor_12345"
-        )
-        self.assertNotIn("via_device", dev_info_controller_linked)
+        self.assertEqual(dev_info_controller_linked.via_device_id, "reg_outdoor_12345")
+        self.assertIsNone(dev_info_controller_linked.via_device)
 
         dev_info_hydraulic_linked = build_device_info(coord, DEVICE_HYDRAULIC_INTERFACE)
-        self.assertEqual(
-            dev_info_hydraulic_linked.get("via_device_id"), "reg_outdoor_12345"
-        )
-        self.assertNotIn("via_device", dev_info_hydraulic_linked)
+        self.assertEqual(dev_info_hydraulic_linked.via_device_id, "reg_outdoor_12345")
+        self.assertIsNone(dev_info_hydraulic_linked.via_device)
 
         dev_info_thermostat_linked = build_device_info(
             coord, DEVICE_WIRELESS_THERMOSTAT
         )
-        self.assertEqual(
-            dev_info_thermostat_linked.get("via_device_id"), "reg_outdoor_12345"
-        )
-        self.assertNotIn("via_device", dev_info_thermostat_linked)
+        self.assertEqual(dev_info_thermostat_linked.via_device_id, "reg_outdoor_12345")
+        self.assertIsNone(dev_info_thermostat_linked.via_device)
 
         # 7. Verify HA < 2026.6 legacy via_device fallback and HA 2026.12 dataclass DeviceInfo support
         from dataclasses import dataclass
@@ -1389,10 +1383,10 @@ class TestCoordinatorLogic(unittest.TestCase):
         with patch.object(entity_mod, "_SUPPORTS_VIA_DEVICE_ID", False):
             legacy_ctrl = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
             self.assertEqual(
-                legacy_ctrl.get("via_device"),
+                legacy_ctrl.via_device,
                 (DOMAIN, f"{entry.entry_id}_{DEVICE_OUTDOOR_UNIT}"),
             )
-            self.assertNotIn("via_device_id", legacy_ctrl)
+            self.assertIsNone(legacy_ctrl.via_device_id)
 
         # HA 2026.12+: DeviceInfo is a dataclass constructed via keyword arguments
         with (
@@ -1584,7 +1578,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
         self.assertEqual(coord.active_controller_circuit, CIRCUIT_CTLV2)
         dev_info_ctlv2 = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
-        self.assertEqual(dev_info_ctlv2["model"], "sensoCOMFORT VRC 720 (CTLV2)")
+        self.assertEqual(dev_info_ctlv2.model, "sensoCOMFORT VRC 720 (CTLV2)")
 
         # Ingestion on ctlv2 aliases across all controller circuits
         callback_called = False
@@ -1605,7 +1599,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         push_mqtt("ebusd/scan.15", "Vaillant;CTLV3;0618;1104")
         self.assertEqual(coord.active_controller_circuit, CIRCUIT_CTLV3)
         dev_info_ctlv3 = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
-        self.assertEqual(dev_info_ctlv3["model"], "sensoCOMFORT VRC 720 (CTLV3)")
+        self.assertEqual(dev_info_ctlv3.model, "sensoCOMFORT VRC 720 (CTLV3)")
 
         # 3. Passive detection, DeviceInfo, mirroring, repairs, and step rules for CTLS2/CTLS3/BASS2/BASV2
         from custom_components.arotherm_genia_ebusd.const import (
@@ -1641,7 +1635,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             self.assertEqual(coord.active_controller_circuit, expected_circuit)
 
             dev_info = build_device_info(coord, DEVICE_CLIMATE_CONTROLLER)
-            self.assertEqual(dev_info["model"], expected_model)
+            self.assertEqual(dev_info.model, expected_model)
             self.assertEqual(
                 expected_circuit in TEN_MINUTE_STEP_CONTROLLER_CIRCUITS, is_ten_min
             )

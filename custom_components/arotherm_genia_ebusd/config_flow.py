@@ -45,6 +45,7 @@ from .const import (
     CONF_MIXER_MODULE,
     CONF_MQTT_PREFIX,
     CONF_OUTDOOR_MODEL,
+    CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
     CONF_PREREQUISITES_CONFIRMED,
     CSV_INSTALL_ONE_LINER,
     DEFAULT_AUTO_COOLING_LOCK_BYPASS,
@@ -65,6 +66,7 @@ from .const import (
     DEFAULT_MQTT_PREFIX,
     DEFAULT_OUTDOOR_MODEL_SAUNIER,
     DEFAULT_OUTDOOR_MODEL_VAILLANT,
+    DEFAULT_POLL_OUTDOOR_STATS_WITH_GATEWAY,
     DOMAIN,
     INDOOR_MODELS_BY_MANUFACTURER,
     INDOOR_MODELS_SAUNIER,
@@ -885,6 +887,13 @@ class SaunierGeniaOptionsFlowHandler(OptionsFlow):
                     mode=NumberSelectorMode.BOX,
                 )
             ),
+            vol.Required(
+                CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+                default=options.get(
+                    CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+                    DEFAULT_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+                ),
+            ): BooleanSelector(),
         }
 
         if section_fn is not None:

@@ -294,7 +294,24 @@ sys.modules["homeassistant.helpers"].device_registry = sys.modules[
 sys.modules["homeassistant.helpers"].issue_registry = sys.modules[
     "homeassistant.helpers.issue_registry"
 ]
-sys.modules["homeassistant.helpers.device_registry"].DeviceInfo = dict
+
+
+@dataclass
+class MockDeviceInfo:
+    """HA 2026.12+ attribute-based DeviceInfo stub (no deprecated dict .get())."""
+
+    identifiers: set[tuple[str, str]] | None = None
+    name: str | None = None
+    manufacturer: str | None = None
+    model: str | None = None
+    sw_version: str | None = None
+    hw_version: str | None = None
+    serial_number: str | None = None
+    via_device: tuple[str, str] | None = None
+    via_device_id: str | None = None
+
+
+sys.modules["homeassistant.helpers.device_registry"].DeviceInfo = MockDeviceInfo
 sys.modules["homeassistant.components.sensor"].SensorEntity = MockEntity
 sys.modules["homeassistant.components.binary_sensor"].BinarySensorEntity = MockEntity
 sys.modules["homeassistant.components.number"].NumberEntity = MockEntity
