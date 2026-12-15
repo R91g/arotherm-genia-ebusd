@@ -765,14 +765,18 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         start_date = self.coordinator.custom_cooling_start_date or "01;01;26"
         end_date = self.coordinator.custom_cooling_end_date or "01;01;99"
 
-        await self.coordinator.async_write_parameter(
+        start_ok = await self.coordinator.async_write_parameter(
             CIRCUIT_BASS3, "CoolingStartDate", start_date
         )
         await asyncio.sleep(0.5)
-        await self.coordinator.async_write_parameter(
+        end_ok = await self.coordinator.async_write_parameter(
             CIRCUIT_BASS3, "CoolingEndDate", end_date
         )
-        if hasattr(self.coordinator, "async_apply_optimistic_cooling_lock"):
+        if (
+            start_ok is not False
+            and end_ok is not False
+            and hasattr(self.coordinator, "async_apply_optimistic_cooling_lock")
+        ):
             self.coordinator.async_apply_optimistic_cooling_lock(start_date, end_date)
         await asyncio.sleep(0.5)
 
@@ -790,14 +794,18 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         if start_year == 19 and end_year == 19:
             return
 
-        await self.coordinator.async_write_parameter(
+        start_ok = await self.coordinator.async_write_parameter(
             CIRCUIT_BASS3, "CoolingStartDate", "01;01;19"
         )
         await asyncio.sleep(0.5)
-        await self.coordinator.async_write_parameter(
+        end_ok = await self.coordinator.async_write_parameter(
             CIRCUIT_BASS3, "CoolingEndDate", "01;01;19"
         )
-        if hasattr(self.coordinator, "async_apply_optimistic_cooling_lock"):
+        if (
+            start_ok is not False
+            and end_ok is not False
+            and hasattr(self.coordinator, "async_apply_optimistic_cooling_lock")
+        ):
             self.coordinator.async_apply_optimistic_cooling_lock("01;01;19", "01;01;19")
         await asyncio.sleep(0.5)
 

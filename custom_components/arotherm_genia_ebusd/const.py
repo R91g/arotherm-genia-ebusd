@@ -1421,9 +1421,9 @@ def _read_manifest_version() -> str:
 
 
 def build_csv_install_command(version: str | None = None) -> str:
-    """Build the one-line CSV installer command pinned to the matching tag on pre-releases."""
+    """Build the one-line CSV installer command pinned to the matching release tag."""
     ver = (_read_manifest_version() if version is None else version).strip()
-    if ver and "-" in ver:
+    if ver:
         tag = ver if ver.startswith("v") else f"v{ver}"
         return (
             f"curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/"

@@ -7950,6 +7950,37 @@ class TestCoordinatorLogic(unittest.TestCase):
                 coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value"), "off"
             )
 
+            # 2b. Climate Lock 1 helpers must NOT apply optimistic CoolingReleaseStatus when write returns False
+            from custom_components.arotherm_genia_ebusd.climate import (
+                SaunierGeniaZone1Climate,
+            )
+
+            climate_z1 = SaunierGeniaZone1Climate(coord)
+            coord._state[(CIRCUIT_BASS3, "CoolingReleaseStatus")] = {"value": "off"}
+            coord._state[(CIRCUIT_BASS3, "CoolingStartDate")] = {
+                "day": 1,
+                "month": 1,
+                "year": 19,
+            }
+            coord._state[(CIRCUIT_BASS3, "CoolingEndDate")] = {
+                "day": 1,
+                "month": 1,
+                "year": 19,
+            }
+            with (
+                patch(
+                    "custom_components.arotherm_genia_ebusd.climate.asyncio.sleep",
+                    new=AsyncMock(return_value=None),
+                ),
+                patch.object(
+                    coord, "async_write_parameter", new=AsyncMock(return_value=False)
+                ),
+            ):
+                asyncio.run(climate_z1._async_ensure_cooling_lock_open())
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value"), "off"
+            )
+
             # 3. Multi-zone VentilationBoost updates Z1Status & Z2Status on activation and cancellation
             scheduled_confirmations.clear()
             coord._state[(CIRCUIT_BASS3, "Z1Status")] = {"value": "auto"}
@@ -8034,14 +8065,25 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertEqual(health_sensor.native_value, EBUS_HEALTH_OK)
         self.assertFalse(problem_sensor.is_on)
 
-        # 3. Once live r1 arrives, stalling r1 while RX stays fresh -> tx_degraded
+        # 3. A single r1 read (e.g. startup hydration with --pollinterval=0) does NOT arm r1 stall detection;
+        #    two live r1 reads separated by >= 10 s arm continuous polling detection, and stalling triggers tx_degraded.
         push_mqtt("ebusd/hmux0/RunDataFlowTemp", '{"value": {"value": 42.5}}')
+        self.assertFalse(coord._ebus_r1_seen_live)
+        coord._ebus_r1_first_live_mono = time.monotonic() - 15.0
+        push_mqtt("ebusd/hmux0/RunDataFlowTemp", '{"value": {"value": 42.6}}')
         self.assertTrue(coord._ebus_r1_seen_live)
         coord._ebus_last_tx_r1_live_mono = (
             time.monotonic() - EBUS_TX_R1_STALL_THRESHOLD_SECONDS - 10.0
         )
         self.assertEqual(health_sensor.native_value, EBUS_HEALTH_TX_DEGRADED)
         self.assertTrue(problem_sensor.is_on)
+
+        # 3b. If ebusd info reports poll: 0 mid-session, r1 stall detection disarms immediately
+        coord._ebus_poll_count = 0
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_OK)
+        self.assertFalse(problem_sensor.is_on)
+        coord._ebus_poll_count = 33
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_TX_DEGRADED)
 
         # 4. New live r1 reading recovers immediately back to OK
         push_mqtt("ebusd/hmux0/RunDataFlowTemp", '{"value": {"value": 43.0}}')
@@ -8099,6 +8141,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         bp_text = bp_path.read_text(encoding="utf-8")
         for req_token in (
             "domain: automation",
+            "trigger: template",
             "ebus_health_sensor:",
             "fault_duration_minutes:",
             "cooldown_minutes:",

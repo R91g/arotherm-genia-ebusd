@@ -468,6 +468,7 @@ class SaunierGeniaCoordinator:
 
         # eBUS bus health & adapter telemetry diagnostics (RX/TX watchdog + TCP metrics)
         self._ebus_last_rx_live_mono: float | None = None
+        self._ebus_r1_first_live_mono: float | None = None
         self._ebus_last_tx_r1_live_mono: float | None = None
         self._ebus_r1_seen_live: bool = False
         self._ebus_tx_error_count: int = 0
@@ -1873,6 +1874,8 @@ class SaunierGeniaCoordinator:
             else None
         )
 
+        r1_polling_active = self._ebus_r1_seen_live and self._ebus_poll_count != 0
+
         if running_off:
             status = EBUS_HEALTH_DAEMON_OFFLINE
         elif signal_off:
@@ -1885,7 +1888,7 @@ class SaunierGeniaCoordinator:
             and (now_mono - self._ebus_last_tx_error_mono)
             < EBUS_TX_WRITE_ERROR_HOLD_SECONDS
         ) or (
-            self._ebus_r1_seen_live
+            r1_polling_active
             and rx_age is not None
             and rx_age < EBUS_RX_STALL_THRESHOLD_SECONDS
             and tx_r1_age is not None
@@ -1902,7 +1905,7 @@ class SaunierGeniaCoordinator:
             "last_tx_error_time": self._ebus_last_tx_error_time,
             "last_rx_age_s": rx_age,
             "last_tx_r1_age_s": tx_r1_age,
-            "r1_polling_observed": self._ebus_r1_seen_live,
+            "r1_polling_observed": r1_polling_active,
             "max_symbol_latency_ms": self._ebus_max_symbol_latency_ms,
             "max_arbitration_us": self._ebus_max_arbitration_us,
         }
@@ -2233,7 +2236,12 @@ class SaunierGeniaCoordinator:
                 self._ebus_last_rx_live_mono = now_mono
                 if msg_lower in EBUS_ACTIVE_TX_PROBE_MESSAGES:
                     self._ebus_last_tx_r1_live_mono = now_mono
-                    self._ebus_r1_seen_live = True
+                    if self._ebus_poll_count is not None and self._ebus_poll_count > 0:
+                        self._ebus_r1_seen_live = True
+                    elif self._ebus_r1_first_live_mono is None:
+                        self._ebus_r1_first_live_mono = now_mono
+                    elif (now_mono - self._ebus_r1_first_live_mono) >= 10.0:
+                        self._ebus_r1_seen_live = True
                     self._ebus_consecutive_tx_write_failures = 0
                 self._async_refresh_ebus_health(notify_if_degraded=False)
 
@@ -5351,6 +5359,8 @@ class SaunierGeniaCoordinator:
                 elif key == "poll":
                     with contextlib.suppress(ValueError):
                         self._ebus_poll_count = int(val)
+                        if self._ebus_poll_count == 0:
+                            self._async_refresh_ebus_health(notify_if_degraded=False)
                 elif key.startswith("address ") and 'scanned "' in val:
                     total_scanned += 1
                     addr = key.replace("address", "").strip()

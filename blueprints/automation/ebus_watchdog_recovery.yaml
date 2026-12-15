@@ -103,15 +103,14 @@ blueprint:
 mode: single
 max_exceeded: silent
 
+trigger_variables:
+  health_sensor: !input ebus_health_sensor
+
 triggers:
   - id: ebus_health_fault
-    trigger: state
-    entity_id: !input ebus_health_sensor
-    to:
-      - tx_degraded
-      - rx_stalled
-      - no_signal
-      - daemon_offline
+    trigger: template
+    value_template: >-
+      {{ states(health_sensor) in ['tx_degraded', 'rx_stalled', 'no_signal', 'daemon_offline'] }}
     for:
       minutes: !input fault_duration_minutes
 
@@ -123,7 +122,7 @@ variables:
   addon_slug: !input ebusd_addon_slug
   wait_secs: !input recovery_wait_seconds
   do_persistent: !input send_persistent_notification
-  fault_state: "{{ trigger.to_state.state }}"
+  fault_state: "{{ states(health_sensor) }}"
   last_tx_error: "{{ state_attr(health_sensor, 'last_tx_error') or 'n/a' }}"
   adapter_action_configured: "{{ adapter_actions | length > 0 }}"
 

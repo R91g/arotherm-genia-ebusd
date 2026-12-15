@@ -199,7 +199,7 @@ http_download_status() {
             rm -f "$hdr_file"
             rc=0
             wget -S -T 30 -O "$dest" "$url" 2>"$hdr_file" || rc=$?
-            http_code=$(awk '/^  *HTTP\/[0-9.]+ [0-9]{3}/ { code = $2 } END { print code }' "$hdr_file" 2>/dev/null || true)
+            http_code=$(awk '/^  *HTTP\/[0-9.]+ [0-9][0-9][0-9]/ { code = $2 } END { print code }' "$hdr_file" 2>/dev/null || true)
             rm -f "$hdr_file"
             LAST_HTTP_CODE="${http_code:-000}"
             if [ "$rc" -eq 0 ] && { [ "$LAST_HTTP_CODE" = "200" ] || [ "$LAST_HTTP_CODE" = "000" ]; }; then

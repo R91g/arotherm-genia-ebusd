@@ -7,12 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [1.5.0-beta.7] - 2026-12-15
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS / Home Assistant Marketplace does **not** overwrite your local `ebusd` CSV files. This release updates `vaillant/08.hmux0.csv`, `vaillant/08.hmu.csv`, and `vaillant/08.hmu.HW5103.csv` (`r;u` readable access for `RunDataHighPressureSwitch`, `RunDataFourWayValve`, `RunDataBuildingCPumpPower`, and `SubcoolingTemp`). Run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0-beta.7/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0-beta.7 --reload
+> ```
 
 ### Added
 - **eBUS Bus RX/TX Health Diagnostics & Watchdog Auto-Recovery Blueprint (`coordinator.py`, `sensor_descriptions.py`, `binary_sensor.py`, `blueprints/automation/ebus_watchdog_recovery.yaml`, all 6 locales):**
-  - Added zero-traffic **`eBUS Bus Health`** (`enum`: `ok`, `tx_degraded`, `rx_stalled`, `no_signal`, `daemon_offline`) and **`eBUS Communication Problem`** (`problem` binary sensor) diagnostic entities on the Outdoor Unit, tracking live RX vs active `r1` TX freshness, transient TCP/MQTT bus errors (`ERR: SYN received`, `arbitration lost`, `read timeout`), and `ebusd info` `max_symbol_latency_ms` + exact `max_arbitration_us` (also exposed as attributes on `eBUS Arbitration Latency`).
-  - Added the **`ebus_watchdog_recovery.yaml`** Blueprint (staged adapter recovery action + optional `hassio.addon_restart` escalation + anti-loop cooldown + notifications) and documented the optional `rest_command` for `adapter.ebusd.eu` Shield v5 / C6 / Stick adapters.
+  - Added zero-traffic **`eBUS Bus Health`** (`enum`: `ok`, `tx_degraded`, `rx_stalled`, `no_signal`, `daemon_offline`) and **`eBUS Communication Problem`** (`problem` binary sensor) diagnostic entities on the Outdoor Unit, tracking live RX vs sustained active `r1` TX freshness (requiring `>= 2` spaced `r1` reads or `poll > 0` so `--pollinterval=0` never false-triggers), transient TCP/MQTT bus errors (`ERR: SYN received`, `arbitration lost`, `read timeout`), and `ebusd info` `max_symbol_latency_ms` + exact `max_arbitration_us` (also exposed as attributes on `eBUS Arbitration Latency`).
+  - Added the **`ebus_watchdog_recovery.yaml`** Blueprint (continuous template fault timer across oscillating fault states, staged adapter recovery action + optional `hassio.addon_restart` escalation + anti-loop cooldown + notifications) and documented the optional `rest_command` for `adapter.ebusd.eu` Shield v5 / C6 / Stick adapters.
 - **Optional Controller Probes with Live Passive Auto-Enable (`sensor_descriptions.py`, `coordinator.py`, `const.py`, all 6 locales):**
   - Added 5 disabled-by-default temperature sensors on the **Climate Controller** (`SystemFlowTemp`, `HcStorageTempTop`, `HcStorageTempBottom`, `HwcStorageTempTop`, `HwcStorageTempBottom`) that remain silent until a valid finite **live (non-retained)** reading arrives on the bus (one-shot passive auto-enable that never overrides manual user disables) and poll on demand if enabled manually without a gateway.
 - **Additional Outdoor & Controller Diagnostic Sensors (`sensor_descriptions.py`, `binary_sensor.py`, `const.py`, all 6 locales):**
@@ -26,19 +32,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Switched `RunDataHighPressureSwitch`, `RunDataFourWayValve`, `RunDataBuildingCPumpPower`, and `SubcoolingTemp` in `08.*` CSVs to readable `r;u` and updated TCP & MQTT `08.*` CSV Repair checks (`find -f RunDataHighPressureSwitch`) to detect outdated outdoor definitions cleanly.
   - Added freshness-aware polling filtering (`_filter_stale_poll_messages`) so registers already arriving fresh via `r1`/`r9` or a gateway are skipped automatically, and moved the 5 `r9;u` refrigeration safety-net probes (`RunDataHighPressure`, `RunDataAirInletTemp`, `RunDataCompressorInletTemp`, `RunDataCompressorOutletTemp`, `RunDataEEVOutletTemp`) from the fast fallback cycle to the hourly slow fallback cycle so short `fallback_poll_interval` values never overlap `ebusd` native `r9` polling.
   - Added `RunDataBuildingCPumpPower` and `SubcoolingTemp` to fast fallback and `GlobalSystemOff` to on-demand 6 h optional polling when enabled.
-- **Version-Pinned CSV Installer Command on Pre-Releases (`const.py`):**
-  - `CSV_INSTALL_ONE_LINER` (used in Config Flow and Repair popups) now pins both the script download URL and `-v <tag>` to the exact running pre-release tag (e.g. `v1.5.0-beta.6`), while targeting `main` on stable releases.
+- **Version-Pinned CSV Installer Command (`const.py`):**
+  - `CSV_INSTALL_ONE_LINER` (used in Config Flow and Repair popups) now always pins both the script download URL and `-v <tag>` to the exact running release tag from `manifest.json` (both pre-releases and stable releases), preventing script/CSV mismatches across future releases.
 
 ### Fixed
 - **Instant Derived-Status UI Feedback for Holiday, DHW Boost, Cooling Lock 1 & Multi-Zone Ventilation (`coordinator.py`, `switch.py`, `climate.py`):**
   - `async_activate_holiday_mode()` now applies optimistic `holidayaway` state to active zone statuses (`Z1Status`–`Z3Status`) and `HwcStatus` (only when the holiday window starts immediately, leaving future-scheduled holidays untouched) and schedules delayed `/get` confirmations, eliminating the ~30 s UI lag on gateway setups; `async_cancel_holiday_mode()` likewise clears `HwcStatus` and confirms `Z<n>ActualRoomTempDesired`.
   - `async_cancel_dhw_boost()` now clears stale `HwcStatus='load'` optimistically and schedules `/get` confirmation so `water_heater` leaves `boost` immediately instead of lingering until the next gateway poll (`async_trigger_dhw_boost()` also schedules `HwcStatus` confirmation).
-  - Opening or closing Cooling Season Lock 1 (`SaunierGeniaCoolingSeasonSwitch` and `climate.py` auto-bypass) now updates `CoolingReleaseStatus` optimistically (only `"on"` when the date window covers today) and schedules `/get` confirmation, preventing switch bounce-back on turn-off and keeping `climate` in sync.
+  - Opening or closing Cooling Season Lock 1 (`SaunierGeniaCoolingSeasonSwitch` and `climate.py` auto-bypass) now updates `CoolingReleaseStatus` optimistically only when writes succeed (and `"on"` only when the date window covers today) and schedules `/get` confirmation, preventing switch bounce-back on turn-off and keeping `climate` in sync.
   - `async_activate_ventilation_boost()` and `async_cancel_ventilation_boost()` now apply optimistic status updates and `/get` confirmations across all active heating zones (`Z1`–`Z3`).
 - **Separate Retained MQTT Cache from Live Freshness & Auto-Enable (`coordinator.py`):**
   - Tracked live (non-retained) MQTT timestamps separately from retained cache timestamps so stale broker-retained values still hydrate initial state without suppressing fallback/optional polling or triggering spurious passive auto-enable on startup.
 - **Hardened CSV Installer HTTP & Network Error Handling (`scripts/install_ebusd_csvs.sh`):**
-  - Distinguished confirmed `HTTP 404` responses from network/timeout/HTTP `5xx` errors with up to 3 automatic retries; `[skipped]` is now allowed **only** on confirmed `404` for known legacy tags predating a newly added CSV, aborting cleanly with exit code `1` (without touching the target directory) on any unexpected `404` or download failure.
+  - Distinguished confirmed `HTTP 404` responses from network/timeout/HTTP `5xx` errors with up to 3 automatic retries and portable POSIX `awk` header parsing in the `wget` fallback; `[skipped]` is now allowed **only** on confirmed `404` for known legacy tags predating a newly added CSV, aborting cleanly with exit code `1` (without touching the target directory) on any unexpected `404` or download failure.
 
 ---
 

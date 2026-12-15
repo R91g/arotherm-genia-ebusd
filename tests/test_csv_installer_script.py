@@ -297,7 +297,7 @@ exit 0
     def test_csv_install_one_liner_pins_script_and_data_ref_on_prereleases(
         self,
     ) -> None:
-        """Pre-release versions pin both script URL and -v flag to the exact tag; stable uses main."""
+        """Both pre-release and stable versions pin script URL and -v flag to the exact tag; empty version falls back to main."""
         import setup_mocks  # noqa: F401
 
         from custom_components.arotherm_genia_ebusd.const import (
@@ -309,8 +309,12 @@ exit 0
         self.assertIn("-v v1.5.0-beta.7", beta_cmd)
 
         stable_cmd = build_csv_install_command("1.5.0")
-        self.assertIn("/main/scripts/install_ebusd_csvs.sh", stable_cmd)
-        self.assertNotIn("-v ", stable_cmd)
+        self.assertIn("/v1.5.0/scripts/install_ebusd_csvs.sh", stable_cmd)
+        self.assertIn("-v v1.5.0", stable_cmd)
+
+        fallback_cmd = build_csv_install_command("")
+        self.assertIn("/main/scripts/install_ebusd_csvs.sh", fallback_cmd)
+        self.assertNotIn("-v ", fallback_cmd)
 
 
 if __name__ == "__main__":
