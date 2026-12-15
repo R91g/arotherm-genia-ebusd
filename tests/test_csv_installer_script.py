@@ -2,13 +2,32 @@
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import stat
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT_PATH = REPO_ROOT / "scripts" / "install_ebusd_csvs.sh"
 CSV_ROOT = REPO_ROOT / "ebusd-configuration"
+
+
+def _find_posix_sh() -> str | None:
+    """Return path to a POSIX sh executable (Linux/macOS or Git Bash on Windows)."""
+    found = shutil.which("sh")
+    if found:
+        return found
+    for candidate in (
+        r"C:\Program Files\Git\usr\bin\sh.exe",
+        r"C:\Program Files\Git\bin\sh.exe",
+    ):
+        if Path(candidate).is_file():
+            return candidate
+    return None
 
 
 class TestCsvInstallerScript(unittest.TestCase):
@@ -90,6 +109,208 @@ class TestCsvInstallerScript(unittest.TestCase):
             "Checked: /app_configs/*_ebusd, /addon_configs/*_ebusd, /share/ebusd-configuration, and /etc/ebusd.",
             content,
         )
+
+    def test_installer_http_error_and_legacy_404_semantics(self) -> None:
+        """Verify POSIX syntax and exact handling of expected 404, unexpected 404, HTTP 5xx, timeout, and retry recovery."""
+        sh_exe = _find_posix_sh()
+        if not sh_exe:
+            self.skipTest("No POSIX sh binary available")
+
+        # 0. Strict POSIX sh -n syntax check
+        syntax = subprocess.run(
+            [sh_exe, "-n", SCRIPT_PATH.as_posix()],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+        def _run_case(
+            *,
+            ref: str,
+            fail_file: str,
+            mode: str,
+            dry_run: bool = False,
+        ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
+            tmp_dir = Path(tempfile.mkdtemp(prefix="ebusd_csv_test_"))
+            bin_dir = tmp_dir / "bin"
+            bin_dir.mkdir()
+            target_dir = tmp_dir / "target"
+            target_dir.mkdir()
+            attempts_file = tmp_dir / "attempts.log"
+
+            def _to_sh_path(p: Path) -> str:
+                raw = p.as_posix()
+                if len(raw) >= 2 and raw[1] == ":":
+                    return f"/{raw[0].lower()}{raw[2:]}"
+                return raw
+
+            attempts_sh = _to_sh_path(attempts_file)
+            csv_root_sh = _to_sh_path(CSV_ROOT)
+            bin_dir_sh = _to_sh_path(bin_dir)
+
+            # Fake POSIX curl script that reads real repo CSVs on 200 and simulates failures for fail_file
+            fake_curl = bin_dir / "curl"
+            fake_curl.write_text(
+                f"""#!/usr/bin/env sh
+out=""
+url=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -o) out="$2"; shift 2 ;;
+        -w|--connect-timeout|--max-time) shift 2 ;;
+        -*) shift ;;
+        *) url="$1"; shift ;;
+    esac
+done
+case "$url" in
+    *"/{fail_file}")
+        echo "attempt" >> "{attempts_sh}"
+        count=$(wc -l < "{attempts_sh}" | tr -d ' ')
+        case "{mode}" in
+            404)
+                printf "404"
+                exit 0
+                ;;
+            503)
+                printf "503"
+                exit 0
+                ;;
+            timeout)
+                printf "000"
+                exit 28
+                ;;
+            flaky_503)
+                if [ "$count" -lt 2 ]; then
+                    printf "503"
+                    exit 0
+                fi
+                ;;
+        esac
+        ;;
+esac
+rel="${{url#*/ebusd-configuration/}}"
+src="{csv_root_sh}/${{rel}}"
+if [ -f "$src" ]; then
+    cp "$src" "$out"
+    printf "200"
+    exit 0
+fi
+printf "404"
+exit 0
+""",
+                encoding="utf-8",
+                newline="\n",
+            )
+            fake_curl.chmod(fake_curl.stat().st_mode | stat.S_IXUSR)
+
+            env = os.environ.copy()
+            env["CSV_INSTALLER_RETRY_DELAY"] = "0"
+            script_args = [
+                _to_sh_path(SCRIPT_PATH),
+                "-v",
+                ref,
+                "-d",
+                _to_sh_path(target_dir),
+            ]
+            if dry_run:
+                script_args.append("--dry-run")
+            proc = subprocess.run(
+                [
+                    sh_exe,
+                    "-c",
+                    'PATH="$1:/usr/bin:$PATH"; export PATH; shift; exec "$@"',
+                    "sh",
+                    bin_dir_sh,
+                    sh_exe,
+                    *script_args,
+                ],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            return proc, target_dir, attempts_file
+
+        # 1. Expected 404 on legacy tag (v1.4.1) for vaillant/76.vwz.csv -> skipped cleanly, installs remaining 20
+        proc, target_dir, attempts = _run_case(
+            ref="v1.4.1", fail_file="vaillant/76.vwz.csv", mode="404"
+        )
+        try:
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            self.assertIn("[skipped]   vaillant/76.vwz.csv", proc.stdout)
+            self.assertFalse((target_dir / "vaillant" / "76.vwz.csv").exists())
+            self.assertTrue((target_dir / "broadcast.csv").is_file())
+            self.assertEqual(len(attempts.read_text(encoding="utf-8").splitlines()), 1)
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+        # 2. Unexpected 404 on v1.5.0 for vaillant/76.vwz.csv -> MUST fail without modifying target_dir
+        proc, target_dir, attempts = _run_case(
+            ref="v1.5.0", fail_file="vaillant/76.vwz.csv", mode="404"
+        )
+        try:
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("HTTP 404", proc.stderr)
+            self.assertEqual(list(target_dir.iterdir()), [])
+            # 404 must not waste retries
+            self.assertEqual(len(attempts.read_text(encoding="utf-8").splitlines()), 1)
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+        # 3. HTTP 503 on optional CSV (even on legacy tag v1.4.1!) -> retries 3 times and aborts without writing
+        proc, target_dir, attempts = _run_case(
+            ref="v1.4.1", fail_file="vaillant/76.vwz.csv", mode="503"
+        )
+        try:
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("HTTP 503", proc.stderr)
+            self.assertEqual(list(target_dir.iterdir()), [])
+            self.assertEqual(len(attempts.read_text(encoding="utf-8").splitlines()), 3)
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+        # 4. Network timeout (curl exit 28) on optional CSV -> retries 3 times and aborts without writing
+        proc, target_dir, attempts = _run_case(
+            ref="v1.5.0", fail_file="vaillant/26.vr_71.csv", mode="timeout"
+        )
+        try:
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("network error or timeout", proc.stderr)
+            self.assertEqual(list(target_dir.iterdir()), [])
+            self.assertEqual(len(attempts.read_text(encoding="utf-8").splitlines()), 3)
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+        # 5. Transient 503 on first try recovers cleanly on retry 2 and installs all 21 CSVs
+        proc, target_dir, attempts = _run_case(
+            ref="v1.5.0", fail_file="vaillant/76.vwz.csv", mode="flaky_503"
+        )
+        try:
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            self.assertEqual(len(attempts.read_text(encoding="utf-8").splitlines()), 2)
+            installed = list(target_dir.rglob("*.csv"))
+            self.assertEqual(len(installed), 21)
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+    def test_csv_install_one_liner_pins_script_and_data_ref_on_prereleases(
+        self,
+    ) -> None:
+        """Pre-release versions pin both script URL and -v flag to the exact tag; stable uses main."""
+        import setup_mocks  # noqa: F401
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            build_csv_install_command,
+        )
+
+        beta_cmd = build_csv_install_command("1.5.0-beta.7")
+        self.assertIn("/v1.5.0-beta.7/scripts/install_ebusd_csvs.sh", beta_cmd)
+        self.assertIn("-v v1.5.0-beta.7", beta_cmd)
+
+        stable_cmd = build_csv_install_command("1.5.0")
+        self.assertIn("/main/scripts/install_ebusd_csvs.sh", stable_cmd)
+        self.assertNotIn("-v ", stable_cmd)
 
 
 if __name__ == "__main__":

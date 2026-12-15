@@ -30,6 +30,7 @@ from .const import (
     DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
+    EBUS_HEALTH_OK,
     HMU_FAULT_STATUS_CODES,
     OPTIONAL_CONTROLLER_LIVE_MESSAGES,
     OUTDOOR_CIRCUITS,
@@ -177,6 +178,16 @@ def _check_ebusd_running(coord: SaunierGeniaCoordinator) -> bool | None:
     if val is None:
         return None
     return val.lower() in ("true", "1", "on", "yes")
+
+
+def _check_ebus_bus_problem(coord: SaunierGeniaCoordinator) -> bool:
+    status, _attrs = coord.get_ebus_bus_health()
+    return status != EBUS_HEALTH_OK
+
+
+def _get_ebus_bus_problem_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
+    status, attrs = coord.get_ebus_bus_health()
+    return {"health_status": status, **attrs}
 
 
 def _check_maintenance_due(coord: SaunierGeniaCoordinator) -> bool | None:
@@ -537,6 +548,18 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         is_on_fn=_check_ebusd_running,
     ),
     SaunierGeniaBinarySensorEntityDescription(
+        key="ebus_bus_problem",
+        translation_key="ebus_bus_problem",
+        device_key=DEVICE_OUTDOOR_UNIT,
+        circuit=CIRCUIT_GLOBAL,
+        message="ebus_bus_health",
+        field="value",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        is_on_fn=_check_ebus_bus_problem,
+        attr_fn=_get_ebus_bus_problem_attrs,
+    ),
+    SaunierGeniaBinarySensorEntityDescription(
         key="maintenance_due",
         translation_key="maintenance_due",
         device_key=DEVICE_CLIMATE_CONTROLLER,
@@ -780,6 +803,9 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
             subs.append((CIRCUIT_VWZIO, "Currenterror"))
             subs.append((CIRCUIT_VR70, "Currenterror"))
             subs.append((CIRCUIT_VR71, "Currenterror"))
+        elif description.key == "ebus_bus_problem":
+            subs.append((CIRCUIT_GLOBAL, "running"))
+            subs.append((CIRCUIT_GLOBAL, "signal"))
         elif description.key == "system_health_alert":
             subs.extend([(c, "Currenterror") for c in OUTDOOR_CIRCUITS])
             subs.extend([(c, "HMUStatusCode") for c in OUTDOOR_CIRCUITS])

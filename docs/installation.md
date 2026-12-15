@@ -268,5 +268,26 @@ Setup is done entirely through the UI; no `configuration.yaml` edits are require
   ```
   Payloads should look like `ebusd/hmux0/RunDataFlowTemp {"value": {"value": 34.25}}`. If you see plain numbers, add `--mqttjson` to your `ebusd` flags and restart `ebusd`.
 
+---
+
+## 6. Optional: eBUS Bus Watchdog & Auto-Recovery Blueprint
+
+The integration exposes two zero-traffic diagnostic entities on the **Outdoor Unit** device — **`eBUS Bus Health`** (`ok`, `tx_degraded`, `rx_stalled`, `no_signal`, `daemon_offline`) and **`eBUS Communication Problem`**. If you want automatic recovery when your Wi-Fi/TCP adapter stalls or `ebusd` loses TX/RX:
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FR91g%2Farotherm-genia-ebusd%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Febus_watchdog_recovery.yaml)
+
+- The blueprint waits for the fault to persist (default `5 min`), enforces an anti-loop cooldown (default `45 min`), optionally runs a **Step 1** adapter recovery action (smart plug, ESPHome button, or `rest_command`), waits to confirm recovery, and only escalates to **`hassio.addon_restart`** on `b4d7ad18_ebusd` if the bus is still degraded.
+- **Optional `rest_command` for `adapter.ebusd.eu` Shield v5 / C6 / Stick:** add this to `configuration.yaml` (storing credentials in `secrets.yaml`) and select `rest_command.reboot_ebus_adapter` as **Step 1** in the blueprint:
+  ```yaml
+  rest_command:
+    reboot_ebus_adapter:
+      url: "http://<ADAPTER_IP>/api/v1/config?reboot=1"
+      method: PUT
+      username: !secret ebus_adapter_user
+      password: !secret ebus_adapter_password
+      content_type: "application/json"
+      payload: "{}"
+  ```
+
 Next steps: [runtime options and Energy Dashboard](configuration.md) · [actions reference](services.md) · [troubleshooting](troubleshooting.md)
 

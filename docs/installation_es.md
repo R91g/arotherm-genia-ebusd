@@ -268,5 +268,26 @@ La configuración se realiza íntegramente desde la interfaz; no hace falta edit
   ```
   Los payloads deben tener el formato `ebusd/hmux0/RunDataFlowTemp {"value": {"value": 34.25}}`. Si ves números planos, añade `--mqttjson` a los flags de `ebusd` y reinícialo.
 
+---
+
+## 6. Opcional: Blueprint de Watchdog y Auto-Recuperación del Bus eBUS
+
+La integración expone dos entidades de diagnóstico sin tráfico extra en el dispositivo **Unidad Exterior**: **`Estado de salud del bus eBUS`** (`ok`, `tx_degraded`, `rx_stalled`, `no_signal`, `daemon_offline`) y **`Problema de comunicación eBUS`**. Si quieres recuperación automática cuando tu adaptador Wi-Fi/TCP se quede bloqueado en TX/RX o `ebusd` pierda señal:
+
+[![Abre tu instancia de Home Assistant y muestra el diálogo de importación de blueprint con un blueprint específico pre-rellenado.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FR91g%2Farotherm-genia-ebusd%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Febus_watchdog_recovery.yaml)
+
+- El blueprint espera a que el fallo persista (defecto `5 min`), aplica un *cooldown* anti-bucle (defecto `45 min`), ejecuta opcionalmente un **Paso 1** de recuperación del adaptador (enchufe inteligente, botón ESPHome o `rest_command`), comprueba si el bus vuelve a `ok` y solo escala a **`hassio.addon_restart`** sobre `b4d7ad18_ebusd` si sigue degradado.
+- **`rest_command` opcional para adaptadores `adapter.ebusd.eu` Shield v5 / C6 / Stick:** añádelo a `configuration.yaml` (guardando credenciales en `secrets.yaml`) y selecciona `rest_command.reboot_ebus_adapter` como **Paso 1** en el blueprint:
+  ```yaml
+  rest_command:
+    reboot_ebus_adapter:
+      url: "http://<IP_ADAPTADOR>/api/v1/config?reboot=1"
+      method: PUT
+      username: !secret ebus_adapter_user
+      password: !secret ebus_adapter_password
+      content_type: "application/json"
+      payload: "{}"
+  ```
+
 Siguientes pasos: [opciones en caliente y Panel de Energía](configuration_es.md) · [referencia de acciones](services_es.md) · [solución de problemas](troubleshooting_es.md)
 

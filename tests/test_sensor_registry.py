@@ -969,6 +969,7 @@ class TestSensorRegistry(unittest.TestCase):
         bp_dir = repo_root / "blueprints" / "automation"
         expected_files = {
             "ebusd_csv_auto_update.yaml",
+            "ebus_watchdog_recovery.yaml",
             "system_health_alerts.yaml",
             "pv_surplus_dhw_boost.yaml",
         }

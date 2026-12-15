@@ -772,6 +772,8 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         await self.coordinator.async_write_parameter(
             CIRCUIT_BASS3, "CoolingEndDate", end_date
         )
+        if hasattr(self.coordinator, "async_apply_optimistic_cooling_lock"):
+            self.coordinator.async_apply_optimistic_cooling_lock(start_date, end_date)
         await asyncio.sleep(0.5)
 
     async def _async_ensure_cooling_lock_closed(self) -> None:
@@ -795,6 +797,8 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         await self.coordinator.async_write_parameter(
             CIRCUIT_BASS3, "CoolingEndDate", "01;01;19"
         )
+        if hasattr(self.coordinator, "async_apply_optimistic_cooling_lock"):
+            self.coordinator.async_apply_optimistic_cooling_lock("01;01;19", "01;01;19")
         await asyncio.sleep(0.5)
 
     def _is_ventilation_active(self) -> bool:

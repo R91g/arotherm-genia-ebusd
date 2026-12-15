@@ -296,6 +296,10 @@ class SaunierGeniaCoolingSeasonSwitch(SaunierGeniaEntity, SwitchEntity):
             await async_write_parameter_or_raise(
                 self.coordinator, CIRCUIT_BASS3, "CoolingEndDate", end_date
             )
+            if hasattr(self.coordinator, "async_apply_optimistic_cooling_lock"):
+                self.coordinator.async_apply_optimistic_cooling_lock(
+                    start_date, end_date
+                )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Close Lock 1 to epoch 2019 (01;01;19) and set Z1OpModeCooling='off'."""
@@ -307,6 +311,10 @@ class SaunierGeniaCoolingSeasonSwitch(SaunierGeniaEntity, SwitchEntity):
             await async_write_parameter_or_raise(
                 self.coordinator, CIRCUIT_BASS3, "CoolingEndDate", "01;01;19"
             )
+            if hasattr(self.coordinator, "async_apply_optimistic_cooling_lock"):
+                self.coordinator.async_apply_optimistic_cooling_lock(
+                    "01;01;19", "01;01;19"
+                )
             await asyncio.sleep(0.5)
             await async_write_parameter_or_raise(
                 self.coordinator, CIRCUIT_BASS3, "Z1OpModeCooling", "off"

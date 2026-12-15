@@ -7,6 +7,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- **eBUS Bus RX/TX Health Diagnostics & Watchdog Auto-Recovery Blueprint (`coordinator.py`, `sensor_descriptions.py`, `binary_sensor.py`, `blueprints/automation/ebus_watchdog_recovery.yaml`, all 6 locales):**
+  - Added zero-traffic **`eBUS Bus Health`** (`enum`: `ok`, `tx_degraded`, `rx_stalled`, `no_signal`, `daemon_offline`) and **`eBUS Communication Problem`** (`problem` binary sensor) diagnostic entities on the Outdoor Unit, tracking live RX vs active `r1` TX freshness, transient TCP/MQTT bus errors (`ERR: SYN received`, `arbitration lost`, `read timeout`), and `ebusd info` `max_symbol_latency_ms` + exact `max_arbitration_us` (also exposed as attributes on `eBUS Arbitration Latency`).
+  - Added the **`ebus_watchdog_recovery.yaml`** Blueprint (staged adapter recovery action + optional `hassio.addon_restart` escalation + anti-loop cooldown + notifications) and documented the optional `rest_command` for `adapter.ebusd.eu` Shield v5 / C6 / Stick adapters.
+- **Optional Controller Probes with Live Passive Auto-Enable (`sensor_descriptions.py`, `coordinator.py`, `const.py`, all 6 locales):**
+  - Added 5 disabled-by-default temperature sensors on the **Climate Controller** (`SystemFlowTemp`, `HcStorageTempTop`, `HcStorageTempBottom`, `HwcStorageTempTop`, `HwcStorageTempBottom`) that remain silent until a valid finite **live (non-retained)** reading arrives on the bus (one-shot passive auto-enable that never overrides manual user disables) and poll on demand if enabled manually without a gateway.
+- **Additional Outdoor & Controller Diagnostic Sensors (`sensor_descriptions.py`, `binary_sensor.py`, `const.py`, all 6 locales):**
+  - Added `stats_cooling_hours` (`RunStatsCoolingHours`), `maintenance_date` (`MaintenanceDate` with `next_maintenance_date` attribute), `four_way_valve` (`RunDataFourWayValve`), and `high_pressure_cutout` (`RunDataHighPressureSwitch`, NC polarity).
+  - Added `HMU00` `CopHcMonth` / `CopHwcMonth` fallback for hardware monthly SCOP sensors (`hw_scop_hc_month`, `hw_scop_hwc_month`).
+- **Bilingual Entity Catalog & Polling Architecture Guide (`docs/entities.md`, `docs/entities_es.md`, `README*.md`):**
+  - Documented every exposed entity by device, the 6-tier collision-safe polling model, and why each disabled-by-default entity group starts hidden, plus `heatpump-hydraulic-card` references.
+
+### Changed
+- **Outdoor CSV Polling & Freshness-Aware Fallback (`08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `coordinator.py`, `const.py`):**
+  - Switched `RunDataHighPressureSwitch`, `RunDataFourWayValve`, `RunDataBuildingCPumpPower`, and `SubcoolingTemp` in `08.*` CSVs to readable `r;u` and updated TCP & MQTT `08.*` CSV Repair checks (`find -f RunDataHighPressureSwitch`) to detect outdated outdoor definitions cleanly.
+  - Added freshness-aware polling filtering (`_filter_stale_poll_messages`) so registers already arriving fresh via `r1`/`r9` or a gateway are skipped automatically, and moved the 5 `r9;u` refrigeration safety-net probes (`RunDataHighPressure`, `RunDataAirInletTemp`, `RunDataCompressorInletTemp`, `RunDataCompressorOutletTemp`, `RunDataEEVOutletTemp`) from the fast fallback cycle to the hourly slow fallback cycle so short `fallback_poll_interval` values never overlap `ebusd` native `r9` polling.
+  - Added `RunDataBuildingCPumpPower` and `SubcoolingTemp` to fast fallback and `GlobalSystemOff` to on-demand 6 h optional polling when enabled.
+- **Version-Pinned CSV Installer Command on Pre-Releases (`const.py`):**
+  - `CSV_INSTALL_ONE_LINER` (used in Config Flow and Repair popups) now pins both the script download URL and `-v <tag>` to the exact running pre-release tag (e.g. `v1.5.0-beta.6`), while targeting `main` on stable releases.
+
+### Fixed
+- **Instant Derived-Status UI Feedback for Holiday, DHW Boost, Cooling Lock 1 & Multi-Zone Ventilation (`coordinator.py`, `switch.py`, `climate.py`):**
+  - `async_activate_holiday_mode()` now applies optimistic `holidayaway` state to active zone statuses (`Z1Status`–`Z3Status`) and `HwcStatus` (only when the holiday window starts immediately, leaving future-scheduled holidays untouched) and schedules delayed `/get` confirmations, eliminating the ~30 s UI lag on gateway setups; `async_cancel_holiday_mode()` likewise clears `HwcStatus` and confirms `Z<n>ActualRoomTempDesired`.
+  - `async_cancel_dhw_boost()` now clears stale `HwcStatus='load'` optimistically and schedules `/get` confirmation so `water_heater` leaves `boost` immediately instead of lingering until the next gateway poll (`async_trigger_dhw_boost()` also schedules `HwcStatus` confirmation).
+  - Opening or closing Cooling Season Lock 1 (`SaunierGeniaCoolingSeasonSwitch` and `climate.py` auto-bypass) now updates `CoolingReleaseStatus` optimistically (only `"on"` when the date window covers today) and schedules `/get` confirmation, preventing switch bounce-back on turn-off and keeping `climate` in sync.
+  - `async_activate_ventilation_boost()` and `async_cancel_ventilation_boost()` now apply optimistic status updates and `/get` confirmations across all active heating zones (`Z1`–`Z3`).
+- **Separate Retained MQTT Cache from Live Freshness & Auto-Enable (`coordinator.py`):**
+  - Tracked live (non-retained) MQTT timestamps separately from retained cache timestamps so stale broker-retained values still hydrate initial state without suppressing fallback/optional polling or triggering spurious passive auto-enable on startup.
+- **Hardened CSV Installer HTTP & Network Error Handling (`scripts/install_ebusd_csvs.sh`):**
+  - Distinguished confirmed `HTTP 404` responses from network/timeout/HTTP `5xx` errors with up to 3 automatic retries; `[skipped]` is now allowed **only** on confirmed `404` for known legacy tags predating a newly added CSV, aborting cleanly with exit code `1` (without touching the target directory) on any unexpected `404` or download failure.
+
+---
+
+## [1.5.0-beta.6] - 2026-12-14
+
+> [!IMPORTANT]
+> **Recommended CSV update for this beta:** Updating via HACS / Home Assistant Marketplace does **not** overwrite your local `ebusd` CSV files. This release updates `vaillant/76.vwz.csv` (decoding `secondary_pump_status` on Split `VWZ00`) and all 9 controller `15.*.csv` files (`[id_sw>=200]` guard on `Z1/Z2/Z3HeatingState` + variable-length `HEX` `Unknown04`). Run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0-beta.6/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0-beta.6 --reload
+> ```
+
+### Added
+- **Opt-In Outdoor & Hydraulic Stats Polling with Cloud Gateway (`config_flow.py`, `coordinator.py`, `const.py`, all 6 locales, ref #32):**
+  - Added the `poll_outdoor_stats_with_gateway` option so installations with `sensoNET` / `MiGo Link` (`has_migo_link = true`) can opt in to periodic outdoor/hydraulic fallback polling (lifetime counters, fan speed, energy stats) while still leaving the climate controller untouched for the cloud gateway.
+  - Added `RunDataFan1Speed` polling and monotonic guards for outdoor compressor runtime/start counters (`_get_monotonic_outdoor_counter`).
+  - Added community diagnostic fixture (`arotherm_plus_75_6_meh97_6_ctlv3_drag0n141.json`) to the regression test suite.
+
+### Fixed
+- **Split `VWZ00` `SecondaryCircuitStatus` Byte 2 Decoding (`76.vwz.csv`, `sensor_descriptions.py`, `coordinator.py`):**
+  - Corrected `vaillant/76.vwz.csv` so byte 2 of `SecondaryCircuitStatus` (`b512 0f`) is decoded as `secondary_pump_status` on Split `VWZ00` hydraulic stations, cleanly separated from `sg_ready_status` on monobloc `VWZIO` units (`76.vwzio*.csv`).
+  - Added automatic late hydraulic circuit re-hydration (`_async_on_hydraulic_circuit_changed`) when `vwz`/`vwzio` is first detected after startup.
+- **Home Assistant 2026.12 `DeviceInfo` Compatibility (`__init__.py`, `coordinator.py`, ref #27, #28):**
+  - Handled attribute/dict `DeviceInfo` compatibility changes introduced in Home Assistant 2026.12.
+- **Older Controller Firmware CSV Guard (`15.720.csv` & all 8 `15.bas*/ctl*.csv`, ref #28):**
+  - Added `[id_sw>=200]` conditional guard on `Z1/Z2/Z3HeatingState` and switched trailing `Unknown04` to variable-length `HEX` to eliminate `ERR: invalid position` on older Gen 1 `720` firmware.
+
+---
+
 ## [1.5.0-beta.5] - 2026-12-13
 
 > [!IMPORTANT]
@@ -17,7 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Saunier Duval `GeniaAir Split` / Vaillant `aroTHERM Split` (`ID=VWZ00` / `76.vwz.csv`) Support:**
-  - Bundled `ebusd-configuration/vaillant/76.vwz.csv` (byte-for-byte identical to `76.vwzio.csv`, matching `ID=VWZ00` hydraulic stations without affecting `76.vwzio*.csv`) and added it to `scripts/install_ebusd_csvs.sh`.
+  - Bundled `ebusd-configuration/vaillant/76.vwz.csv` for `ID=VWZ00` hydraulic stations without affecting `76.vwzio*.csv` (initially copied from `76.vwzio.csv`, then refined in `1.5.0-beta.6` so byte 2 of `SecondaryCircuitStatus` decodes `secondary_pump_status` instead of `sg_ready_status`) and added it to `scripts/install_ebusd_csvs.sh`.
   - Added `HYDRAULIC_CIRCUITS` (`vwzio`, `vwz`, `vwz00`) dynamic MQTT aliasing, `resolve_circuit()` routing, address `76` hardware scan detection, and Repair check support in `const.py` & `coordinator.py`.
   - Added `GeniaAir Split 4/6/8/12`, `aroTHERM Split VWL 35–125/5 AS`, and `HA *-5 WSB` / `VWL *7/5 IS` / `VWL *8/5 IS` / `GeniaSet Split FEW 190-5` indoor hydraulic station models to the setup/reconfigure selectors (`const.py`).
 

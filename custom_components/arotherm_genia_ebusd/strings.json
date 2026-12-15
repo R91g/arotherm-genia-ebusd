@@ -669,6 +669,9 @@
       "ebusd_running": {
         "name": "ebusd Daemon Status"
       },
+      "ebus_bus_problem": {
+        "name": "eBUS Communication Problem"
+      },
       "maintenance_due": {
         "name": "Maintenance Due"
       },
@@ -1229,6 +1232,16 @@
       },
       "ebusd_arbitration_latency": {
         "name": "eBUS Arbitration Latency"
+      },
+      "ebus_bus_health": {
+        "name": "eBUS Bus Health",
+        "state": {
+          "ok": "OK",
+          "tx_degraded": "TX Degraded",
+          "rx_stalled": "RX Stalled",
+          "no_signal": "No Signal",
+          "daemon_offline": "Daemon Offline"
+        }
       },
       "evaporation_temp": {
         "name": "Refrigerant Evaporation Temperature"

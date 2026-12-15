@@ -1,0 +1,199 @@
+blueprint:
+  name: aroTHERM & GeniaAir — eBUS Bus Watchdog & Auto-Recovery
+  description: >
+    Monitors the integration's eBUS Bus Health diagnostic sensor (tx_degraded,
+    rx_stalled, no_signal, daemon_offline) and executes a staged, cooldown-guarded
+    recovery sequence: optionally reboots your eBUS hardware adapter first (via a
+    custom rest_command, ESPHome button, or smart plug), waits to verify whether
+    the bus returns to OK, and escalates to restarting the eBUSd Home Assistant
+    add-on only if needed. Includes strict anti-loop cooldown and notifications.
+  domain: automation
+  source_url: https://github.com/R91g/arotherm-genia-ebusd/blob/main/blueprints/automation/ebus_watchdog_recovery.yaml
+  input:
+    ebus_health_sensor:
+      name: eBUS Bus Health Sensor
+      description: >
+        Select the "eBUS Bus Health" diagnostic sensor created by aroTHERM &
+        GeniaAir (eBUS) on the Outdoor Unit device.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              integration: arotherm_genia_ebusd
+    fault_duration_minutes:
+      name: Fault Persistence Before Recovery (minutes)
+      description: >
+        How long the eBUS Bus Health sensor must stay in a degraded/offline state
+        before triggering recovery (prevents acting on brief transient glitches).
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 30
+          step: 1
+          unit_of_measurement: min
+    cooldown_minutes:
+      name: Minimum Cooldown Between Recovery Attempts (minutes)
+      description: >
+        Anti-loop guard: minimum time that must pass after a recovery run before
+        this automation can trigger again.
+      default: 45
+      selector:
+        number:
+          min: 10
+          max: 240
+          step: 5
+          unit_of_measurement: min
+    adapter_recovery_action:
+      name: Step 1 — Optional eBUS Adapter Recovery Action
+      description: >
+        Optional action executed FIRST to recover the physical eBUS adapter (for
+        example: rest_command.reboot_ebus_adapter for an eBUS Adapter Shield
+        v5/C6/Stick, an ESPHome restart button, or cycling a smart plug). Leave
+        empty to skip directly to restarting the eBUSd add-on.
+      default: []
+      selector:
+        action:
+    restart_ebusd_addon:
+      name: Step 2 — Restart eBUSd Add-on if Still Degraded
+      description: >
+        When enabled (Home Assistant OS / Supervised), restarts the eBUSd add-on
+        via hassio.addon_restart if Step 1 was skipped or did not restore the bus
+        to OK within the verification wait window.
+      default: true
+      selector:
+        boolean:
+    ebusd_addon_slug:
+      name: eBUSd Add-on Slug
+      description: >
+        Supervisor slug of your eBUSd add-on (default: b4d7ad18_ebusd for the
+        official john30/ebusd add-on).
+      default: b4d7ad18_ebusd
+      selector:
+        text:
+    recovery_wait_seconds:
+      name: Verification Wait After Each Recovery Step (seconds)
+      description: >
+        Seconds to wait after rebooting the adapter (and after restarting eBUSd)
+        to check whether eBUS Bus Health returns to OK.
+      default: 120
+      selector:
+        number:
+          min: 30
+          max: 300
+          step: 10
+          unit_of_measurement: s
+    send_persistent_notification:
+      name: Create Persistent Notification in Home Assistant
+      description: Shows a recovery summary in the Home Assistant sidebar.
+      default: true
+      selector:
+        boolean:
+    notify_actions:
+      name: Additional Notification Actions (Optional)
+      description: >
+        Add any notify actions (Mobile App, Telegram, Pushover, email, etc.).
+        Templates {{ alert_title }}, {{ alert_message }}, {{ fault_state }},
+        {{ current_state }}, {{ recovered }}, {{ adapter_action_ran }}, and
+        {{ addon_restarted }} are available in your action fields.
+      default: []
+      selector:
+        action:
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - id: ebus_health_fault
+    trigger: state
+    entity_id: !input ebus_health_sensor
+    to:
+      - tx_degraded
+      - rx_stalled
+      - no_signal
+      - daemon_offline
+    for:
+      minutes: !input fault_duration_minutes
+
+variables:
+  health_sensor: !input ebus_health_sensor
+  cooldown_min: !input cooldown_minutes
+  adapter_actions: !input adapter_recovery_action
+  do_restart_addon: !input restart_ebusd_addon
+  addon_slug: !input ebusd_addon_slug
+  wait_secs: !input recovery_wait_seconds
+  do_persistent: !input send_persistent_notification
+  fault_state: "{{ trigger.to_state.state }}"
+  last_tx_error: "{{ state_attr(health_sensor, 'last_tx_error') or 'n/a' }}"
+  adapter_action_configured: "{{ adapter_actions | length > 0 }}"
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ states(health_sensor) in ['tx_degraded', 'rx_stalled', 'no_signal', 'daemon_offline'] }}
+  - condition: template
+    value_template: >-
+      {% set last_run = this.attributes.last_triggered %}
+      {{ last_run is none or (as_timestamp(now()) - as_timestamp(last_run)) >= (cooldown_min | float * 60) }}
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ adapter_action_configured }}"
+    then:
+      - sequence: !input adapter_recovery_action
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: !input ebus_health_sensor
+            to: "ok"
+        timeout:
+          seconds: !input recovery_wait_seconds
+        continue_on_timeout: true
+
+  - variables:
+      adapter_action_ran: "{{ adapter_action_configured }}"
+      needs_addon_restart: >-
+        {{ do_restart_addon and (addon_slug | trim | length > 0) and states(health_sensor) != 'ok' }}
+
+  - if:
+      - condition: template
+        value_template: "{{ needs_addon_restart }}"
+    then:
+      - action: hassio.addon_restart
+        data:
+          addon: !input ebusd_addon_slug
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: !input ebus_health_sensor
+            to: "ok"
+        timeout:
+          seconds: !input recovery_wait_seconds
+        continue_on_timeout: true
+
+  - variables:
+      addon_restarted: "{{ needs_addon_restart }}"
+      current_state: "{{ states(health_sensor) }}"
+      recovered: "{{ current_state == 'ok' }}"
+      alert_title: >-
+        {% if recovered %}
+          eBUS Bus Recovered ({{ fault_state }} -> ok)
+        {% else %}
+          eBUS Bus Still Degraded ({{ current_state }})
+        {% endif %}
+      alert_message: >-
+        Initial fault: {{ fault_state }} (last TX error: {{ last_tx_error }}).
+        Adapter recovery ran: {{ adapter_action_ran }}.
+        eBUSd add-on restarted: {{ addon_restarted }}.
+        Current status: {{ current_state }}.
+
+  - if:
+      - condition: template
+        value_template: "{{ do_persistent }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          title: "{{ alert_title }}"
+          message: "{{ alert_message }}"
+          notification_id: arotherm_ebus_watchdog_recovery
+
+  - sequence: !input notify_actions

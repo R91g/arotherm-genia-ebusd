@@ -768,6 +768,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         from homeassistant.helpers import entity_registry as er
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "entry_split_1"
         entry.data = {"mqtt_prefix": "ebusd"}
@@ -855,6 +856,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "entry_hmu_b516"
         entry.data = {"mqtt_prefix": "ebusd"}
@@ -1182,6 +1184,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         import sys
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_entry"
         entry.data = {}
@@ -1403,6 +1406,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         import sys
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "entry_xyz"
         entry.data = {}
@@ -1558,6 +1562,7 @@ class TestCoordinatorLogic(unittest.TestCase):
     def test_controller_circuit_aliasing_ctlv2_and_ctlv3(self) -> None:
         """Test bidirectional aliasing, scan detection, and routing for CTLV2 and CTLV3."""
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_ctlv"
         entry.data = {CONF_MANUFACTURER: MANUFACTURER_VAILLANT}
@@ -1702,6 +1707,7 @@ class TestCoordinatorLogic(unittest.TestCase):
     def test_outdoor_circuit_aliasing_hmux0_and_hmu(self) -> None:
         """Test bidirectional aliasing, scan detection, and routing for HMU00 (HW=5103)."""
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_hmu"
         entry.data = {CONF_MANUFACTURER: MANUFACTURER_VAILLANT}
@@ -1940,6 +1946,7 @@ class TestCoordinatorLogic(unittest.TestCase):
     def test_traditional_ebusd_message_name_normalization(self) -> None:
         """Test normalization of traditional eBUSd message names (flowtemp, BuildingCircuitFlow, etc.)."""
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_norm"
         entry.data = {CONF_MANUFACTURER: MANUFACTURER_VAILLANT}
@@ -1996,6 +2003,7 @@ class TestCoordinatorLogic(unittest.TestCase):
     def test_message_aliases_trigger_thermodynamics_recalculation(self) -> None:
         """Test that traditional eBUSd aliases trigger thermodynamic calculations immediately."""
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_alias_triggers"
         entry.data = {CONF_MANUFACTURER: MANUFACTURER_VAILLANT}
@@ -2072,6 +2080,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         ir_mod.async_delete_issue.reset_mock()
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_repairs"
         entry.data = {}
@@ -2533,6 +2542,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         ir_mod.async_delete_issue.reset_mock()
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_slow_polling"
         entry.data = {"mqtt_prefix": "ebusd", CONF_HAS_MIGO_LINK: True}
@@ -5796,6 +5806,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         ir_mod.async_delete_issue.reset_mock()
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_repair_restart_and_no_migo"
         entry.data = {"mqtt_prefix": "ebusd", CONF_HAS_MIGO_LINK: False}
@@ -6702,6 +6713,7 @@ class TestCoordinatorLogic(unittest.TestCase):
     def test_initial_hydration_expands_only_active_weekly_timer_slots(self) -> None:
         """Initial hydration must queue <prefix>_Slots and expand only days/slots with active counts."""
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_timer_hydration"
         entry.data = {CONF_MANUFACTURER: MANUFACTURER_VAILLANT}
@@ -7039,6 +7051,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_transient_err_repairs"
         entry.data = {}
@@ -7119,6 +7132,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             )
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_solar_auto_enable"
         entry.data = {}
@@ -7261,6 +7275,7 @@ class TestCoordinatorLogic(unittest.TestCase):
                 "ctls3",
             ):
                 coord._message_timestamps[(c_key, "solarpump")] = stale_ts
+                coord._live_message_timestamps[(c_key, "solarpump")] = stale_ts
 
             coord._async_run_optional_live_poll(MagicMock())
             self.assertEqual(polled, [[(CIRCUIT_BASS3, "SolarPump")]])
@@ -7284,6 +7299,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertNotIn("building_circuit_head_limit_active", HMU_FAULT_STATUS_CODES)
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_defrost_s272"
         entry.data = {}
@@ -7485,6 +7501,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             self.assertIn(msg_name, OPTIONAL_CONTROLLER_LIVE_MESSAGES)
 
         hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
         entry = MagicMock()
         entry.entry_id = "test_storage_auto_enable"
         entry.data = {}
@@ -7527,10 +7544,11 @@ class TestCoordinatorLogic(unittest.TestCase):
         ]
         ent_reg = MagicMock()
 
-        def push_mqtt(topic: str, payload: str) -> None:
+        def push_mqtt(topic: str, payload: str, *, retain: bool = False) -> None:
             msg = MagicMock()
             msg.topic = topic
             msg.payload = payload
+            msg.retain = retain
             coord._async_on_mqtt_message(msg)
 
         with (
@@ -7539,7 +7557,21 @@ class TestCoordinatorLogic(unittest.TestCase):
                 er, "async_entries_for_config_entry", return_value=reg_entries
             ),
         ):
-            # Disconnected probes (NaN -> null) and eBUSd errors must NOT auto-enable
+            # Stale RETAINED broker frames populate initial cache without marking live freshness or auto-enabling
+            push_mqtt(
+                "ebusd/ctlv3/SystemFlowTemp",
+                '{"value": {"value": 29.5}}',
+                retain=True,
+            )
+            ent_reg.async_update_entity.assert_not_called()
+            self.assertAlmostEqual(
+                coord.get_float("bass3", "SystemFlowTemp", "value") or 0.0, 29.5
+            )
+            self.assertIsNone(
+                coord.get_live_message_timestamp("bass3", "SystemFlowTemp")
+            )
+
+            # Live disconnected probes (NaN -> null) and eBUSd errors must NOT auto-enable either
             push_mqtt("ebusd/bass3/SystemFlowTemp", '{"value": {"value": null}}')
             push_mqtt("ebusd/bass3/HcStorageTempTop", '{"value": {"value": null}}')
             push_mqtt("ebusd/bass3/HcStorageTempBottom", '{"value": {"value": null}}')
@@ -7547,7 +7579,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             push_mqtt("ebusd/bass3/HwcStorageTempBottom", "ERR: invalid position")
             ent_reg.async_update_entity.assert_not_called()
 
-            # Valid finite readings auto-enable INTEGRATION-disabled probes once
+            # Subsequent live finite readings auto-enable INTEGRATION-disabled probes once
             push_mqtt("ebusd/ctlv3/SystemFlowTemp", '{"value": {"value": 31.5}}')
             push_mqtt("ebusd/ctlv3/HcStorageTempTop", '{"value": {"value": 44.2}}')
             push_mqtt("ebusd/ctlv3/HwcStorageTempTop", '{"value": {"value": 51.0}}')
@@ -7632,11 +7664,30 @@ class TestCoordinatorLogic(unittest.TestCase):
         coord._state[(CIRCUIT_HMUX0, "RunDataFlowTemp")] = {"value": 42.0}
 
         now = _time.time()
-        # Mark r1/r9 messages fresh (15s ago) and one message stale (400s ago)
-        coord._message_timestamps[(CIRCUIT_HMUX0, "rundataflowtemp")] = now - 15.0
-        coord._message_timestamps[(CIRCUIT_HMUX0, "rundatahighpressure")] = now - 15.0
-        coord._message_timestamps[(CIRCUIT_HMUX0, "rundataairinlettemp")] = now - 400.0
-        coord._message_timestamps[(CIRCUIT_BASS3, "z1roomtemp")] = now - 20.0
+
+        # Simulate a retained broker message on RunDataReturnTemp -> caches value & _message_timestamps,
+        # but MUST NOT populate _live_message_timestamps or suppress the first fallback poll!
+        retained_msg = MagicMock()
+        retained_msg.topic = "ebusd/hmux0/RunDataReturnTemp"
+        retained_msg.payload = '{"value": {"value": 37.5}}'
+        retained_msg.retain = True
+        coord._async_on_mqtt_message(retained_msg)
+        self.assertIsNotNone(
+            coord.get_message_timestamp(CIRCUIT_HMUX0, "RunDataReturnTemp")
+        )
+        self.assertIsNone(
+            coord.get_live_message_timestamp(CIRCUIT_HMUX0, "RunDataReturnTemp")
+        )
+
+        # Mark live messages fresh (15s ago) and one message stale (400s ago)
+        coord._live_message_timestamps[(CIRCUIT_HMUX0, "rundataflowtemp")] = now - 15.0
+        coord._live_message_timestamps[(CIRCUIT_HMUX0, "rundatahighpressure")] = (
+            now - 15.0
+        )
+        coord._live_message_timestamps[(CIRCUIT_HMUX0, "rundataairinlettemp")] = (
+            now - FALLBACK_SLOW_POLL_INTERVAL_SECONDS
+        )
+        coord._live_message_timestamps[(CIRCUIT_BASS3, "z1roomtemp")] = now - 20.0
 
         with patch.object(
             coord, "_async_force_poll_queue", return_value=None
@@ -7644,20 +7695,25 @@ class TestCoordinatorLogic(unittest.TestCase):
             asyncio.run(coord._async_run_fallback_poll(datetime.now()))
             mock_fast.assert_called_once()
             fast_queue = mock_fast.call_args[0][0]
-            # Fresh messages must be skipped (zero duplicate bus traffic)
+            # Fresh live messages must be skipped (zero duplicate bus traffic)
             self.assertNotIn((CIRCUIT_HMUX0, "RunDataFlowTemp"), fast_queue)
-            self.assertNotIn((CIRCUIT_HMUX0, "RunDataHighPressure"), fast_queue)
             self.assertNotIn((CIRCUIT_BASS3, "Z1RoomTemp"), fast_queue)
-            # Stale & unseen messages (including r9 rescue on --pollinterval=0) must be polled
-            self.assertIn((CIRCUIT_HMUX0, "RunDataAirInletTemp"), fast_queue)
-            self.assertIn((CIRCUIT_HMUX0, "RunDataCompressorInletTemp"), fast_queue)
+            # Retained-only message MUST still be polled on the fast cycle
+            self.assertIn((CIRCUIT_HMUX0, "RunDataReturnTemp"), fast_queue)
+            # r9;u refrigeration probes stay out of the fast cycle (no overlap with short intervals)
+            self.assertNotIn((CIRCUIT_HMUX0, "RunDataHighPressure"), fast_queue)
+            self.assertNotIn((CIRCUIT_HMUX0, "RunDataAirInletTemp"), fast_queue)
+            self.assertNotIn((CIRCUIT_HMUX0, "RunDataCompressorInletTemp"), fast_queue)
+            # Non-r9 live registers and high-pressure cutout safety switch are polled when stale
             self.assertIn((CIRCUIT_HMUX0, "RunDataBuildingCPumpPower"), fast_queue)
             self.assertIn((CIRCUIT_HMUX0, "SubcoolingTemp"), fast_queue)
             self.assertIn((CIRCUIT_HMUX0, "RunDataHighPressureSwitch"), fast_queue)
 
-        # Slow fallback skips fresh hourly items and polls stale ones
-        coord._message_timestamps[(CIRCUIT_HMUX0, "runstatscoolinghours")] = now - 100.0
-        coord._message_timestamps[(CIRCUIT_HMUX0, "rundatafourwayvalve")] = (
+        # Slow fallback skips fresh hourly items and rescues stale/unseen r9 probes (e.g. --pollinterval=0)
+        coord._live_message_timestamps[(CIRCUIT_HMUX0, "runstatscoolinghours")] = (
+            now - 100.0
+        )
+        coord._live_message_timestamps[(CIRCUIT_HMUX0, "rundatafourwayvalve")] = (
             now - FALLBACK_SLOW_POLL_INTERVAL_SECONDS
         )
         with patch.object(
@@ -7667,13 +7723,18 @@ class TestCoordinatorLogic(unittest.TestCase):
             mock_slow.assert_called_once()
             slow_queue = mock_slow.call_args[0][0]
             self.assertNotIn((CIRCUIT_HMUX0, "RunStatsCoolingHours"), slow_queue)
+            self.assertNotIn((CIRCUIT_HMUX0, "RunDataHighPressure"), slow_queue)
             self.assertIn((CIRCUIT_HMUX0, "RunDataFourWayValve"), slow_queue)
+            self.assertIn((CIRCUIT_HMUX0, "RunDataAirInletTemp"), slow_queue)
+            self.assertIn((CIRCUIT_HMUX0, "RunDataCompressorInletTemp"), slow_queue)
 
-        # Optional 6h poll skips fresh messages and polls stale ones
+        # Optional 6h poll skips fresh live messages and polls stale ones
         coord._optional_poll_counts[(CIRCUIT_HMUX0, "RunDataScopHcMonth")] = 1
         coord._optional_poll_counts[(CIRCUIT_HMUX0, "RunDataScopHwcMonth")] = 1
-        coord._message_timestamps[(CIRCUIT_HMUX0, "rundatascophcmonth")] = now - 60.0
-        coord._message_timestamps[(CIRCUIT_HMUX0, "rundatascophwcmonth")] = (
+        coord._live_message_timestamps[(CIRCUIT_HMUX0, "rundatascophcmonth")] = (
+            now - 60.0
+        )
+        coord._live_message_timestamps[(CIRCUIT_HMUX0, "rundatascophwcmonth")] = (
             now - OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS
         )
         coord._schedule_background_task = MagicMock(side_effect=_fake_bg_task)
@@ -7685,6 +7746,368 @@ class TestCoordinatorLogic(unittest.TestCase):
             opt_queue = mock_opt.call_args[0][0]
             self.assertNotIn((CIRCUIT_HMUX0, "RunDataScopHcMonth"), opt_queue)
             self.assertIn((CIRCUIT_HMUX0, "RunDataScopHwcMonth"), opt_queue)
+
+    def test_holiday_mode_optimistic_status_and_confirmation_get(self) -> None:
+        """Immediate holiday activation sets Z<n>Status/HwcStatus optimistically and schedules /get confirmation; future windows do not."""
+        from datetime import UTC
+
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        entry = MagicMock()
+        entry.data = {
+            "mqtt_prefix": "ebusd",
+            "has_migo_link": True,
+            "heating_circuits": 2,
+        }
+        entry.options = {}
+        entry.entry_id = "test_holiday_optimistic"
+
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._state[(CIRCUIT_BASS3, "Z1Status")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "Z2Status")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "HwcStatus")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "Z1OpMode")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "Z2OpMode")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "HwcOpMode")] = {"value": "auto"}
+
+        scheduled_confirmations: list[tuple[str, str]] = []
+
+        def _fake_schedule_confirm(
+            circuit: str, message: str, *, key_circuit: str | None = None
+        ) -> None:
+            scheduled_confirmations.append((circuit, message))
+
+        fixed_now = datetime(2026, 12, 15, 21, 0, 0, tzinfo=UTC)
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.dt_util.now",
+                return_value=fixed_now,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(return_value=None),
+            ),
+            patch.object(
+                coord, "async_write_parameter", new=AsyncMock(return_value=True)
+            ),
+            patch.object(
+                coord, "_schedule_confirmation_get", side_effect=_fake_schedule_confirm
+            ),
+        ):
+            # 1. Future-scheduled holiday must NOT flip status to holidayaway today
+            asyncio.run(
+                coord.async_activate_holiday_mode(
+                    temp=14.0,
+                    start_date="2026-12-24",
+                    start_time="08:00",
+                    end_date="2026-12-30",
+                    end_time="20:00",
+                )
+            )
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z1Status", "value"), "auto")
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z2Status", "value"), "auto")
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "HwcStatus", "value"), "auto")
+            self.assertEqual(scheduled_confirmations, [])
+
+            # 2. Immediate indefinite activation (defaults) flips Z1/Z2/HwcStatus immediately and schedules /get
+            asyncio.run(coord.async_activate_holiday_mode(temp=15.0))
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "Z1Status", "value"), "holidayaway"
+            )
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "Z2Status", "value"), "holidayaway"
+            )
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "HwcStatus", "value"), "holidayaway"
+            )
+            self.assertIn((CIRCUIT_BASS3, "Z1Status"), scheduled_confirmations)
+            self.assertIn((CIRCUIT_BASS3, "Z2Status"), scheduled_confirmations)
+            self.assertIn((CIRCUIT_BASS3, "HwcStatus"), scheduled_confirmations)
+            self.assertIn(
+                (CIRCUIT_BASS3, "Z1ActualRoomTempDesired"), scheduled_confirmations
+            )
+            self.assertIn(
+                (CIRCUIT_BASS3, "Z2ActualRoomTempDesired"), scheduled_confirmations
+            )
+
+            # 3. Cancellation clears Z1/Z2/HwcStatus optimistically and schedules /get confirmation
+            scheduled_confirmations.clear()
+            asyncio.run(coord.async_cancel_holiday_mode())
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z1Status", "value"), "auto")
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z2Status", "value"), "auto")
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "HwcStatus", "value"), "auto")
+            self.assertIn((CIRCUIT_BASS3, "Z1Status"), scheduled_confirmations)
+            self.assertIn((CIRCUIT_BASS3, "Z2Status"), scheduled_confirmations)
+            self.assertIn((CIRCUIT_BASS3, "HwcStatus"), scheduled_confirmations)
+            self.assertIn(
+                (CIRCUIT_BASS3, "Z1ActualRoomTempDesired"), scheduled_confirmations
+            )
+            self.assertIn(
+                (CIRCUIT_BASS3, "Z2ActualRoomTempDesired"), scheduled_confirmations
+            )
+
+    def test_dhw_boost_cooling_lock_and_multizone_ventilation_optimistic_status(
+        self,
+    ) -> None:
+        """DHW boost cancel, Cooling Lock 1 toggle, and multi-zone ventilation update derived status optimistically."""
+        from datetime import UTC
+
+        from custom_components.arotherm_genia_ebusd.switch import (
+            SaunierGeniaCoolingSeasonSwitch,
+        )
+
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        entry = MagicMock()
+        entry.data = {
+            "mqtt_prefix": "ebusd",
+            "has_migo_link": True,
+            "heating_circuits": 2,
+        }
+        entry.options = {}
+        entry.entry_id = "test_derived_optimistic"
+
+        coord = SaunierGeniaCoordinator(hass, entry)
+        scheduled_confirmations: list[tuple[str, str]] = []
+
+        def _fake_schedule_confirm(
+            circuit: str, message: str, *, key_circuit: str | None = None
+        ) -> None:
+            scheduled_confirmations.append((circuit, message))
+
+        fixed_now = datetime(2026, 6, 15, 12, 0, 0, tzinfo=UTC)
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.dt_util.now",
+                return_value=fixed_now,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.switch.dt_util.now",
+                return_value=fixed_now,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(return_value=None),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.switch.asyncio.sleep",
+                new=AsyncMock(return_value=None),
+            ),
+            patch.object(
+                coord, "async_write_parameter", new=AsyncMock(return_value=True)
+            ),
+            patch.object(
+                coord, "_schedule_confirmation_get", side_effect=_fake_schedule_confirm
+            ),
+        ):
+            # 1. DHW Boost trigger schedules HwcStatus confirmation without faking _dhw_boost_seen_load
+            coord._state[(CIRCUIT_BASS3, "HwcStorageTemp")] = {"value": 40.0}
+            coord._state[(CIRCUIT_BASS3, "HwcTempDesired")] = {"value": 50.0}
+            coord._state[(CIRCUIT_BASS3, "HwcOpMode")] = {"value": "auto"}
+            coord._state[(CIRCUIT_BASS3, "HwcStatus")] = {"value": "auto"}
+            asyncio.run(coord.async_trigger_dhw_boost())
+            self.assertFalse(coord._dhw_boost_seen_load)
+            self.assertIn((CIRCUIT_BASS3, "HwcStatus"), scheduled_confirmations)
+
+            # 1b. DHW Boost cancel clears stale HwcStatus='load' immediately and schedules confirmation
+            scheduled_confirmations.clear()
+            coord._state[(CIRCUIT_BASS3, "HwcStatus")] = {"value": "load"}
+            asyncio.run(coord.async_cancel_dhw_boost())
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "HwcStatus", "value"), "auto")
+            self.assertIn((CIRCUIT_BASS3, "HwcStatus"), scheduled_confirmations)
+
+            # 2. Cooling Lock 1 switch turn_on / turn_off updates CoolingReleaseStatus without bounce-back
+            cool_sw = SaunierGeniaCoolingSeasonSwitch(coord)
+            coord._state[(CIRCUIT_BASS3, "CoolingReleaseStatus")] = {"value": "off"}
+            scheduled_confirmations.clear()
+            asyncio.run(cool_sw.async_turn_on())
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value"), "on"
+            )
+            self.assertTrue(cool_sw.is_on)
+            self.assertIn(
+                (CIRCUIT_BASS3, "CoolingReleaseStatus"), scheduled_confirmations
+            )
+
+            # Turning off clears CoolingReleaseStatus='off' immediately so switch does not bounce back ON
+            scheduled_confirmations.clear()
+            asyncio.run(cool_sw.async_turn_off())
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value"), "off"
+            )
+            self.assertFalse(cool_sw.is_on)
+            self.assertIn(
+                (CIRCUIT_BASS3, "CoolingReleaseStatus"), scheduled_confirmations
+            )
+
+            # Future custom cooling window keeps CoolingReleaseStatus='off'
+            coord._custom_cooling_start_date = "01;08;26"
+            coord._custom_cooling_end_date = "31;08;26"
+            coord.async_apply_optimistic_cooling_lock("01;08;26", "31;08;26")
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value"), "off"
+            )
+
+            # 3. Multi-zone VentilationBoost updates Z1Status & Z2Status on activation and cancellation
+            scheduled_confirmations.clear()
+            coord._state[(CIRCUIT_BASS3, "Z1Status")] = {"value": "auto"}
+            coord._state[(CIRCUIT_BASS3, "Z2Status")] = {"value": "auto"}
+            coord._state[(CIRCUIT_BASS3, "Z1OpMode")] = {"value": "auto"}
+            coord._state[(CIRCUIT_BASS3, "Z2OpMode")] = {"value": "auto"}
+            asyncio.run(coord.async_activate_ventilation_boost())
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "Z1Status", "value"), "ventilation"
+            )
+            self.assertEqual(
+                coord.get_str(CIRCUIT_BASS3, "Z2Status", "value"), "ventilation"
+            )
+            self.assertIn((CIRCUIT_BASS3, "Z2Status"), scheduled_confirmations)
+            self.assertIn(
+                (CIRCUIT_BASS3, "Z2ActualRoomTempDesired"), scheduled_confirmations
+            )
+
+            scheduled_confirmations.clear()
+            asyncio.run(coord.async_cancel_ventilation_boost())
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z1Status", "value"), "auto")
+            self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z2Status", "value"), "auto")
+            self.assertIn(
+                (CIRCUIT_BASS3, "Z2ActualRoomTempDesired"), scheduled_confirmations
+            )
+
+    def test_ebus_bus_health_watchdog_rx_tx_and_blueprint_yaml(self) -> None:
+        """Verify eBUS Bus Health transitions (ok, tx_degraded, rx_stalled, no_signal, daemon_offline), TCP latency attrs, and recovery Blueprint."""
+        from pathlib import Path
+
+        from custom_components.arotherm_genia_ebusd.binary_sensor import (
+            BINARY_SENSOR_DESCRIPTIONS,
+            SaunierGeniaBinarySensor,
+        )
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_GLOBAL,
+            EBUS_HEALTH_DAEMON_OFFLINE,
+            EBUS_HEALTH_NO_SIGNAL,
+            EBUS_HEALTH_OK,
+            EBUS_HEALTH_RX_STALLED,
+            EBUS_HEALTH_TX_DEGRADED,
+            EBUS_RX_STALL_THRESHOLD_SECONDS,
+            EBUS_TX_R1_STALL_THRESHOLD_SECONDS,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        entry = MagicMock()
+        entry.data = {"mqtt_prefix": "ebusd", "has_migo_link": True}
+        entry.options = {}
+        entry.entry_id = "test_ebus_health"
+
+        coord = SaunierGeniaCoordinator(hass, entry)
+        sensor_map = {d.key: d for d in SENSOR_DESCRIPTIONS}
+        binary_map = {d.key: d for d in BINARY_SENSOR_DESCRIPTIONS}
+
+        health_sensor = SaunierGeniaSensor(coord, sensor_map["ebus_bus_health"])
+        problem_sensor = SaunierGeniaBinarySensor(coord, binary_map["ebus_bus_problem"])
+        latency_sensor = SaunierGeniaSensor(
+            coord, sensor_map["ebusd_arbitration_latency"]
+        )
+
+        def push_mqtt(topic: str, payload: str, *, retain: bool = False) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            msg.retain = retain
+            coord._async_on_mqtt_message(msg)
+
+        # 1. Fresh startup with no traffic yet must be OK (no false positive on boot or --pollinterval=0)
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_OK)
+        self.assertFalse(problem_sensor.is_on)
+
+        # 2. Passive RX only (no r1 seen yet -> e.g. --pollinterval=0) stays OK even after long time
+        push_mqtt("ebusd/global/running", "true")
+        push_mqtt("ebusd/global/signal", "true")
+        push_mqtt("ebusd/hmux0/Status01", '{"temp1": {"value": 40.0}}')
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_OK)
+        self.assertFalse(problem_sensor.is_on)
+
+        # 3. Once live r1 arrives, stalling r1 while RX stays fresh -> tx_degraded
+        push_mqtt("ebusd/hmux0/RunDataFlowTemp", '{"value": {"value": 42.5}}')
+        self.assertTrue(coord._ebus_r1_seen_live)
+        coord._ebus_last_tx_r1_live_mono = (
+            time.monotonic() - EBUS_TX_R1_STALL_THRESHOLD_SECONDS - 10.0
+        )
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_TX_DEGRADED)
+        self.assertTrue(problem_sensor.is_on)
+
+        # 4. New live r1 reading recovers immediately back to OK
+        push_mqtt("ebusd/hmux0/RunDataFlowTemp", '{"value": {"value": 43.0}}')
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_OK)
+        self.assertFalse(problem_sensor.is_on)
+
+        # 5. Consecutive TCP write failure flips to tx_degraded and clears on confirmed write
+        coord._record_ebus_tx_error(
+            "bass3/HolidayStartDate: ERR: arbitration lost", write_failure=True
+        )
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_TX_DEGRADED)
+        self.assertTrue(problem_sensor.is_on)
+        attrs = health_sensor.extra_state_attributes
+        self.assertIsNotNone(attrs)
+        assert attrs is not None
+        self.assertEqual(attrs["tx_error_count"], 1)
+        self.assertEqual(attrs["consecutive_tx_write_failures"], 1)
+        self.assertIn("arbitration lost", attrs["last_tx_error"])
+
+        coord._record_ebus_tx_success()
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_OK)
+        self.assertFalse(problem_sensor.is_on)
+
+        # 6. Complete RX silence -> rx_stalled
+        coord._ebus_last_rx_live_mono = (
+            time.monotonic() - EBUS_RX_STALL_THRESHOLD_SECONDS - 5.0
+        )
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_RX_STALLED)
+        self.assertTrue(problem_sensor.is_on)
+
+        # 7. Signal loss and daemon offline take precedence
+        push_mqtt("ebusd/global/signal", "false")
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_NO_SIGNAL)
+        push_mqtt("ebusd/global/running", "false")
+        self.assertEqual(health_sensor.native_value, EBUS_HEALTH_DAEMON_OFFLINE)
+
+        # 8. TCP info latency metrics expose exact micros and max_symbol_latency_ms
+        coord._state[(CIRCUIT_GLOBAL, "arbitration_latency")] = {"value": 0}
+        coord._ebus_max_arbitration_us = 52
+        coord._ebus_max_symbol_latency_ms = 148
+        lat_attrs = latency_sensor.extra_state_attributes
+        self.assertEqual(
+            lat_attrs,
+            {"max_arbitration_us": 52, "max_symbol_latency_ms": 148},
+        )
+
+        # 9. Blueprint file exists and declares all required watchdog inputs & triggers
+        bp_path = (
+            Path(__file__).resolve().parent.parent
+            / "blueprints"
+            / "automation"
+            / "ebus_watchdog_recovery.yaml"
+        )
+        self.assertTrue(bp_path.is_file())
+        bp_text = bp_path.read_text(encoding="utf-8")
+        for req_token in (
+            "domain: automation",
+            "ebus_health_sensor:",
+            "fault_duration_minutes:",
+            "cooldown_minutes:",
+            "adapter_recovery_action:",
+            "restart_ebusd_addon:",
+            "ebusd_addon_slug:",
+            "hassio.addon_restart",
+        ):
+            self.assertIn(req_token, bp_text)
 
 
 if __name__ == "__main__":

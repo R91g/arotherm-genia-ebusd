@@ -172,14 +172,53 @@ http_get_stdout() {
     fi
 }
 
-http_download() {
+LAST_HTTP_CODE=""
+
+http_download_status() {
     url="$1"
     dest="$2"
-    if [ "$HTTP_TOOL" = "curl" ]; then
-        curl -fsSL "$url" -o "$dest"
-    else
-        wget -qO "$dest" "$url"
-    fi
+    attempt=1
+    max_attempts=3
+    LAST_HTTP_CODE=""
+
+    while [ "$attempt" -le "$max_attempts" ]; do
+        rm -f "$dest"
+        if [ "$HTTP_TOOL" = "curl" ]; then
+            rc=0
+            http_code=$(curl -sSL --connect-timeout 10 --max-time 30 -o "$dest" -w "%{http_code}" "$url" 2>/dev/null) || rc=$?
+            LAST_HTTP_CODE="${http_code:-000}"
+            if [ "$rc" -eq 0 ] && [ "$LAST_HTTP_CODE" = "200" ]; then
+                return 0
+            fi
+            rm -f "$dest"
+            if [ "$LAST_HTTP_CODE" = "404" ]; then
+                return 2
+            fi
+        else
+            hdr_file="${dest}.hdr"
+            rm -f "$hdr_file"
+            rc=0
+            wget -S -T 30 -O "$dest" "$url" 2>"$hdr_file" || rc=$?
+            http_code=$(awk '/^  *HTTP\/[0-9.]+ [0-9]{3}/ { code = $2 } END { print code }' "$hdr_file" 2>/dev/null || true)
+            rm -f "$hdr_file"
+            LAST_HTTP_CODE="${http_code:-000}"
+            if [ "$rc" -eq 0 ] && { [ "$LAST_HTTP_CODE" = "200" ] || [ "$LAST_HTTP_CODE" = "000" ]; }; then
+                LAST_HTTP_CODE="200"
+                return 0
+            fi
+            rm -f "$dest"
+            if [ "$LAST_HTTP_CODE" = "404" ]; then
+                return 2
+            fi
+        fi
+
+        if [ "$attempt" -lt "$max_attempts" ]; then
+            sleep "${CSV_INSTALLER_RETRY_DELAY:-1}"
+        fi
+        attempt=$((attempt + 1))
+    done
+
+    return 1
 }
 
 # Resolve target directory
@@ -301,11 +340,28 @@ log ""
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
-# Optional newer board CSVs that may not exist on older release tags (e.g. v1.3.2 / v1.4.0)
-is_optional_csv() {
-    case "$1" in
-        vaillant/15.720.csv|vaillant/15.bass2.csv|vaillant/15.basv2.csv|vaillant/15.ctls2.csv|vaillant/15.ctls3.csv|vaillant/26.vr_71.csv|vaillant/52.vr_70.csv|vaillant/76.vwz.csv|vaillant/76.vwzio.HW0504.csv|vaillant/f6.netx2.csv) return 0 ;;
-        *) return 1 ;;
+# Historical tag compatibility: allow skipping ONLY on a confirmed HTTP 404
+# when the requested ref predates the introduction of that specific CSV file.
+# On main, feature branches, v1.5.0-beta.5+, and v1.5.0+, ALL 21 CSVs are mandatory.
+can_skip_missing_csv() {
+    rel_file="$1"
+    ref_name="$2"
+    case "$ref_name" in
+        v1.0.*|v1.1.*|v1.2.*|v1.3.*|v1.4.*|v1.5.0-beta.1)
+            case "$rel_file" in
+                vaillant/15.720.csv|vaillant/15.bass2.csv|vaillant/15.basv2.csv|vaillant/15.ctls2.csv|vaillant/15.ctls3.csv|vaillant/26.vr_71.csv|vaillant/52.vr_70.csv|vaillant/76.vwz.csv|vaillant/76.vwzio.HW0504.csv|vaillant/f6.netx2.csv) return 0 ;;
+                *) return 1 ;;
+            esac
+            ;;
+        v1.5.0-beta.2|v1.5.0-beta.3|v1.5.0-beta.4)
+            case "$rel_file" in
+                vaillant/76.vwz.csv) return 0 ;;
+                *) return 1 ;;
+            esac
+            ;;
+        *)
+            return 1
+            ;;
     esac
 }
 
@@ -316,14 +372,22 @@ SKIPPED=0
 for rel in $CSV_FILES; do
     url="${RAW_BASE}/${GIT_REF}/ebusd-configuration/${rel}"
     staged="${TMP_DIR}/${rel}"
-    if ! http_download "$url" "$staged" 2>/dev/null; then
+    dl_rc=0
+    http_download_status "$url" "$staged" || dl_rc=$?
+    if [ "$dl_rc" -ne 0 ]; then
         rm -f "$staged"
-        if is_optional_csv "$rel"; then
+        if [ "$dl_rc" -eq 2 ] && can_skip_missing_csv "$rel" "$GIT_REF"; then
             SKIPPED=$((SKIPPED + 1))
-            log "  [skipped]   ${rel} (not present in ${GIT_REF})"
+            log "  [skipped]   ${rel} (HTTP 404; not present in legacy ref ${GIT_REF})"
             continue
         fi
-        err "Failed to download ${url}"
+        if [ "$dl_rc" -eq 2 ]; then
+            err "Failed to download ${url} (HTTP 404: expected file missing in ${GIT_REF})"
+        elif [ -n "$LAST_HTTP_CODE" ] && [ "$LAST_HTTP_CODE" != "000" ]; then
+            err "Failed to download ${url} (HTTP ${LAST_HTTP_CODE} after retries)"
+        else
+            err "Failed to download ${url} (network error or timeout after retries)"
+        fi
         err "Aborted without modifying any files in ${TARGET_DIR}."
         exit 1
     fi

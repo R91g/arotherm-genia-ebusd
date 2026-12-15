@@ -669,6 +669,9 @@
       "ebusd_running": {
         "name": "État du démon ebusd"
       },
+      "ebus_bus_problem": {
+        "name": "Problème de communication eBUS"
+      },
       "maintenance_due": {
         "name": "Entretien requis"
       },
@@ -1229,6 +1232,16 @@
       },
       "ebusd_arbitration_latency": {
         "name": "Latence d'arbitrage eBUS"
+      },
+      "ebus_bus_health": {
+        "name": "Santé du bus eBUS",
+        "state": {
+          "ok": "OK",
+          "tx_degraded": "Émission (TX) dégradée",
+          "rx_stalled": "Réception (RX) bloquée",
+          "no_signal": "Aucun signal",
+          "daemon_offline": "Service ebusd hors ligne"
+        }
       },
       "evaporation_temp": {
         "name": "Température d'évaporation fluide frigorigène"

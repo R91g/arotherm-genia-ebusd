@@ -99,7 +99,16 @@ from .const import (
     DHW_BOOST_HYST_MARGIN,
     DHW_BOOST_MAX_TIMEOUT_SECONDS,
     DOMAIN,
+    EBUS_ACTIVE_TX_PROBE_MESSAGES,
+    EBUS_HEALTH_DAEMON_OFFLINE,
+    EBUS_HEALTH_NO_SIGNAL,
+    EBUS_HEALTH_OK,
+    EBUS_HEALTH_RX_STALLED,
+    EBUS_HEALTH_TX_DEGRADED,
     EBUS_OFFLINE_ALERT_DEBOUNCE_SECONDS,
+    EBUS_RX_STALL_THRESHOLD_SECONDS,
+    EBUS_TX_R1_STALL_THRESHOLD_SECONDS,
+    EBUS_TX_WRITE_ERROR_HOLD_SECONDS,
     EBUSD_TRAFFIC_TIMEOUT_SECONDS,
     ELECTRIC_POWER_UNAVAILABLE_TIMEOUT_SECONDS,
     ESSENTIAL_HYDRATION_MESSAGES,
@@ -112,6 +121,7 @@ from .const import (
     FALLBACK_FAST_BASS3_MESSAGES,
     FALLBACK_SLOW_BASS3_MESSAGES,
     FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES,
+    FALLBACK_SLOW_OUTDOOR_R9_RESCUE_MESSAGES,
     FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
     FALLBACK_SLOW_VWZIO_MESSAGES,
     HEATING_VETO_SFMODE_FRESHNESS_SECONDS,
@@ -421,6 +431,7 @@ class SaunierGeniaCoordinator:
         self._state: dict[tuple[str, str], dict[str, Any]] = {}
         # Timestamps of last received update indexed by (circuit_lower, message_lower)
         self._message_timestamps: dict[tuple[str, str], float] = {}
+        self._live_message_timestamps: dict[tuple[str, str], float] = {}
         # Case-insensitive index mapping (circuit_lower, message_lower) -> canonical message_name
         self._canonical_names: dict[tuple[str, str], str] = {}
 
@@ -454,6 +465,20 @@ class SaunierGeniaCoordinator:
         self._unloaded: bool = False
         self._hydration_task: asyncio.Task[None] | None = None
         self._pending_get_unsubs: dict[tuple[str, str], CALLBACK_TYPE] = {}
+
+        # eBUS bus health & adapter telemetry diagnostics (RX/TX watchdog + TCP metrics)
+        self._ebus_last_rx_live_mono: float | None = None
+        self._ebus_last_tx_r1_live_mono: float | None = None
+        self._ebus_r1_seen_live: bool = False
+        self._ebus_tx_error_count: int = 0
+        self._ebus_consecutive_tx_write_failures: int = 0
+        self._ebus_last_tx_error: str | None = None
+        self._ebus_last_tx_error_mono: float | None = None
+        self._ebus_last_tx_error_time: str | None = None
+        self._ebus_max_arbitration_us: int | None = None
+        self._ebus_max_symbol_latency_ms: int | None = None
+        self._ebus_poll_count: int | None = None
+        self._last_emitted_ebus_health: str | None = None
 
         # Thermodynamic calculation state
         self.last_active_cop: float | None = None
@@ -1794,6 +1819,104 @@ class SaunierGeniaCoordinator:
                 )
             self._async_evaluate_external_sweep_issue(now_mono)
 
+        self._async_refresh_ebus_health(notify_if_degraded=True)
+
+    def _record_ebus_tx_error(
+        self, error_detail: str, *, write_failure: bool = False
+    ) -> None:
+        """Record a transient eBUS TX/bus communication error and refresh bus health."""
+        self._ebus_tx_error_count += 1
+        self._ebus_last_tx_error = error_detail
+        self._ebus_last_tx_error_mono = time.monotonic()
+        self._ebus_last_tx_error_time = dt_util.now().isoformat()
+        if write_failure:
+            self._ebus_consecutive_tx_write_failures += 1
+        self._async_refresh_ebus_health(notify_if_degraded=True)
+
+    def _record_ebus_tx_success(self) -> None:
+        """Clear consecutive TX write failure state on a confirmed eBUS TCP write."""
+        had_failures = self._ebus_consecutive_tx_write_failures > 0
+        self._ebus_consecutive_tx_write_failures = 0
+        if had_failures:
+            self._async_refresh_ebus_health(notify_if_degraded=False)
+
+    def get_ebus_bus_health(self) -> tuple[str, dict[str, Any]]:
+        """Evaluate eBUS RX/TX communication health without generating bus traffic.
+
+        Returns `(state, attributes)` where `state` is one of `EBUS_HEALTH_OPTIONS`.
+        """
+        now_mono = time.monotonic()
+        running_raw = self.get_str(CIRCUIT_GLOBAL, "running", "value")
+        signal_raw = self.get_str(CIRCUIT_GLOBAL, "signal", "value")
+
+        running_off = running_raw is not None and running_raw.lower() in (
+            "false",
+            "0",
+            "off",
+            "no",
+        )
+        signal_off = signal_raw is not None and signal_raw.lower() in (
+            "false",
+            "0",
+            "off",
+            "no",
+        )
+
+        rx_age = (
+            round(max(0.0, now_mono - self._ebus_last_rx_live_mono), 1)
+            if self._ebus_last_rx_live_mono is not None
+            else None
+        )
+        tx_r1_age = (
+            round(max(0.0, now_mono - self._ebus_last_tx_r1_live_mono), 1)
+            if self._ebus_last_tx_r1_live_mono is not None
+            else None
+        )
+
+        if running_off:
+            status = EBUS_HEALTH_DAEMON_OFFLINE
+        elif signal_off:
+            status = EBUS_HEALTH_NO_SIGNAL
+        elif rx_age is not None and rx_age >= EBUS_RX_STALL_THRESHOLD_SECONDS:
+            status = EBUS_HEALTH_RX_STALLED
+        elif (
+            self._ebus_consecutive_tx_write_failures > 0
+            and self._ebus_last_tx_error_mono is not None
+            and (now_mono - self._ebus_last_tx_error_mono)
+            < EBUS_TX_WRITE_ERROR_HOLD_SECONDS
+        ) or (
+            self._ebus_r1_seen_live
+            and rx_age is not None
+            and rx_age < EBUS_RX_STALL_THRESHOLD_SECONDS
+            and tx_r1_age is not None
+            and tx_r1_age >= EBUS_TX_R1_STALL_THRESHOLD_SECONDS
+        ):
+            status = EBUS_HEALTH_TX_DEGRADED
+        else:
+            status = EBUS_HEALTH_OK
+
+        attrs: dict[str, Any] = {
+            "tx_error_count": self._ebus_tx_error_count,
+            "consecutive_tx_write_failures": self._ebus_consecutive_tx_write_failures,
+            "last_tx_error": self._ebus_last_tx_error,
+            "last_tx_error_time": self._ebus_last_tx_error_time,
+            "last_rx_age_s": rx_age,
+            "last_tx_r1_age_s": tx_r1_age,
+            "r1_polling_observed": self._ebus_r1_seen_live,
+            "max_symbol_latency_ms": self._ebus_max_symbol_latency_ms,
+            "max_arbitration_us": self._ebus_max_arbitration_us,
+        }
+        return status, attrs
+
+    @callback
+    def _async_refresh_ebus_health(self, *, notify_if_degraded: bool = False) -> None:
+        """Notify bus health diagnostic entities when state transitions (or while degraded)."""
+        status, _attrs = self.get_ebus_bus_health()
+        changed = status != self._last_emitted_ebus_health
+        if changed or (notify_if_degraded and status != EBUS_HEALTH_OK):
+            self._last_emitted_ebus_health = status
+            self._async_notify_message_listeners(CIRCUIT_GLOBAL, "ebus_bus_health")
+
     @callback
     def async_update_options(self) -> None:
         """Reconfigure runtime timers when OptionsFlow is updated."""
@@ -2027,6 +2150,11 @@ class SaunierGeniaCoordinator:
             self._async_check_csv_compatibility_on_message(
                 circuit_key, msg_lower, parsed, raw_payload, is_retained=is_retained
             )
+            if not is_retained and self._is_transient_ebus_write_error(raw_payload):
+                self._record_ebus_tx_error(
+                    f"{circuit_key}/{message_name}: {raw_payload.strip()}",
+                    write_failure=False,
+                )
             if not is_retained and self._is_invalid_position_err(parsed, raw_payload):
                 unsup_key = self._unsupported_msg_key(circuit_key, message_name)
                 if unsup_key not in self._unsupported_bus_messages:
@@ -2096,6 +2224,18 @@ class SaunierGeniaCoordinator:
         self._canonical_names[(circuit_key, msg_lower)] = message_name
         self._state[(circuit_key, message_name)] = parsed
         self._message_timestamps[(circuit_key, msg_lower)] = now
+        if not is_retained:
+            self._live_message_timestamps[(circuit_key, msg_lower)] = now
+            now_mono = time.monotonic()
+            if circuit_key == CIRCUIT_GLOBAL and msg_lower in ("running", "signal"):
+                self._async_refresh_ebus_health(notify_if_degraded=False)
+            elif circuit_key != CIRCUIT_GLOBAL:
+                self._ebus_last_rx_live_mono = now_mono
+                if msg_lower in EBUS_ACTIVE_TX_PROBE_MESSAGES:
+                    self._ebus_last_tx_r1_live_mono = now_mono
+                    self._ebus_r1_seen_live = True
+                    self._ebus_consecutive_tx_write_failures = 0
+                self._async_refresh_ebus_health(notify_if_degraded=False)
 
         # Notify subscribers for this (circuit, message)
         self._async_notify_message_listeners(circuit_key, message_name)
@@ -2127,6 +2267,10 @@ class SaunierGeniaCoordinator:
             )
             self._state[(circuit_key, canonical_alias)] = alias_parsed
             self._message_timestamps[(circuit_key, canonical_alias.lower())] = now
+            if not is_retained:
+                self._live_message_timestamps[
+                    (circuit_key, canonical_alias.lower())
+                ] = now
             self._async_notify_message_listeners(circuit_key, canonical_alias)
 
             # If passive schedule update carried total_slots, keep active slots in sync
@@ -2174,6 +2318,8 @@ class SaunierGeniaCoordinator:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
                     self._state[(alt_circuit, message_name)] = parsed
                     self._message_timestamps[(alt_circuit, msg_lower)] = now
+                    if not is_retained:
+                        self._live_message_timestamps[(alt_circuit, msg_lower)] = now
                     self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
                         canonical_alias
@@ -2187,6 +2333,10 @@ class SaunierGeniaCoordinator:
                         self._message_timestamps[
                             (alt_circuit, canonical_alias.lower())
                         ] = now
+                        if not is_retained:
+                            self._live_message_timestamps[
+                                (alt_circuit, canonical_alias.lower())
+                            ] = now
                         self._async_notify_message_listeners(
                             alt_circuit, canonical_alias
                         )
@@ -2200,6 +2350,8 @@ class SaunierGeniaCoordinator:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
                     self._state[(alt_circuit, message_name)] = parsed
                     self._message_timestamps[(alt_circuit, msg_lower)] = now
+                    if not is_retained:
+                        self._live_message_timestamps[(alt_circuit, msg_lower)] = now
                     self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
                         canonical_alias
@@ -2213,6 +2365,10 @@ class SaunierGeniaCoordinator:
                         self._message_timestamps[
                             (alt_circuit, canonical_alias.lower())
                         ] = now
+                        if not is_retained:
+                            self._live_message_timestamps[
+                                (alt_circuit, canonical_alias.lower())
+                            ] = now
                         self._async_notify_message_listeners(
                             alt_circuit, canonical_alias
                         )
@@ -2228,7 +2384,8 @@ class SaunierGeniaCoordinator:
                     DEVICE_CLIMATE_CONTROLLER, model_only=True
                 )
             if (
-                msg_lower in PASSIVE_AUTO_ENABLE_UID_SUFFIXES
+                not is_retained
+                and msg_lower in PASSIVE_AUTO_ENABLE_UID_SUFFIXES
                 and not self._is_ebusd_err_msg(parsed)
             ):
                 self._async_maybe_auto_enable_solar_entity(msg_lower, parsed)
@@ -2237,6 +2394,8 @@ class SaunierGeniaCoordinator:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
                     self._state[(alt_circuit, message_name)] = parsed
                     self._message_timestamps[(alt_circuit, msg_lower)] = now
+                    if not is_retained:
+                        self._live_message_timestamps[(alt_circuit, msg_lower)] = now
                     self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
                         canonical_alias
@@ -2250,6 +2409,10 @@ class SaunierGeniaCoordinator:
                         self._message_timestamps[
                             (alt_circuit, canonical_alias.lower())
                         ] = now
+                        if not is_retained:
+                            self._live_message_timestamps[
+                                (alt_circuit, canonical_alias.lower())
+                            ] = now
                         self._async_notify_message_listeners(
                             alt_circuit, canonical_alias
                         )
@@ -3325,29 +3488,41 @@ class SaunierGeniaCoordinator:
             return default
         return str(val).strip()
 
-    def get_message_timestamp(self, circuit: str, message: str) -> float | None:
-        """Return the Unix timestamp when (circuit, message) was last updated, or None."""
+    def _lookup_timestamp(
+        self,
+        store: dict[tuple[str, str], float],
+        circuit: str,
+        message: str,
+    ) -> float | None:
+        """Resolve (circuit, message) against a timestamp dictionary with alias fallback."""
         c_key = self.resolve_circuit(circuit).lower()
         m_lower = message.lower()
-        ts = self._message_timestamps.get((c_key, m_lower))
+        ts = store.get((c_key, m_lower))
         if ts is not None:
             return ts
         canonical = MESSAGE_ALIASES.get(m_lower)
         if canonical:
-            ts = self._message_timestamps.get((c_key, canonical.lower()))
+            ts = store.get((c_key, canonical.lower()))
             if ts is not None:
                 return ts
-        # Fallback to literal circuit if resolve_circuit changed it
         lit_key = circuit.lower()
         if lit_key != c_key:
-            ts = self._message_timestamps.get((lit_key, m_lower))
+            ts = store.get((lit_key, m_lower))
             if ts is not None:
                 return ts
             if canonical:
-                ts = self._message_timestamps.get((lit_key, canonical.lower()))
+                ts = store.get((lit_key, canonical.lower()))
                 if ts is not None:
                     return ts
         return None
+
+    def get_message_timestamp(self, circuit: str, message: str) -> float | None:
+        """Return the Unix timestamp when (circuit, message) was last cached (retained or live), or None."""
+        return self._lookup_timestamp(self._message_timestamps, circuit, message)
+
+    def get_live_message_timestamp(self, circuit: str, message: str) -> float | None:
+        """Return the Unix timestamp when (circuit, message) last received live (non-retained) telemetry."""
+        return self._lookup_timestamp(self._live_message_timestamps, circuit, message)
 
     def get_message_age(
         self, circuit: str, message: str, now: float | None = None
@@ -3562,6 +3737,7 @@ class SaunierGeniaCoordinator:
                         payload,
                         resp,
                     )
+                self._record_ebus_tx_success()
                 return True
 
             last_err = resp or "ERR: empty response"
@@ -3598,6 +3774,9 @@ class SaunierGeniaCoordinator:
             message,
             payload,
             last_err,
+        )
+        self._record_ebus_tx_error(
+            f"{target_circuit}/{message}: {last_err}", write_failure=True
         )
         return False
 
@@ -3714,6 +3893,62 @@ class SaunierGeniaCoordinator:
     ) -> None:
         """Clear stale Z1Status ('veto'/'holidayaway') optimistically and schedule /get."""
         self._optimistically_clear_zone_status(1, expected_status, force_off=force_off)
+
+    @callback
+    def _optimistically_set_holiday_status(self) -> None:
+        """Apply optimistic 'holidayaway' status across active zones + DHW and schedule /get confirmation."""
+        active_zones = getattr(self, "heating_circuits", 1)
+        for zone in range(1, active_zones + 1):
+            status_msg = f"Z{zone}Status"
+            for ctrl_circuit in CONTROLLER_CIRCUITS:
+                self._apply_optimistic_update(ctrl_circuit, status_msg, "holidayaway")
+                self._async_notify_message_listeners(ctrl_circuit, status_msg)
+            self._schedule_confirmation_get(
+                CIRCUIT_BASS3, status_msg, key_circuit=CIRCUIT_BASS3.lower()
+            )
+            self._schedule_confirmation_get(
+                CIRCUIT_BASS3,
+                f"Z{zone}ActualRoomTempDesired",
+                key_circuit=CIRCUIT_BASS3.lower(),
+            )
+        for ctrl_circuit in CONTROLLER_CIRCUITS:
+            self._apply_optimistic_update(ctrl_circuit, "HwcStatus", "holidayaway")
+            self._async_notify_message_listeners(ctrl_circuit, "HwcStatus")
+        self._schedule_confirmation_get(
+            CIRCUIT_BASS3, "HwcStatus", key_circuit=CIRCUIT_BASS3.lower()
+        )
+
+    @callback
+    def _optimistically_clear_hwc_status(self, expected_status: str) -> None:
+        """Clear stale HwcStatus ('holidayaway'/'load') optimistically and schedule /get confirmation."""
+        hwc_now = (self.get_str(CIRCUIT_BASS3, "HwcStatus", "value") or "").lower()
+        if hwc_now == expected_status.lower():
+            hwc_op = (self.get_str(CIRCUIT_BASS3, "HwcOpMode", "value") or "").lower()
+            optimistic_hwc = "off" if hwc_op == "off" else "auto"
+            for ctrl_circuit in CONTROLLER_CIRCUITS:
+                self._apply_optimistic_update(ctrl_circuit, "HwcStatus", optimistic_hwc)
+                self._async_notify_message_listeners(ctrl_circuit, "HwcStatus")
+        self._schedule_confirmation_get(
+            CIRCUIT_BASS3, "HwcStatus", key_circuit=CIRCUIT_BASS3.lower()
+        )
+
+    @callback
+    def async_apply_optimistic_cooling_lock(
+        self, start_date: str, end_date: str
+    ) -> None:
+        """Apply optimistic CoolingReleaseStatus for a Lock 1 date window and schedule /get confirmation."""
+        released = _is_cooling_window_active_today(
+            start_date, end_date, dt_util.now().date()
+        )
+        optimistic_val = "on" if released else "off"
+        for ctrl_circuit in CONTROLLER_CIRCUITS:
+            self._apply_optimistic_update(
+                ctrl_circuit, "CoolingReleaseStatus", optimistic_val
+            )
+            self._async_notify_message_listeners(ctrl_circuit, "CoolingReleaseStatus")
+        self._schedule_confirmation_get(
+            CIRCUIT_BASS3, "CoolingReleaseStatus", key_circuit=CIRCUIT_BASS3.lower()
+        )
 
     def _apply_optimistic_update(self, circuit: str, message: str, value: Any) -> None:
         """Store a written value locally using the same field names ebusd publishes.
@@ -4253,12 +4488,12 @@ class SaunierGeniaCoordinator:
         messages: list[tuple[str, str]],
         interval_seconds: int,
     ) -> list[tuple[str, str]]:
-        """Drop messages that already received fresh MQTT telemetry within the current cycle."""
+        """Drop messages that already received fresh live (non-retained) MQTT telemetry within the current cycle."""
         now = time.time()
         freshness_window = max(30.0, float(interval_seconds) * 0.85)
         stale: list[tuple[str, str]] = []
         for circuit, message in messages:
-            last_ts = self.get_message_timestamp(circuit, message)
+            last_ts = self.get_live_message_timestamp(circuit, message)
             if last_ts is None or (now - last_ts) >= freshness_window:
                 stale.append((circuit, message))
         return stale
@@ -4310,11 +4545,6 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMU, "RunDataEvaporationTemp"),
                     (CIRCUIT_HMU, "RunDataSuperheat"),
                     (CIRCUIT_HMU, "SubcoolingTemp"),
-                    (CIRCUIT_HMU, "RunDataHighPressure"),
-                    (CIRCUIT_HMU, "RunDataAirInletTemp"),
-                    (CIRCUIT_HMU, "RunDataCompressorInletTemp"),
-                    (CIRCUIT_HMU, "RunDataCompressorOutletTemp"),
-                    (CIRCUIT_HMU, "RunDataEEVOutletTemp"),
                     (CIRCUIT_HMU, "YieldHc"),
                     (CIRCUIT_HMU, "YieldHwc"),
                     (CIRCUIT_HMU, "YieldCooling"),
@@ -4392,11 +4622,6 @@ class SaunierGeniaCoordinator:
                     (CIRCUIT_HMUX0, "RunDataEvaporationTemp"),
                     (CIRCUIT_HMUX0, "RunDataSuperheat"),
                     (CIRCUIT_HMUX0, "SubcoolingTemp"),
-                    (CIRCUIT_HMUX0, "RunDataHighPressure"),
-                    (CIRCUIT_HMUX0, "RunDataAirInletTemp"),
-                    (CIRCUIT_HMUX0, "RunDataCompressorInletTemp"),
-                    (CIRCUIT_HMUX0, "RunDataCompressorOutletTemp"),
-                    (CIRCUIT_HMUX0, "RunDataEEVOutletTemp"),
                     (CIRCUIT_HMUX0, "RunDataHighPressureSwitch"),
                     (CIRCUIT_HMUX0, "PrEnergyElectricHc"),
                     (CIRCUIT_HMUX0, "PrEnergyElectricHwc"),
@@ -4460,6 +4685,11 @@ class SaunierGeniaCoordinator:
                 supplementary_gateway_mode and msg == "CompressorSilentOperationLevel"
             )
         ]
+        if not supplementary_gateway_mode:
+            slow_outdoor.extend(
+                (outdoor_circuit, msg)
+                for msg in FALLBACK_SLOW_OUTDOOR_R9_RESCUE_MESSAGES
+            )
         if outdoor_circuit == CIRCUIT_HMU:
             if not supplementary_gateway_mode:
                 slow_outdoor.extend(
@@ -4683,7 +4913,7 @@ class SaunierGeniaCoordinator:
                 and self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
             ):
                 continue
-            last_ts = self.get_message_timestamp(circuit, message)
+            last_ts = self.get_live_message_timestamp(circuit, message)
             if last_ts is None or (now - last_ts) >= (interval * 0.85):
                 stale_messages.append((circuit, message))
         if not stale_messages:
@@ -5104,6 +5334,7 @@ class SaunierGeniaCoordinator:
                 elif key in ("max arbitration micros", "arbitration micros"):
                     with contextlib.suppress(ValueError):
                         micros = int(val)
+                        self._ebus_max_arbitration_us = micros
                         ms = round(micros / 1000.0)
                         self._state[(CIRCUIT_GLOBAL, "arbitration_latency")] = {
                             "value": ms
@@ -5111,6 +5342,15 @@ class SaunierGeniaCoordinator:
                         self._async_notify_message_listeners(
                             CIRCUIT_GLOBAL, "arbitration_latency"
                         )
+                elif key == "max symbol latency":
+                    with contextlib.suppress(ValueError):
+                        self._ebus_max_symbol_latency_ms = int(val)
+                        self._async_notify_message_listeners(
+                            CIRCUIT_GLOBAL, "arbitration_latency"
+                        )
+                elif key == "poll":
+                    with contextlib.suppress(ValueError):
+                        self._ebus_poll_count = int(val)
                 elif key.startswith("address ") and 'scanned "' in val:
                     total_scanned += 1
                     addr = key.replace("address", "").strip()
@@ -5766,14 +6006,22 @@ class SaunierGeniaCoordinator:
             # Physical eBUS pacing: 1.0s delay allows the controller to accept the new setpoint
             # before sending the one-time load trigger command over the 2400-baud bus.
             await asyncio.sleep(1.0)
-            await self.async_write_parameter(CIRCUIT_BASS3, "HwcSFMode", "load")
+            load_ok = await self.async_write_parameter(
+                CIRCUIT_BASS3, "HwcSFMode", "load"
+            )
         else:
             _LOGGER.info(
                 "Standard DHW Boost: sending HwcSFMode=load directly (storage=%s, target=%.1f°C)",
                 storage_temp,
                 target_temp,
             )
-            await self.async_write_parameter(CIRCUIT_BASS3, "HwcSFMode", "load")
+            load_ok = await self.async_write_parameter(
+                CIRCUIT_BASS3, "HwcSFMode", "load"
+            )
+        if load_ok is not False and hasattr(self, "_schedule_confirmation_get"):
+            self._schedule_confirmation_get(
+                CIRCUIT_BASS3, "HwcStatus", key_circuit=CIRCUIT_BASS3.lower()
+            )
 
     def _apply_dhw_boost_tracking_update(
         self, new_target: float | None = None
@@ -5827,7 +6075,13 @@ class SaunierGeniaCoordinator:
     async def async_cancel_dhw_boost(self) -> None:
         """Cancel DHW One-Time Boost (HwcSFMode=auto) and restore original setpoint if elevated."""
         async with self._dhw_boost_lock:
-            await self.async_write_parameter(CIRCUIT_BASS3, "HwcSFMode", "auto")
+            cancel_ok = await self.async_write_parameter(
+                CIRCUIT_BASS3, "HwcSFMode", "auto"
+            )
+            if cancel_ok is not False and hasattr(
+                self, "_optimistically_clear_hwc_status"
+            ):
+                self._optimistically_clear_hwc_status("load")
             if (
                 self._dhw_boost_active or self._pending_dhw_boost_restore
             ) and self._saved_dhw_target_temp is not None:
@@ -6086,6 +6340,14 @@ class SaunierGeniaCoordinator:
         await async_write_parameter_or_raise(
             self, CIRCUIT_BASS3, "HolidayEndTime", target_end_time
         )
+
+        # Immediately reflect active holidayaway status in HA UI when the holiday window starts now,
+        # without waiting ~30 s for the cloud gateway (f1) to poll Z1Status/HwcStatus, while leaving
+        # future scheduled holidays untouched until their real start time.
+        if _is_holiday_window_active_now(
+            target_start_date, target_start_time, target_end_date, target_end_time, now
+        ) and hasattr(self, "_optimistically_set_holiday_status"):
+            self._optimistically_set_holiday_status()
 
     def _compute_holiday_remaining(self) -> tuple[int | None, bool, bool]:
         """Compute holiday status and remaining calendar days.
@@ -6352,8 +6614,18 @@ class SaunierGeniaCoordinator:
         # Step 5: Fire cancel execution trigger flag (UCH 01)
         await async_write_parameter_or_raise(self, CIRCUIT_BASS3, "HolidayCancel", 1)
         self._optimistically_clear_z1_status("holidayaway")
-        for z in range(2, getattr(self, "heating_circuits", 1) + 1):
+        active_zones = getattr(self, "heating_circuits", 1)
+        for z in range(2, active_zones + 1):
             self._optimistically_clear_zone_status(z, "holidayaway")
+        if hasattr(self, "_optimistically_clear_hwc_status"):
+            self._optimistically_clear_hwc_status("holidayaway")
+        if hasattr(self, "_schedule_confirmation_get"):
+            for z in range(1, active_zones + 1):
+                self._schedule_confirmation_get(
+                    CIRCUIT_BASS3,
+                    f"Z{z}ActualRoomTempDesired",
+                    key_circuit=CIRCUIT_BASS3.lower(),
+                )
 
     def _start_ventilation_countdown(self) -> None:
         """Start and persist the 30-minute ventilation countdown timer."""
@@ -6407,17 +6679,20 @@ class SaunierGeniaCoordinator:
         )
         self._ventilation_ha_activated_mono = time.monotonic()
         self._start_ventilation_countdown()
-        for ctrl_circuit in CONTROLLER_CIRCUITS:
-            self._apply_optimistic_update(ctrl_circuit, "Z1Status", "ventilation")
-            self._async_notify_message_listeners(ctrl_circuit, "Z1Status")
-        self._schedule_confirmation_get(
-            CIRCUIT_BASS3, "Z1Status", key_circuit=CIRCUIT_BASS3.lower()
-        )
-        self._schedule_confirmation_get(
-            CIRCUIT_BASS3,
-            "Z1ActualRoomTempDesired",
-            key_circuit=CIRCUIT_BASS3.lower(),
-        )
+        active_zones = getattr(self, "heating_circuits", 1)
+        for zone in range(1, active_zones + 1):
+            status_msg = f"Z{zone}Status"
+            for ctrl_circuit in CONTROLLER_CIRCUITS:
+                self._apply_optimistic_update(ctrl_circuit, status_msg, "ventilation")
+                self._async_notify_message_listeners(ctrl_circuit, status_msg)
+            self._schedule_confirmation_get(
+                CIRCUIT_BASS3, status_msg, key_circuit=CIRCUIT_BASS3.lower()
+            )
+            self._schedule_confirmation_get(
+                CIRCUIT_BASS3,
+                f"Z{zone}ActualRoomTempDesired",
+                key_circuit=CIRCUIT_BASS3.lower(),
+            )
 
     async def async_cancel_ventilation_boost(self) -> None:
         """Cancel active Intensive Ventilation Boost."""
@@ -6426,13 +6701,15 @@ class SaunierGeniaCoordinator:
         )
         self._clear_ventilation_countdown()
         self._optimistically_clear_z1_status("ventilation")
-        for z in range(2, getattr(self, "heating_circuits", 1) + 1):
+        active_zones = getattr(self, "heating_circuits", 1)
+        for z in range(2, active_zones + 1):
             self._optimistically_clear_zone_status(z, "ventilation")
-        self._schedule_confirmation_get(
-            CIRCUIT_BASS3,
-            "Z1ActualRoomTempDesired",
-            key_circuit=CIRCUIT_BASS3.lower(),
-        )
+        for z in range(1, active_zones + 1):
+            self._schedule_confirmation_get(
+                CIRCUIT_BASS3,
+                f"Z{z}ActualRoomTempDesired",
+                key_circuit=CIRCUIT_BASS3.lower(),
+            )
 
     @callback
     def _async_on_heating_veto_timeout(self, _now: datetime) -> None:
@@ -8535,3 +8812,73 @@ def _normalize_time_param(val: str | None, default: str) -> str:
         except (ValueError, TypeError):
             pass
     return default
+
+
+def _is_holiday_window_active_now(
+    start_date: str,
+    start_time: str,
+    end_date: str,
+    end_time: str,
+    now: datetime,
+) -> bool:
+    """Return True if a normalized holiday window is active immediately at `now`."""
+    try:
+        sd, sm, sy = (int(p) for p in start_date.split(";"))
+        sh, smin, ss = (int(p) for p in start_time.split(";"))
+        ed, em, ey = (int(p) for p in end_date.split(";"))
+        eh, emin, es = (int(p) for p in end_time.split(";"))
+    except (ValueError, TypeError):
+        return False
+
+    if sy == 15 or ey == 15:
+        return False
+
+    try:
+        start_dt = datetime(2000 + sy, sm, sd, sh, smin, ss, tzinfo=now.tzinfo)
+    except (ValueError, OverflowError):
+        return False
+
+    if start_dt > now + timedelta(seconds=60):
+        return False
+
+    if ey == 99:
+        return True
+
+    try:
+        end_dt = datetime(2000 + ey, em, ed, eh, emin, es, tzinfo=now.tzinfo)
+    except (ValueError, OverflowError):
+        return False
+
+    return end_dt > now
+
+
+def _is_cooling_window_active_today(
+    start_date: str, end_date: str, today: date
+) -> bool:
+    """Return True if a normalized DD;MM;YY Lock 1 cooling window covers `today`."""
+    try:
+        sd, sm, sy = (int(p) for p in start_date.split(";"))
+        ed, em, ey = (int(p) for p in end_date.split(";"))
+    except (ValueError, TypeError):
+        return False
+
+    if sy == 19 or ey == 19:
+        return False
+
+    try:
+        start_dt = date(2000 + sy, sm, sd)
+    except (ValueError, OverflowError):
+        return False
+
+    if start_dt > today:
+        return False
+
+    if ey == 99:
+        return True
+
+    try:
+        end_dt = date(2000 + ey, em, ed)
+    except (ValueError, OverflowError):
+        return False
+
+    return today <= end_dt

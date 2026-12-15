@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from homeassistant.const import Platform
@@ -1019,6 +1021,17 @@ FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES: tuple[str, ...] = (
     "RunStatsCompressorCool",
 )
 
+# Outdoor r9;u refrigeration probes already polled natively by eBUSd (--pollinterval).
+# Kept out of the fast fallback cycle so short fallback_poll_interval values never overlap r9;
+# rescued only on the hourly slow cycle (non-gateway) when live telemetry goes stale (e.g. --pollinterval=0).
+FALLBACK_SLOW_OUTDOOR_R9_RESCUE_MESSAGES: tuple[str, ...] = (
+    "RunDataHighPressure",
+    "RunDataAirInletTemp",
+    "RunDataCompressorInletTemp",
+    "RunDataCompressorOutletTemp",
+    "RunDataEEVOutletTemp",
+)
+
 FALLBACK_SLOW_VWZIO_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_VWZIO, "Currenterror"),
     (CIRCUIT_VWZIO, "RunStatsAuxHeaterSwitches"),
@@ -1391,10 +1404,38 @@ CSV_REPAIR_ISSUES: frozenset[str] = frozenset(
         ISSUE_MISSING_CUSTOM_CSV,
     }
 )
-CSV_INSTALL_ONE_LINER = (
-    "curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/"
-    "main/scripts/install_ebusd_csvs.sh | sh"
-)
+
+
+def _read_manifest_version() -> str:
+    """Return the integration version declared in manifest.json."""
+    try:
+        data = json.loads(
+            (Path(__file__).resolve().parent / "manifest.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ver = data.get("version")
+        return str(ver).strip() if isinstance(ver, str) else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def build_csv_install_command(version: str | None = None) -> str:
+    """Build the one-line CSV installer command pinned to the matching tag on pre-releases."""
+    ver = (_read_manifest_version() if version is None else version).strip()
+    if ver and "-" in ver:
+        tag = ver if ver.startswith("v") else f"v{ver}"
+        return (
+            f"curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/"
+            f"{tag}/scripts/install_ebusd_csvs.sh | sh -s -- -v {tag} --reload"
+        )
+    return (
+        "curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/"
+        "main/scripts/install_ebusd_csvs.sh | sh"
+    )
+
+
+CSV_INSTALL_ONE_LINER = build_csv_install_command()
 ISSUE_NO_EBUSD_MQTT_TRAFFIC = "no_ebusd_mqtt_traffic"
 ISSUE_MQTTJSON_NOT_ENABLED = "mqttjson_not_enabled"
 ISSUE_EBUSD_SLOW_POLLING_SEED = "ebusd_slow_polling_seed"
@@ -1402,6 +1443,29 @@ ISSUE_EBUSD_EXTERNAL_SWEEP = "ebusd_external_sweep"
 
 SLOW_POLLING_WARNING_THRESHOLD_SECONDS: float = (
     300.0  # 5 minutes without r1 power updates
+)
+EBUS_HEALTH_OK = "ok"
+EBUS_HEALTH_TX_DEGRADED = "tx_degraded"
+EBUS_HEALTH_RX_STALLED = "rx_stalled"
+EBUS_HEALTH_NO_SIGNAL = "no_signal"
+EBUS_HEALTH_DAEMON_OFFLINE = "daemon_offline"
+EBUS_HEALTH_OPTIONS: list[str] = [
+    EBUS_HEALTH_OK,
+    EBUS_HEALTH_TX_DEGRADED,
+    EBUS_HEALTH_RX_STALLED,
+    EBUS_HEALTH_NO_SIGNAL,
+    EBUS_HEALTH_DAEMON_OFFLINE,
+]
+EBUS_RX_STALL_THRESHOLD_SECONDS: float = 240.0
+EBUS_TX_R1_STALL_THRESHOLD_SECONDS: float = 240.0
+EBUS_TX_WRITE_ERROR_HOLD_SECONDS: float = 300.0
+EBUS_ACTIVE_TX_PROBE_MESSAGES: frozenset[str] = frozenset(
+    {
+        "rundataflowtemp",
+        "rundatareturntemp",
+        "rundataflowrate",
+        "rundataelectricpowerconsumption",
+    }
 )
 EXTERNAL_SWEEP_CANARY_THRESHOLD: int = 3
 EXTERNAL_SWEEP_MIN_REPEATS_PER_CANARY: int = 2

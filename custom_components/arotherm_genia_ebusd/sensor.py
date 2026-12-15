@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CALC_CIRCUIT,
     CIRCUIT_BASS3,
+    CIRCUIT_GLOBAL,
     CIRCUIT_HMU,
     CIRCUIT_HMUX0,
     CIRCUIT_VWZIO,
@@ -250,6 +251,13 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             )
         elif description.key == "energy_thermal_cool":
             subs.append((CIRCUIT_HMUX0, "PrEnergyEnvYieldCool"))
+        elif description.key == "ebus_bus_health":
+            subs.extend(
+                [
+                    (CIRCUIT_GLOBAL, "running"),
+                    (CIRCUIT_GLOBAL, "signal"),
+                ]
+            )
         elif description.key == "subcooling":
             subs.extend(
                 [

@@ -67,6 +67,7 @@ from .const import (
     DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
     DEVICE_WIRELESS_THERMOSTAT,
+    EBUS_HEALTH_OPTIONS,
     HC1_CIRCUIT_TYPE_OPTIONS,
     HMU_STATUS_CODES,
     HWC_STATUS_OPTIONS,
@@ -109,6 +110,26 @@ class SaunierGeniaSensorEntityDescription(SensorEntityDescription):
     hmux0_only: bool = False
     # Optional override to keep a stable unique_id when the data source changes
     unique_id_suffix: str | None = None
+
+
+def _get_ebus_bus_health(coord: SaunierGeniaCoordinator) -> str:
+    """Return eBUS bus RX/TX health status enum."""
+    return coord.get_ebus_bus_health()[0]
+
+
+def _get_ebus_bus_health_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
+    """Return eBUS bus RX/TX diagnostic attributes."""
+    return coord.get_ebus_bus_health()[1]
+
+
+def _get_ebusd_arbitration_latency_attrs(
+    coord: SaunierGeniaCoordinator,
+) -> dict[str, Any]:
+    """Return exact arbitration micros and symbol latency ms from ebusd info."""
+    return {
+        "max_arbitration_us": coord._ebus_max_arbitration_us,
+        "max_symbol_latency_ms": coord._ebus_max_symbol_latency_ms,
+    }
 
 
 def _format_currenterror_msg(msg: dict[str, Any] | None) -> str | None:
@@ -3198,6 +3219,20 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         is_integer=True,
+        attr_fn=_get_ebusd_arbitration_latency_attrs,
+    ),
+    SaunierGeniaSensorEntityDescription(
+        key="ebus_bus_health",
+        translation_key="ebus_bus_health",
+        device_key=DEVICE_OUTDOOR_UNIT,
+        circuit=CIRCUIT_GLOBAL,
+        message="ebus_bus_health",
+        field="value",
+        device_class=SensorDeviceClass.ENUM,
+        options=EBUS_HEALTH_OPTIONS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_get_ebus_bus_health,
+        attr_fn=_get_ebus_bus_health_attrs,
     ),
     SaunierGeniaSensorEntityDescription(
         key="ebusd_missing_csv_devices",

@@ -669,6 +669,9 @@
       "ebusd_running": {
         "name": "Status eBUSd-Daemon"
       },
+      "ebus_bus_problem": {
+        "name": "eBUS-Kommunikationsproblem"
+      },
       "maintenance_due": {
         "name": "Wartung fällig"
       },
@@ -1229,6 +1232,16 @@
       },
       "ebusd_arbitration_latency": {
         "name": "eBUS Arbitrierungslatenz"
+      },
+      "ebus_bus_health": {
+        "name": "eBUS-Buszustand",
+        "state": {
+          "ok": "OK",
+          "tx_degraded": "Senden (TX) gestört",
+          "rx_stalled": "Empfang (RX) blockiert",
+          "no_signal": "Kein Signal",
+          "daemon_offline": "ebusd-Dienst offline"
+        }
       },
       "evaporation_temp": {
         "name": "Kältemittel Verdampfungstemperatur"
