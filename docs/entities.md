@@ -110,7 +110,7 @@ Legend for **Default** column:
 | eBUS Signal & ebusd Daemon Status | `binary_sensor` | `global/signal`, `global/running` | Enabled (Diag) | Physical bus signal presence and `ebusd` daemon state. |
 | eBUS Bus Health & eBUS Communication Problem | `sensor`, `binary_sensor` | `global/ebus_bus_health` (passive watchdog) | Enabled (Diag) | Zero-traffic RX/TX communication health (`ok`, `tx_degraded`, `rx_stalled`, `no_signal`, `daemon_offline`) + `problem` alert with TX error counts, RX/TX ages, `max_symbol_latency_ms`, and `max_arbitration_us`. |
 | ebusd Uptime / Version / Scan Status | `sensor` | `global/uptime`, `version`, `scan` | Enabled (Diag) | Basic `ebusd` MQTT daemon metadata. |
-| eBUS Symbol Rate / Reconnects / Masters / Arbitration Latency / Missing CSV Devices | `sensor` | TCP `info` (`global/*`) | Conditional (TCP, Diag) | 5 physical bus diagnostics populated when eBUSd TCP is enabled (`Arbitration Latency` also exposes `max_arbitration_us` and `max_symbol_latency_ms` attributes). |
+| eBUS Symbol Rate / Reconnects / Masters / Arbitration Latency / Symbol Latency / Missing CSV Devices | `sensor` | TCP `info` (`global/*`) | Conditional (TCP, Diag) | 6 physical bus diagnostics populated when eBUSd TCP is enabled (`Arbitration Latency` reports 2-decimal `ms` + `max_arbitration_us`/`max_symbol_latency_ms` attributes; `Symbol Latency` exposes `max symbol latency` in `ms`). |
 | Reload eBUSd CSV Files & Restart eBUSd Device Scan | `button` | TCP `reload` / `scan config` | Conditional (TCP, Diag) | 2 maintenance action buttons when eBUSd TCP is enabled. |
 
 ---

@@ -8120,14 +8120,20 @@ class TestCoordinatorLogic(unittest.TestCase):
         push_mqtt("ebusd/global/running", "false")
         self.assertEqual(health_sensor.native_value, EBUS_HEALTH_DAEMON_OFFLINE)
 
-        # 8. TCP info latency metrics expose exact micros and max_symbol_latency_ms
-        coord._state[(CIRCUIT_GLOBAL, "arbitration_latency")] = {"value": 0}
-        coord._ebus_max_arbitration_us = 52
+        # 8. TCP info latency metrics expose 2-decimal arbitration ms, exact micros, and dedicated symbol latency sensor
+        symbol_latency_sensor = SaunierGeniaSensor(
+            coord, sensor_map["ebusd_symbol_latency"]
+        )
+        coord._state[(CIRCUIT_GLOBAL, "arbitration_latency")] = {"value": 0.08}
+        coord._state[(CIRCUIT_GLOBAL, "symbol_latency")] = {"value": 148}
+        coord._ebus_max_arbitration_us = 76
         coord._ebus_max_symbol_latency_ms = 148
+        self.assertAlmostEqual(latency_sensor.native_value, 0.08)
+        self.assertEqual(symbol_latency_sensor.native_value, 148)
         lat_attrs = latency_sensor.extra_state_attributes
         self.assertEqual(
             lat_attrs,
-            {"max_arbitration_us": 52, "max_symbol_latency_ms": 148},
+            {"max_arbitration_us": 76, "max_symbol_latency_ms": 148},
         )
 
         # 9. Blueprint file exists and declares all required watchdog inputs & triggers

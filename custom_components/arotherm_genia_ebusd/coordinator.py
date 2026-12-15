@@ -5343,7 +5343,7 @@ class SaunierGeniaCoordinator:
                     with contextlib.suppress(ValueError):
                         micros = int(val)
                         self._ebus_max_arbitration_us = micros
-                        ms = round(micros / 1000.0)
+                        ms = round(micros / 1000.0, 2)
                         self._state[(CIRCUIT_GLOBAL, "arbitration_latency")] = {
                             "value": ms
                         }
@@ -5352,7 +5352,14 @@ class SaunierGeniaCoordinator:
                         )
                 elif key == "max symbol latency":
                     with contextlib.suppress(ValueError):
-                        self._ebus_max_symbol_latency_ms = int(val)
+                        latency_ms = int(val)
+                        self._ebus_max_symbol_latency_ms = latency_ms
+                        self._state[(CIRCUIT_GLOBAL, "symbol_latency")] = {
+                            "value": latency_ms
+                        }
+                        self._async_notify_message_listeners(
+                            CIRCUIT_GLOBAL, "symbol_latency"
+                        )
                         self._async_notify_message_listeners(
                             CIRCUIT_GLOBAL, "arbitration_latency"
                         )

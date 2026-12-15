@@ -110,7 +110,7 @@ Leyenda de la columna **Por defecto**:
 | Señal del bus eBUS y Estado del servicio `ebusd` | `binary_sensor` | `global/signal`, `global/running` | Activa (Diag) | Presencia de señal física en el bus y estado del demonio `ebusd`. |
 | Estado de salud del bus eBUS y Problema de comunicación eBUS | `sensor`, `binary_sensor` | `global/ebus_bus_health` (watchdog pasivo) | Activa (Diag) | Salud RX/TX sin tráfico extra (`ok`, `tx_degraded`, `rx_stalled`, `no_signal`, `daemon_offline`) + alerta `problem` con contadores de error TX, antigüedad RX/TX, `max_symbol_latency_ms` y `max_arbitration_us`. |
 | Tiempo activo / Versión / Estado de escaneo `ebusd` | `sensor` | `global/uptime`, `version`, `scan` | Activa (Diag) | Metadatos básicos MQTT del servicio `ebusd`. |
-| Tasa de símbolos / Reconexiones / Maestros / Latencia arbitraje / CSV pendiente | `sensor` | TCP `info` (`global/*`) | Condicional (TCP, Diag) | 5 métricas físicas del bus cuando eBUSd TCP está habilitado (`Latencia de arbitraje` también expone `max_arbitration_us` y `max_symbol_latency_ms`). |
+| Tasa de símbolos / Reconexiones / Maestros / Latencia arbitraje / Latencia símbolo / CSV pendiente | `sensor` | TCP `info` (`global/*`) | Condicional (TCP, Diag) | 6 métricas físicas del bus cuando eBUSd TCP está habilitado (`Latencia de arbitraje` muestra `ms` con 2 decimales + atributos `max_arbitration_us`/`max_symbol_latency_ms`; `Latencia de símbolo` expone `max symbol latency` en `ms`). |
 | Recargar archivos CSV y Reiniciar escaneo de dispositivos | `button` | TCP `reload` / `scan config` | Condicional (TCP, Diag) | 2 botones de mantenimiento cuando eBUSd TCP está habilitado. |
 
 ---

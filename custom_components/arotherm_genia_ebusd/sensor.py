@@ -309,6 +309,7 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             "ebusd_reconnects",
             "ebusd_masters",
             "ebusd_arbitration_latency",
+            "ebusd_symbol_latency",
             "ebusd_missing_csv_devices",
         }:
             self._attr_entity_registry_enabled_default = (

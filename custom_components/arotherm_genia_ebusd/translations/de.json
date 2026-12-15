@@ -1233,6 +1233,9 @@
       "ebusd_arbitration_latency": {
         "name": "eBUS Arbitrierungslatenz"
       },
+      "ebusd_symbol_latency": {
+        "name": "eBUS-Symbollatenz"
+      },
       "ebus_bus_health": {
         "name": "eBUS-Buszustand",
         "state": {
