@@ -75,8 +75,12 @@ from .const import (
     TIMER_CIRCUIT_PREFIXES,
     WEEKDAYS_LIST,
 )
-from .coordinator import SaunierGeniaCoordinator
-from .ebusd_tcp import async_open_ebusd_tcp_connection
+from .coordinator import (
+    SaunierGeniaCoordinator,
+    validate_ebus_identifier,
+    validate_ebus_write_payload,
+)
+from .ebusd_tcp import LOOPBACK_HOSTS, async_open_ebusd_tcp_connection
 from .entity import build_device_info
 from .time_programs import (
     READ_TIME_PROGRAM_SCHEMA,
@@ -260,6 +264,7 @@ SEND_HEX_COMMAND_SCHEMA = vol.Schema(
         vol.Optional("timeout", default=5.0): vol.All(
             vol.Coerce(float), vol.Range(min=1.0, max=30.0)
         ),
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
@@ -271,6 +276,7 @@ READ_PARAMETER_SCHEMA = vol.Schema(
         vol.Optional("timeout", default=5.0): vol.All(
             vol.Coerce(float), vol.Range(min=1.0, max=30.0)
         ),
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
@@ -279,8 +285,77 @@ WRITE_PARAMETER_SCHEMA = vol.Schema(
         vol.Required("circuit"): cv.string,
         vol.Required("name"): cv.string,
         vol.Required("value"): vol.Any(cv.string, int, float, bool),
+        vol.Optional("entry_id"): cv.string,
     }
 )
+
+_TIMER_CIRCUIT_REQUIRED_ZONE: dict[str, int] = {
+    "heating_z2": 2,
+    "cooling_z2": 2,
+    "heating_z3": 3,
+    "cooling_z3": 3,
+}
+_MAX_HEX_COMMAND_LEN = 128
+
+
+async def _async_require_admin_user(
+    hass: HomeAssistant, call: ServiceCall, service_name: str
+) -> None:
+    """Require HA admin privileges for human-initiated privileged service calls.
+
+    System/automation calls (where ``call.context.user_id`` is ``None``) remain
+    allowed so Home Assistant automations and scripts continue working normally.
+    """
+    context = getattr(call, "context", None)
+    user_id = getattr(context, "user_id", None) if context is not None else None
+    if not isinstance(user_id, str) or not user_id:
+        return
+    auth: Any = getattr(hass, "auth", None)
+    if auth is None or not hasattr(auth, "async_get_user"):
+        return
+    user = await auth.async_get_user(user_id)
+    if user is None or not bool(getattr(user, "is_admin", False)):
+        raise HomeAssistantError(
+            f"Service '{service_name}' requires Home Assistant administrator privileges."
+        )
+
+
+def _select_service_coordinator(
+    coordinators: dict[str, SaunierGeniaCoordinator],
+    entry_id: str | None = None,
+) -> SaunierGeniaCoordinator:
+    """Select the target coordinator by entry_id or prefer an operational instance."""
+    if entry_id is not None:
+        cleaned_entry_id = str(entry_id).strip()
+        if cleaned_entry_id:
+            coordinator = coordinators.get(cleaned_entry_id)
+            if coordinator is None:
+                raise HomeAssistantError(
+                    f"No configured instance of {DOMAIN} found for entry_id '{cleaned_entry_id}'."
+                )
+            return coordinator
+    snapshot = list(coordinators.values())
+    if not snapshot:
+        raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
+    return next((c for c in snapshot if c.is_ebus_operational), snapshot[0])
+
+
+def _assert_coordinator_has_zone(
+    coordinator: SaunierGeniaCoordinator, zone: int
+) -> None:
+    """Raise HomeAssistantError if ``zone`` is not configured on ``coordinator``."""
+    has_zone_fn = getattr(coordinator, "has_zone", None)
+    if callable(has_zone_fn):
+        if not has_zone_fn(zone):
+            configured = getattr(coordinator, "heating_circuits", 1)
+            raise HomeAssistantError(
+                f"Zone {zone} is not configured (heating_circuits={configured})."
+            )
+    elif zone < 1 or zone > int(getattr(coordinator, "heating_circuits", 1)):
+        configured = getattr(coordinator, "heating_circuits", 1)
+        raise HomeAssistantError(
+            f"Zone {zone} is not configured (heating_circuits={configured})."
+        )
 
 
 def _parse_hhmm(time_str: str, is_end: bool = False) -> tuple[int, int]:
@@ -1067,7 +1142,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
             else:
                 target_days = [day_selection]
 
-            for coordinator in coordinators.values():
+            required_zone = _TIMER_CIRCUIT_REQUIRED_ZONE.get(circuit_type)
+            for coordinator in list(coordinators.values()):
+                if required_zone is not None:
+                    _assert_coordinator_has_zone(coordinator, required_zone)
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1340,7 +1418,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
             boost_temp: float | None = call.data.get("boost_temp")
-            for coordinator in coordinators.values():
+            for coordinator in list(coordinators.values()):
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1409,7 +1487,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
             if day_code != "0" and time_str is None:
                 time_str = "04:00"
 
-            for coordinator in coordinators.values():
+            for coordinator in list(coordinators.values()):
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1458,7 +1536,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
             end_date: str | None = call.data.get("end_date")
             end_time: str | None = call.data.get("end_time")
 
-            for coordinator in coordinators.values():
+            for coordinator in list(coordinators.values()):
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1486,7 +1564,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
             if not coordinators:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
-            for coordinator in coordinators.values():
+            for coordinator in list(coordinators.values()):
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1512,7 +1590,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
             duration: float | None = call.data.get("duration")
             zone: int = int(call.data.get("zone", 1))
 
-            for coordinator in coordinators.values():
+            for coordinator in list(coordinators.values()):
+                _assert_coordinator_has_zone(coordinator, zone)
                 if zone == 1 and coordinator.is_cooling_active():
                     await coordinator.async_set_cooling_quick_veto(
                         temperature=temperature,
@@ -1552,7 +1631,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
             zone: int = int(call.data.get("zone", 1))
-            for coordinator in coordinators.values():
+            for coordinator in list(coordinators.values()):
+                _assert_coordinator_has_zone(coordinator, zone)
                 is_cv_active = (
                     coordinator.is_cooling_quick_veto_active(zone)
                     if hasattr(coordinator, "is_cooling_quick_veto_active")
@@ -1593,7 +1673,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         if not coordinators:
             raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
-        for coordinator in coordinators.values():
+        for coordinator in list(coordinators.values()):
             if not coordinator.is_ebus_operational:
                 raise HomeAssistantError(
                     "Cannot execute service: eBUS communication is not operational."
@@ -1641,11 +1721,14 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
             target_circuit: str | None = call.data.get("circuit")
             anonymize: bool = bool(call.data.get("anonymize", True))
+            if not anonymize:
+                await _async_require_admin_user(hass, call, SERVICE_DUMP_MQTT_VALUES)
             results: dict[str, Any] = {}
 
-            for idx, (entry_id, coordinator) in enumerate(coordinators.items(), 1):
+            coordinators_snapshot = list(coordinators.items())
+            for idx, (entry_id, coordinator) in enumerate(coordinators_snapshot, 1):
                 bus_state: dict[str, dict[str, Any]] = {}
-                for (circuit, msg_name), values in coordinator._state.items():
+                for (circuit, msg_name), values in list(coordinator._state.items()):
                     if target_circuit and target_circuit.lower() not in circuit.lower():
                         continue
                     payload = _anonymize_value(values) if anonymize else values
@@ -1654,7 +1737,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 safe_entry_id = (
                     (
                         f"anonymized_entry_{idx}"
-                        if len(coordinators) > 1
+                        if len(coordinators_snapshot) > 1
                         else "anonymized_entry_id"
                     )
                     if anonymize
@@ -1722,6 +1805,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
             duration: int = int(call.data.get("duration", 30))
             target_circuit: str | None = call.data.get("circuit")
             anonymize: bool = bool(call.data.get("anonymize", True))
+            if not anonymize:
+                await _async_require_admin_user(
+                    hass, call, SERVICE_RECORD_TOPIC_CHANGES
+                )
 
             records: list[dict[str, Any]] = []
 
@@ -1755,7 +1842,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     }
                 )
 
-            prefixes = list({coord.mqtt_prefix for coord in coordinators.values()})
+            prefixes = list(
+                {coord.mqtt_prefix for coord in list(coordinators.values())}
+            )
             unsubs: list[Callable[[], None]] = []
             try:
                 for prefix in prefixes:
@@ -1793,34 +1882,59 @@ def _async_register_services(hass: HomeAssistant) -> None:
             call: ServiceCall,
         ) -> ServiceResponse:
             """Handle arotherm_genia_ebusd.send_hex_command service call via TCP socket."""
-            entries = hass.config_entries.async_entries(DOMAIN)
-            is_hex_enabled = any(
-                entry.options.get(CONF_ENABLE_SEND_HEX, DEFAULT_ENABLE_SEND_HEX)
-                for entry in entries
-            )
-            if not is_hex_enabled:
+            await _async_require_admin_user(hass, call, SERVICE_SEND_HEX_COMMAND)
+            entries = list(hass.config_entries.async_entries(DOMAIN))
+            raw_entry_id = call.data.get("entry_id")
+            if raw_entry_id is not None and str(raw_entry_id).strip():
+                req_entry_id = str(raw_entry_id).strip()
+                matched_entry = next(
+                    (e for e in entries if e.entry_id == req_entry_id), None
+                )
+                if matched_entry is None:
+                    raise HomeAssistantError(
+                        f"No configured instance of {DOMAIN} found for entry_id '{req_entry_id}'."
+                    )
+                if not matched_entry.options.get(
+                    CONF_ENABLE_SEND_HEX, DEFAULT_ENABLE_SEND_HEX
+                ):
+                    raise HomeAssistantError(
+                        "The send_hex_command service is disabled for security reasons on this instance. "
+                        "To enable it, navigate to Settings > Devices & Services > "
+                        "aroTHERM & GeniaAir (eBUS) > Configure and enable 'send_hex_command'."
+                    )
+                enabled_entries = [matched_entry]
+            else:
+                enabled_entries = [
+                    entry
+                    for entry in entries
+                    if entry.options.get(CONF_ENABLE_SEND_HEX, DEFAULT_ENABLE_SEND_HEX)
+                ]
+            if not enabled_entries:
                 raise HomeAssistantError(
                     "The send_hex_command service is disabled for security reasons. "
                     "To enable it, navigate to Settings > Devices & Services > "
                     "aroTHERM & GeniaAir (eBUS) > Configure and enable 'send_hex_command'."
                 )
 
-            command_raw = str(call.data["command"]).strip().replace(" ", "")
-            if not command_raw or not all(
-                c in "0123456789abcdefABCDEF" for c in command_raw
+            command_raw = "".join(str(call.data["command"]).split())
+            if (
+                not command_raw
+                or len(command_raw) % 2 != 0
+                or len(command_raw) > _MAX_HEX_COMMAND_LEN
+                or not all(c in "0123456789abcdefABCDEF" for c in command_raw)
             ):
                 raise HomeAssistantError(
                     f"Invalid hexadecimal command '{call.data['command']}'. "
-                    "Must contain only valid hexadecimal characters."
+                    f"Must contain an even number of hexadecimal characters (2..{_MAX_HEX_COMMAND_LEN})."
                 )
 
             active_entry = next(
                 (
                     e
-                    for e in entries
+                    for e in enabled_entries
                     if e.options.get(CONF_ENABLE_EBUSD_TCP, DEFAULT_ENABLE_EBUSD_TCP)
                 ),
-                entries[0] if entries else None,
+                enabled_entries[0],
             )
             default_host = (
                 str(
@@ -1828,21 +1942,45 @@ def _async_register_services(hass: HomeAssistant) -> None:
                         CONF_EBUSD_TCP_HOST, DEFAULT_EBUSD_TCP_HOST
                     )
                 ).strip()
-                if active_entry
-                else DEFAULT_EBUSD_TCP_HOST
+                or DEFAULT_EBUSD_TCP_HOST
             )
-            default_port = (
-                int(
-                    active_entry.options.get(
-                        CONF_EBUSD_TCP_PORT, DEFAULT_EBUSD_TCP_PORT
-                    )
-                )
-                if active_entry
-                else DEFAULT_EBUSD_TCP_PORT
+            default_port = int(
+                active_entry.options.get(CONF_EBUSD_TCP_PORT, DEFAULT_EBUSD_TCP_PORT)
             )
 
-            host = str(call.data.get("host") or default_host).strip()
-            port = int(call.data.get("port") or default_port)
+            allowed_endpoints: set[tuple[str, int]] = set()
+            for entry in enabled_entries:
+                entry_host = (
+                    str(
+                        entry.options.get(CONF_EBUSD_TCP_HOST, DEFAULT_EBUSD_TCP_HOST)
+                    ).strip()
+                    or DEFAULT_EBUSD_TCP_HOST
+                )
+                entry_port = int(
+                    entry.options.get(CONF_EBUSD_TCP_PORT, DEFAULT_EBUSD_TCP_PORT)
+                )
+                allowed_endpoints.add((entry_host.lower(), entry_port))
+                if entry_host.lower() in LOOPBACK_HOSTS:
+                    for lb in LOOPBACK_HOSTS:
+                        allowed_endpoints.add((lb, entry_port))
+
+            requested_host = call.data.get("host")
+            requested_port = call.data.get("port")
+            host = (
+                str(requested_host).strip()
+                if requested_host is not None and str(requested_host).strip()
+                else default_host
+            )
+            port = int(requested_port) if requested_port is not None else default_port
+            if (requested_host is not None or requested_port is not None) and (
+                host.lower(),
+                port,
+            ) not in allowed_endpoints:
+                raise HomeAssistantError(
+                    f"Host/port override '{host}:{port}' is not allowed for security reasons. "
+                    "Only the configured eBUSd TCP endpoint of an enabled integration entry may be targeted."
+                )
+
             timeout = float(call.data.get("timeout", 5.0))
 
             reader: asyncio.StreamReader | None = None
@@ -1852,7 +1990,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     hass, host, port, timeout=timeout
                 )
                 writer.write(f"hex {command_raw}\n".encode("ascii"))
-                await writer.drain()
+                await asyncio.wait_for(writer.drain(), timeout=timeout)
 
                 read_coro = reader.readline()
                 raw_response = await asyncio.wait_for(read_coro, timeout=timeout)
@@ -1860,6 +1998,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
             except TimeoutError as err:
                 raise HomeAssistantError(
                     f"Timeout ({timeout}s) connecting to or reading from eBUSd daemon at {host}:{port}"
+                ) from err
+            except ValueError as err:
+                raise HomeAssistantError(
+                    f"Oversized or malformed response from eBUSd TCP daemon at {host}:{port}: {err}"
                 ) from err
             except OSError as err:
                 raise HomeAssistantError(
@@ -1869,10 +2011,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
             finally:
                 if writer is not None:
                     writer.close()
-                    with contextlib.suppress(OSError):
-                        await writer.wait_closed()
+                    with contextlib.suppress(OSError, TimeoutError):
+                        await asyncio.wait_for(writer.wait_closed(), timeout=2.0)
 
-            is_error = response_str.startswith("ERR:")
+            is_error = (not response_str) or response_str.lower().startswith("err:")
             return {
                 "command": command_raw,
                 "response": response_str,
@@ -1891,23 +2033,17 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
     if not hass.services.has_service(DOMAIN, SERVICE_READ_PARAMETER):
 
-        def _select_service_coordinator(
-            coordinators: dict[str, SaunierGeniaCoordinator],
-        ) -> SaunierGeniaCoordinator:
-            """Return an operational coordinator first across configured instances."""
-            return next(
-                (c for c in coordinators.values() if c.is_ebus_operational),
-                next(iter(coordinators.values())),
-            )
-
         async def _async_handle_read_parameter(
             call: ServiceCall,
         ) -> ServiceResponse:
             """Handle arotherm_genia_ebusd.read_parameter service call via MQTT."""
+            await _async_require_admin_user(hass, call, SERVICE_READ_PARAMETER)
             coordinators: dict[str, SaunierGeniaCoordinator] = hass.data.get(DOMAIN, {})
             if not coordinators:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
-            coordinator = _select_service_coordinator(coordinators)
+            coordinator = _select_service_coordinator(
+                coordinators, entry_id=call.data.get("entry_id")
+            )
 
             circuit = str(call.data["circuit"]).strip()
             name = str(call.data["name"]).strip()
@@ -1918,6 +2054,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(
                     "Both 'circuit' and 'name' parameters must be non-empty strings."
                 )
+            circuit = validate_ebus_identifier("circuit", circuit)
+            name = validate_ebus_identifier("name", name)
 
             target_circuit = coordinator.resolve_circuit(circuit)
 
@@ -2014,12 +2152,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
             call: ServiceCall,
         ) -> ServiceResponse:
             """Handle arotherm_genia_ebusd.write_parameter service call via MQTT."""
+            await _async_require_admin_user(hass, call, SERVICE_WRITE_PARAMETER)
             coordinators: dict[str, SaunierGeniaCoordinator] = hass.data.get(DOMAIN, {})
             if not coordinators:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
-            coordinator = next(
-                (c for c in coordinators.values() if c.is_ebus_operational),
-                next(iter(coordinators.values())),
+            coordinator = _select_service_coordinator(
+                coordinators, entry_id=call.data.get("entry_id")
             )
 
             circuit = str(call.data["circuit"]).strip()
@@ -2030,6 +2168,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(
                     "Both 'circuit' and 'name' parameters must be non-empty strings."
                 )
+            circuit = validate_ebus_identifier("circuit", circuit)
+            name = validate_ebus_identifier("name", name)
+            validated_payload = validate_ebus_write_payload(value)
 
             target_circuit = coordinator.resolve_circuit(circuit)
             topic = f"{coordinator.mqtt_prefix}/{target_circuit}/{name}/set"
@@ -2053,7 +2194,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 "circuit": circuit,
                 "target_circuit": target_circuit,
                 "name": name,
-                "value": str(value),
+                "value": validated_payload,
                 "topic": topic,
             }
 

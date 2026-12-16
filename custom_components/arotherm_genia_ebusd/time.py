@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CIRCUIT_BASS3, DEVICE_CLIMATE_CONTROLLER, DOMAIN
-from .coordinator import SaunierGeniaCoordinator
+from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
 
@@ -69,6 +69,6 @@ class SaunierGeniaHwcLegionellaTime(SaunierGeniaEntity, TimeEntity):
     async def async_set_value(self, value: time) -> None:
         """Set scheduled anti-legionella execution time."""
         time_str = f"{value.hour:02d}:{value.minute:02d}"
-        await self.coordinator.async_write_parameter(
-            CIRCUIT_BASS3, "HwcLegionellaTime", time_str
+        await async_write_parameter_or_raise(
+            self.coordinator, CIRCUIT_BASS3, "HwcLegionellaTime", time_str
         )

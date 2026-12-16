@@ -272,9 +272,59 @@ detect_target_dir() {
     exit 1
 }
 
-# Resolve git ref (latest stable release by default)
+# Validate and normalize git ref (rejects traversal/query/whitespace; adds 'v' to bare SemVer)
+validate_git_ref() {
+    ref="$1"
+    if [ -z "$ref" ]; then
+        err "Git reference must not be empty."
+        exit 1
+    fi
+    case "$ref" in
+        *..*|*//*|/*|*/|*'?'*|*'#'*|*'%'*|*':'*|*'\'*|*' '*|*"	"*)
+            err "Invalid git ref '${ref}': path traversal, query, or whitespace characters are not allowed."
+            exit 1
+            ;;
+    esac
+    if ! printf '%s' "$ref" | grep -Eq '^[A-Za-z0-9._/-]{1,128}$'; then
+        err "Invalid git ref '${ref}': allowed characters are [A-Za-z0-9._/-] (max 128 chars)."
+        exit 1
+    fi
+}
+
+normalize_git_ref() {
+    ref="$1"
+    if printf '%s' "$ref" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+        printf 'v%s' "$ref"
+    else
+        printf '%s' "$ref"
+    fi
+}
+
+# Reject symbolic links before writing/replacing files in target or backup directories
+reject_symlink() {
+    if [ -L "$1" ]; then
+        err "Refusing to write through symbolic link: $1"
+        exit 1
+    fi
+}
+
+# Atomically install a staged file to dst inside the same directory without following symlinks
+install_file_atomic() {
+    src="$1"
+    dst="$2"
+    reject_symlink "$dst"
+    tmp_dst="${dst}.tmp.$$"
+    reject_symlink "$tmp_dst"
+    rm -f "$tmp_dst"
+    cp "$src" "$tmp_dst"
+    mv -f "$tmp_dst" "$dst"
+}
+
+# Resolve git ref (latest stable release by default; fail closed if GitHub API is unreachable)
 resolve_git_ref() {
     if [ -n "$GIT_REF" ]; then
+        GIT_REF=$(normalize_git_ref "$GIT_REF")
+        validate_git_ref "$GIT_REF"
         return 0
     fi
     if [ "$USE_MAIN" -eq 1 ]; then
@@ -288,10 +338,12 @@ resolve_git_ref() {
     fi
 
     if [ -n "$latest_tag" ]; then
-        GIT_REF="$latest_tag"
+        GIT_REF=$(normalize_git_ref "$latest_tag")
+        validate_git_ref "$GIT_REF"
     else
-        log "Warning: could not query GitHub latest release API; falling back to 'main'."
-        GIT_REF="main"
+        err "Could not resolve latest stable release from GitHub API (${API_LATEST})."
+        err "Refusing to silently fall back to 'main'. Retry later, or pass -v <tag> (e.g. -v v1.5.0) or --main explicitly."
+        exit 1
     fi
 }
 
@@ -408,14 +460,21 @@ BACKUP_DIR=""
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
 if [ "$DRY_RUN" -eq 0 ]; then
+    reject_symlink "$TARGET_DIR"
+    reject_symlink "${TARGET_DIR}/vaillant"
     mkdir -p "${TARGET_DIR}/vaillant"
+    reject_symlink "${TARGET_DIR}/vaillant"
 fi
 
 for rel in $DOWNLOADED_FILES; do
     staged="${TMP_DIR}/${rel}"
     dest="${TARGET_DIR}/${rel}"
 
-    if [ -f "$dest" ]; then
+    if [ "$DRY_RUN" -eq 0 ]; then
+        reject_symlink "$dest"
+    fi
+
+    if [ -f "$dest" ] && [ ! -L "$dest" ]; then
         if cmp -s "$staged" "$dest"; then
             UNCHANGED=$((UNCHANGED + 1))
             log "  [unchanged] ${rel}"
@@ -428,10 +487,14 @@ for rel in $DOWNLOADED_FILES; do
                     if [ -z "$BACKUP_DIR" ]; then
                         BACKUP_DIR="${TARGET_DIR}/.backup_${TIMESTAMP}"
                     fi
-                    mkdir -p "$(dirname "${BACKUP_DIR}/${rel}")"
+                    reject_symlink "$BACKUP_DIR"
+                    backup_parent=$(dirname "${BACKUP_DIR}/${rel}")
+                    reject_symlink "$backup_parent"
+                    mkdir -p "$backup_parent"
+                    reject_symlink "${BACKUP_DIR}/${rel}"
                     cp -p "$dest" "${BACKUP_DIR}/${rel}"
                 fi
-                cp "$staged" "$dest"
+                install_file_atomic "$staged" "$dest"
                 log "  [updated]   ${rel}"
             fi
         fi
@@ -440,7 +503,7 @@ for rel in $DOWNLOADED_FILES; do
         if [ "$DRY_RUN" -eq 1 ]; then
             log "  [would install] ${rel}"
         else
-            cp "$staged" "$dest"
+            install_file_atomic "$staged" "$dest"
             log "  [installed] ${rel}"
         fi
     fi

@@ -508,6 +508,13 @@
           "on": "mdi:pump",
           "off": "mdi:pump-off"
         }
+      },
+      "ebus_bus_problem": {
+        "default": "mdi:bus-alert",
+        "state": {
+          "on": "mdi:bus-alert",
+          "off": "mdi:check-network-outline"
+        }
       }
     },
     "sensor": {
@@ -1319,6 +1326,19 @@
       },
       "vr71_current_error": {
         "default": "mdi:alert-circle-outline"
+      },
+      "ebus_bus_health": {
+        "default": "mdi:heart-pulse",
+        "state": {
+          "ok": "mdi:check-network-outline",
+          "tx_degraded": "mdi:transmission-tower-off",
+          "rx_stalled": "mdi:lan-pending",
+          "no_signal": "mdi:signal-off",
+          "daemon_offline": "mdi:server-network-off"
+        }
+      },
+      "ebusd_symbol_latency": {
+        "default": "mdi:timer-outline"
       }
     },
     "number": {

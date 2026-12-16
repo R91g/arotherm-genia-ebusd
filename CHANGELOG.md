@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0-beta.8] - 2026-12-16
+
+> [!IMPORTANT]
+> **CSV note for this beta:** No `.csv` file definitions changed since `v1.5.0-beta.7`. If you are upgrading from an earlier version (or want to test the hardened `install_ebusd_csvs.sh` updater), run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0-beta.8/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0-beta.8 --reload
+> ```
+
+### Added
+- **eBUS Symbol Latency Diagnostic Sensor (`sensor_descriptions.py`, `coordinator.py`, `icons.json`, all 6 locales):**
+  - Added dedicated `eBUS Symbol Latency` (`ebusd_symbol_latency`, in `ms`, 2 decimals) alongside 2-decimal `eBUS Arbitration Latency` (`ms`) so single-millisecond arbitration figures no longer round to `0`.
+  - Exposed `secondary_pump_status` as an attribute on `vwzio_secondary_circuit` for Split `VWZ00` (`76.vwz.csv`) installations.
+  - Added missing UI icons in `icons.json` for `ebus_bus_health`, `ebusd_symbol_latency`, and `ebus_bus_problem`.
+
+### Security & Hardening
+- **Privileged Service Authorization & Input Validation (`__init__.py`, `coordinator.py`, `config_flow.py`):**
+  - Required Home Assistant administrator privileges for human-initiated calls to `send_hex_command`, `write_parameter`, `read_parameter`, and un-anonymized `dump_mqtt_values` / `record_topic_changes` (preserving `user_id=None` automation/script calls).
+  - Enforced strict identifier (`[A-Za-z0-9_.-]{1,64}`) and payload validation (rejecting control chars, whitespace, quotes, `NaN`/`Inf`, and >256-char payloads) across `async_write_parameter`, `async_request_get`, `read_parameter`, and `write_parameter` so unsafe payloads fail closed without falling back to MQTT.
+  - Hardened `send_hex_command` with even-length/max-128-char hex validation, `entry_id` binding, strict restriction of `host`/`port` overrides to configured enabled entries, socket drain/close timeouts, oversized-line `ValueError` handling, and case-insensitive/empty `ERR:` detection.
+  - Added strict MQTT topic prefix validation in `config_flow.py` rejecting wildcards (`+`, `#`), empty segments, whitespace, and control characters.
+- **CSV Installer & Auto-Update Blueprint Hardening (`scripts/install_ebusd_csvs.sh`, `blueprints/automation/ebusd_csv_auto_update.yaml`):**
+  - Validated and normalized `GIT_REF` (blocking `..`, query/fragment, and whitespace; normalizing bare SemVer tags to `vX.Y.Z`), switched GitHub `releases/latest` API failure to fail-closed instead of silently falling back to `main`, rejected symbolic links in target/backup paths, and wrote CSV updates atomically via same-directory temporary files.
+  - Validated and normalized `installed_version` against a strict SemVer pattern in `ebusd_csv_auto_update.yaml` before invoking `shell_command`.
+- **CI Workflows & Docs (`.github/workflows/validate.yml`, `.github/workflows/release.yml`, `SECURITY.md`, `ebusd-configuration/README.md`):**
+  - Enabled Hassfest & HACS validation on `feat/**` branches, disabled unnecessary git credential persistence on checkout steps, and passed `github.ref_name` through an environment variable in `release.yml`.
+
+### Fixed
+- **Strict Write Error Propagation on DHW Boost & Control Entities (`coordinator.py`, `climate.py`, `water_heater.py`, `datetime.py`, `time.py`):**
+  - Checked explicit `False` write failures across DHW boost elevation, `HwcSFMode=load`, cancellation, and setpoint restoration (preserving `_pending_dhw_boost_restore` and persisted store on transient TCP failure) as well as `climate`, `water_heater`, `datetime`, and `time` entities (preventing local buffer/state mutation after failed writes).
+- **Retained MQTT Side-Effect Guards & Numeric/Storage Validation (`coordinator.py`):**
+  - Prevented broker-retained MQTT messages from switching active circuits or triggering DHW restore, Quick Veto, Ventilation, or Holiday side effects while still hydrating cached state.
+  - Rejected `bool`, `NaN`, and `Inf` in `get_float()` / `get_int()`, validated and bounded all persisted veto/boost/ventilation restore files, strictly validated Holiday Mode calendar dates/times and `end > start` ordering (never falling back to an indefinite `01;01;99` window on malformed input), cancelled cooling quick veto across all configured zones on Holiday activation, enforced configured zone bounds (`1..heating_circuits`) across coordinator and services, cancelled `_optional_live_poll_task` on unload, and snapshotted coordinator registries during service iteration.
+
+---
+
 ## [1.5.0-beta.7] - 2026-12-15
 
 > [!IMPORTANT]
@@ -179,7 +214,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added full `Hc2*` / `Hc3*` and `Z2*` / `Z3*` registers (including 12-slot `Z2Timer` / `Z3Timer` / `Z2CoolingTimer` / `Z3CoolingTimer` weekly schedules) across all 8 bundled controller CSVs (`15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`).
   - Added native Zone 2 & Zone 3 `climate`, `sensor`, `number`, `select`, `switch`, and `calendar` entities (with full heating and cooling Quick Veto, pre-veto `"off"` restoration, `PRESET_BOOST`, `Z2/Z3QuickVetoDuration` re-triggering, and `quick_veto` / `cancel_quick_veto` / `set_weekly_timer` / `read_time_program` / `write_time_program` service support).
 - **VR 71 / FM5 / RED-5 Mixer & Solar Expansion Module (`26.vr_71.csv`, ref #27):**
-  - Bundled `vaillant/26.vr_71.csv` (and updated `scripts/install_ebusd_csvs.sh` and CSV Repair detection) with passive/on-demand decoding for `SensorData1` (`S1`–`S6`), `SensorData2` (`S7`–`S12`), `Mc1Data`–`Mc3Data` mixer/pump telemetry, and `RelaisData` (`R1`–`R13`).
+  - Bundled `vaillant/26.vr_71.csv` (and updated `scripts/install_ebusd_csvs.sh` and CSV Repair detection) with passive/on-demand decoding for `SensorData1` (`S1`–`S7`), `SensorData2` (`S8`–`S12` + `Sx`), `Mc1Data`–`Mc3Data` mixer/pump telemetry, and `RelaisData` (`R1`–`R13`).
   - Safe handling of disconnected NTC probes (`cutoff` / `-` / `null` return `None` on numeric sensors without raising `ValueError`).
   - Complete UI, entity, config flow, and service translations across all 6 languages (`en`, `es`, `de`, `fr`, `it`, `pt`).
 - **Hydraulic Module LPC Registers (`76.vwzio.csv`, `76.vwzio.HW0504.csv`):**

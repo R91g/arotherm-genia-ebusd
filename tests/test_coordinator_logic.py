@@ -8158,6 +8158,185 @@ class TestCoordinatorLogic(unittest.TestCase):
         ):
             self.assertIn(req_token, bp_text)
 
+    def test_audit_v150_reliability_and_validation_hardening(self) -> None:
+        """Verify BUG-01/02/05/07/08/10, ENT-01, and VAL-01 hardening across coordinator and entities."""
+        from datetime import UTC, datetime
+        from datetime import time as dt_time
+
+        from homeassistant.components.climate import HVACMode
+        from homeassistant.exceptions import HomeAssistantError
+
+        from custom_components.arotherm_genia_ebusd.climate import (
+            SaunierGeniaZone1Climate,
+        )
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            CIRCUIT_HMU,
+            CIRCUIT_HMUX0,
+            CONF_FORCE_DHW_BOOST,
+            CONF_HEATING_CIRCUITS,
+            CONF_MQTT_PREFIX,
+        )
+        from custom_components.arotherm_genia_ebusd.datetime import (
+            SaunierGeniaHolidayStartDateTime,
+        )
+        from custom_components.arotherm_genia_ebusd.time import (
+            SaunierGeniaHwcLegionellaTime,
+        )
+        from custom_components.arotherm_genia_ebusd.water_heater import (
+            SaunierGeniaWaterHeater,
+        )
+
+        entry = MagicMock()
+        entry.entry_id = "audit_entry"
+        entry.data = {CONF_MQTT_PREFIX: "ebusd", CONF_HEATING_CIRCUITS: 1}
+        entry.options = {CONF_FORCE_DHW_BOOST: True}
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(
+            side_effect=lambda coro, **_kw: (
+                coro.close() if hasattr(coro, "close") else None
+            )
+        )
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._state[(CIRCUIT_BASS3, "HwcTempDesired")] = {"value": 50.0}
+        coord._state[(CIRCUIT_BASS3, "HwcStorageTemp")] = {"value": 49.0}
+        coord._state[(CIRCUIT_BASS3, "Z1OpMode")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "Z1Status")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "HwcStatus")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "HwcOpMode")] = {"value": "auto"}
+        coord._last_telemetry_time = time.monotonic()
+
+        # 1. BUG-01: DHW boost checks False returns on elevate, load, cancel, and restore
+        coord.async_write_parameter = AsyncMock(return_value=False)
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(coord.async_trigger_dhw_boost())
+        self.assertFalse(coord._dhw_boost_active)
+
+        # Elevate succeeds, HwcSFMode=load returns False -> rollback and raise
+        coord.async_write_parameter = AsyncMock(side_effect=[True, False, True])
+        with (
+            patch("asyncio.sleep", new_callable=AsyncMock),
+            self.assertRaises(HomeAssistantError),
+        ):
+            asyncio.run(coord.async_trigger_dhw_boost())
+        self.assertFalse(coord._dhw_boost_active)
+
+        # Restore failure (False) preserves _pending_dhw_boost_restore & store
+        coord._dhw_boost_active = True
+        coord._saved_dhw_target_temp = 48.0
+        coord._dhw_boost_store = MagicMock()
+        coord._dhw_boost_store.async_save = AsyncMock()
+        coord._dhw_boost_store.async_remove = AsyncMock()
+        coord.async_write_parameter = AsyncMock(return_value=False)
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(coord._async_restore_dhw_target_temp("test restore fail"))
+        self.assertTrue(coord._pending_dhw_boost_restore)
+        self.assertEqual(coord._saved_dhw_target_temp, 48.0)
+        coord._dhw_boost_store.async_save.assert_awaited()
+
+        # Cancel failure (False) raises HomeAssistantError
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(coord.async_cancel_dhw_boost())
+
+        # 2. ENT-01: climate, water_heater, datetime, time raise on False without mutating buffers
+        coord.async_write_parameter = AsyncMock(return_value=False)
+        wh = SaunierGeniaWaterHeater(coord)
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(wh.async_set_operation_mode("eco"))
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(wh.async_set_temperature(temperature=52.0))
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(wh.async_set_temperature(temperature=True))
+
+        clim = SaunierGeniaZone1Climate(coord)
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(clim.async_set_hvac_mode(HVACMode.OFF))
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(clim.async_set_temperature(temperature=float("nan")))
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(clim.async_set_preset_mode("invalid_preset"))
+
+        dt_ent = SaunierGeniaHolidayStartDateTime(coord)
+        coord.preselected_holiday_start_datetime = None
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(dt_ent.async_set_value(datetime(2026, 7, 1, 9, 0, tzinfo=UTC)))
+        self.assertIsNone(coord.preselected_holiday_start_datetime)
+
+        time_ent = SaunierGeniaHwcLegionellaTime(coord)
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(time_ent.async_set_value(dt_time(4, 30)))
+
+        # 3. BUG-02: Retained MQTT messages hydrate _state but do NOT switch active circuits or run side effects
+        coord._active_outdoor_circuit = CIRCUIT_HMUX0
+        coord._pending_dhw_boost_restore = True
+        coord._async_schedule_pending_restores = MagicMock()
+        retained_msg = MagicMock()
+        retained_msg.topic = f"ebusd/{CIRCUIT_HMU}/RunDataStatuscode"
+        retained_msg.payload = '{"value": 0}'
+        retained_msg.retain = True
+        coord._async_on_mqtt_message(retained_msg)
+        self.assertEqual(coord._active_outdoor_circuit, CIRCUIT_HMUX0)
+        self.assertIsNotNone(coord.get_message(CIRCUIT_HMU, "RunDataStatuscode"))
+        coord._async_schedule_pending_restores.assert_not_called()
+
+        # 4. BUG-05 & VAL-01: get_float/get_int reject bool/NaN/Inf; corrupt persisted stores are discarded
+        coord._state[(CIRCUIT_BASS3, "BadNums")] = {
+            "b": True,
+            "nan": float("nan"),
+            "inf": float("inf"),
+            "str_nan": "nan",
+            "ok": 21.5,
+        }
+        self.assertIsNone(coord.get_float(CIRCUIT_BASS3, "BadNums", "b"))
+        self.assertIsNone(coord.get_float(CIRCUIT_BASS3, "BadNums", "nan"))
+        self.assertIsNone(coord.get_float(CIRCUIT_BASS3, "BadNums", "inf"))
+        self.assertIsNone(coord.get_float(CIRCUIT_BASS3, "BadNums", "str_nan"))
+        self.assertIsNone(coord.get_int(CIRCUIT_BASS3, "BadNums", "b"))
+        self.assertIsNone(coord.get_int(CIRCUIT_BASS3, "BadNums", "nan"))
+        self.assertAlmostEqual(coord.get_float(CIRCUIT_BASS3, "BadNums", "ok"), 21.5)
+
+        coord._cooling_veto_store = MagicMock()
+        coord._cooling_veto_store.async_load = AsyncMock(
+            return_value={
+                "end_timestamp": float("nan"),
+                "pre_opmode": "bogus",
+                "pre_temp": 999.0,
+            }
+        )
+        coord._cooling_veto_store.async_remove = AsyncMock()
+        asyncio.run(coord._async_restore_persisted_cooling_veto(zone=1))
+        coord._cooling_veto_store.async_remove.assert_awaited()
+        self.assertFalse(coord.is_cooling_quick_veto_active(1))
+
+        # 5. BUG-07: Strict holiday date/time validation rejects invalid dates, typos, and end <= start
+        coord.async_write_parameter = AsyncMock(return_value=True)
+        for bad_kwargs in (
+            {"end_date": "2026-02-31"},
+            {"end_date": "not-a-date"},
+            {"start_date": "2026-08-10", "end_date": "2026-08-05"},
+            {
+                "start_date": "2026-08-10",
+                "start_time": "14:00",
+                "end_date": "2026-08-10",
+                "end_time": "14:00",
+            },
+            {"temp": float("nan")},
+        ):
+            with self.assertRaises(HomeAssistantError):
+                asyncio.run(coord.async_activate_holiday_mode(**bad_kwargs))
+        coord.async_write_parameter.assert_not_awaited()
+
+        # 6. BUG-08 & BUG-10: Unconfigured zone rejected; async_unload cancels _optional_live_poll_task
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(coord.async_set_zone_quick_veto(zone=2, temperature=22.0))
+
+        fake_live_task = MagicMock()
+        fake_live_task.done.return_value = False
+        coord._optional_live_poll_task = fake_live_task
+        asyncio.run(coord.async_unload())
+        fake_live_task.cancel.assert_called_once()
+        self.assertIsNone(coord._optional_live_poll_task)
+
 
 if __name__ == "__main__":
     unittest.main()

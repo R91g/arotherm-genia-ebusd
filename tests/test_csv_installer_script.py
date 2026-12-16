@@ -316,6 +316,135 @@ exit 0
         self.assertIn("/main/scripts/install_ebusd_csvs.sh", fallback_cmd)
         self.assertNotIn("-v ", fallback_cmd)
 
+    def test_installer_security_hardening_ref_api_failclosed_and_symlinks(
+        self,
+    ) -> None:
+        """Verify SUP-02..05/08: ref validation, bare SemVer normalization, API fail-closed, symlink rejection."""
+        sh_exe = _find_posix_sh()
+        if not sh_exe:
+            self.skipTest("No POSIX sh binary available")
+
+        def _to_sh_path(p: Path) -> str:
+            raw = p.as_posix()
+            if len(raw) >= 2 and raw[1] == ":":
+                return f"/{raw[0].lower()}{raw[2:]}"
+            return raw
+
+        tmp_dir = Path(tempfile.mkdtemp(prefix="ebusd_csv_sec_"))
+        try:
+            bin_dir = tmp_dir / "bin"
+            bin_dir.mkdir()
+            target_dir = tmp_dir / "target"
+            target_dir.mkdir()
+            url_log = tmp_dir / "urls.log"
+
+            fake_curl = bin_dir / "curl"
+            fake_curl.write_text(
+                f"""#!/usr/bin/env sh
+out=""
+url=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -o) out="$2"; shift 2 ;;
+        -w|--connect-timeout|--max-time) shift 2 ;;
+        -*) shift ;;
+        *) url="$1"; shift ;;
+    esac
+done
+printf '%s\\n' "$url" >> "{_to_sh_path(url_log)}"
+case "$url" in
+    *api.github.com*)
+        exit 22
+        ;;
+esac
+rel="${{url#*/ebusd-configuration/}}"
+src="{_to_sh_path(CSV_ROOT)}/${{rel}}"
+if [ -f "$src" ] && [ -n "$out" ]; then
+    cp "$src" "$out"
+    printf "200"
+    exit 0
+fi
+printf "404"
+exit 0
+""",
+                encoding="utf-8",
+                newline="\n",
+            )
+            fake_curl.chmod(fake_curl.stat().st_mode | stat.S_IXUSR)
+
+            env = os.environ.copy()
+            env["CSV_INSTALLER_RETRY_DELAY"] = "0"
+
+            def _run(extra_args: list[str]) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [
+                        sh_exe,
+                        "-c",
+                        'PATH="$1:/usr/bin:$PATH"; export PATH; shift; exec "$@"',
+                        "sh",
+                        _to_sh_path(bin_dir),
+                        sh_exe,
+                        _to_sh_path(SCRIPT_PATH),
+                        "-d",
+                        _to_sh_path(target_dir),
+                        *extra_args,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=False,
+                )
+
+            # 1. Invalid refs (path traversal, query, fragment, spaces) must abort before downloading
+            for bad_ref in ("../other/repo", "main?foo=bar", "main#frag", "bad ref"):
+                proc = _run(["-v", bad_ref])
+                self.assertNotEqual(proc.returncode, 0, bad_ref)
+                self.assertIn("Invalid git ref", proc.stderr, bad_ref)
+
+            # 2. Fail closed when GitHub releases/latest API fails (no silent fallback to main)
+            proc_api = _run([])
+            self.assertNotEqual(proc_api.returncode, 0)
+            self.assertIn("Refusing to silently fall back to 'main'", proc_api.stderr)
+            self.assertEqual(list(target_dir.iterdir()), [])
+
+            # 3. Bare SemVer tag (1.5.0) is normalized to v1.5.0
+            proc_norm = _run(["-v", "1.5.0"])
+            self.assertEqual(
+                proc_norm.returncode, 0, proc_norm.stderr + proc_norm.stdout
+            )
+            self.assertIn(
+                "/v1.5.0/ebusd-configuration/broadcast.csv",
+                url_log.read_text(encoding="utf-8"),
+            )
+
+            # 4. Symlink at target file is rejected without modifying its target
+            secret_file = tmp_dir / "outside_secret.txt"
+            secret_file.write_text("DO_NOT_TOUCH", encoding="utf-8")
+            broadcast_dest = target_dir / "broadcast.csv"
+            broadcast_dest.unlink()
+            try:
+                broadcast_dest.symlink_to(secret_file)
+                symlink_supported = True
+            except OSError:
+                symlink_supported = False
+            if symlink_supported:
+                proc_sym = _run(["-v", "v1.5.0"])
+                self.assertNotEqual(proc_sym.returncode, 0)
+                self.assertIn("symbolic link", proc_sym.stderr)
+                self.assertEqual(
+                    secret_file.read_text(encoding="utf-8"), "DO_NOT_TOUCH"
+                )
+
+            # 5. Auto-update blueprint validates installed_version against SemVer regex and normalizes 'v'
+            bp_text = (
+                REPO_ROOT / "blueprints" / "automation" / "ebusd_csv_auto_update.yaml"
+            ).read_text(encoding="utf-8")
+            self.assertIn("installed_version_valid", bp_text)
+            self.assertIn("installed_version_raw.startswith('v')", bp_text)
+            self.assertIn("Invalid installed_version tag rejected", bp_text)
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

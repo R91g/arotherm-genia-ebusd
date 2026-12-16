@@ -2070,6 +2070,13 @@ class SaunierGeniaCoordinator:
             self._optional_energy_poll_task = None
 
         if (
+            self._optional_live_poll_task is not None
+            and not self._optional_live_poll_task.done()
+        ):
+            self._optional_live_poll_task.cancel()
+            self._optional_live_poll_task = None
+
+        if (
             self._tcp_autodiscover_task is not None
             and not self._tcp_autodiscover_task.done()
         ):
@@ -2295,32 +2302,35 @@ class SaunierGeniaCoordinator:
 
         # Dynamic aliasing for outdoor unit circuits (hmux0 <-> hmu)
         if circuit_key in OUTDOOR_CIRCUITS:
-            old_outdoor = self._active_outdoor_circuit
-            self._active_outdoor_circuit = circuit_key
-            if circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00) and msg_lower in (
-                "prenergyelectrichc",
-                "prenergyelectrichwc",
-                "prenergyelectriccool",
-            ):
-                if msg_lower == "prenergyelectrichc":
-                    self._outdoor_b516_probe_pending = False
-                if self._is_ebusd_err_msg(parsed):
-                    if (
-                        msg_lower == "prenergyelectrichc"
-                        and not self._outdoor_b516_energy_detected
-                    ):
-                        self._outdoor_b516_energy_unsupported = True
-                        if self._is_definite_b516_unsupported_err(parsed, raw_payload):
-                            self._async_sync_hmux0_only_entities(is_split_hmu=True)
-                        self._async_recalculate_thermodynamics()
-                elif parsed.get("energy") is not None:
-                    self._outdoor_b516_energy_unsupported = False
-                    if not self._outdoor_b516_energy_detected:
-                        self._outdoor_b516_energy_detected = True
-                        self._async_sync_hmux0_only_entities(is_split_hmu=False)
-                        self._async_enqueue_missing_hmu_b516_hydration()
-            if old_outdoor != circuit_key:
-                self._async_on_outdoor_circuit_changed(circuit_key)
+            if not is_retained:
+                old_outdoor = self._active_outdoor_circuit
+                self._active_outdoor_circuit = circuit_key
+                if circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00) and msg_lower in (
+                    "prenergyelectrichc",
+                    "prenergyelectrichwc",
+                    "prenergyelectriccool",
+                ):
+                    if msg_lower == "prenergyelectrichc":
+                        self._outdoor_b516_probe_pending = False
+                    if self._is_ebusd_err_msg(parsed):
+                        if (
+                            msg_lower == "prenergyelectrichc"
+                            and not self._outdoor_b516_energy_detected
+                        ):
+                            self._outdoor_b516_energy_unsupported = True
+                            if self._is_definite_b516_unsupported_err(
+                                parsed, raw_payload
+                            ):
+                                self._async_sync_hmux0_only_entities(is_split_hmu=True)
+                            self._async_recalculate_thermodynamics()
+                    elif parsed.get("energy") is not None:
+                        self._outdoor_b516_energy_unsupported = False
+                        if not self._outdoor_b516_energy_detected:
+                            self._outdoor_b516_energy_detected = True
+                            self._async_sync_hmux0_only_entities(is_split_hmu=False)
+                            self._async_enqueue_missing_hmu_b516_hydration()
+                if old_outdoor != circuit_key:
+                    self._async_on_outdoor_circuit_changed(circuit_key)
             for alt_circuit in OUTDOOR_CIRCUITS:
                 if alt_circuit != circuit_key:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
@@ -2352,7 +2362,8 @@ class SaunierGeniaCoordinator:
         # Dynamic aliasing for hydraulic interface circuits (vwzio <-> vwz <-> vwz00)
         if circuit_key in HYDRAULIC_CIRCUITS:
             old_hydraulic = self._active_hydraulic_circuit
-            self._active_hydraulic_circuit = circuit_key
+            if not is_retained:
+                self._active_hydraulic_circuit = circuit_key
             for alt_circuit in HYDRAULIC_CIRCUITS:
                 if alt_circuit != circuit_key:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
@@ -2380,17 +2391,18 @@ class SaunierGeniaCoordinator:
                         self._async_notify_message_listeners(
                             alt_circuit, canonical_alias
                         )
-            if old_hydraulic != circuit_key:
+            if not is_retained and old_hydraulic != circuit_key:
                 self._async_on_hydraulic_circuit_changed(circuit_key)
 
         # Dynamic aliasing for climate controller circuits (bass3 <-> basv3 <-> ctlv2 <-> ctlv3 <-> 720)
         if circuit_key in CONTROLLER_CIRCUITS:
-            prev_ctrl_circuit = self._active_controller_circuit
-            self._active_controller_circuit = circuit_key
-            if prev_ctrl_circuit != circuit_key:
-                self._async_update_device_registry(
-                    DEVICE_CLIMATE_CONTROLLER, model_only=True
-                )
+            if not is_retained:
+                prev_ctrl_circuit = self._active_controller_circuit
+                self._active_controller_circuit = circuit_key
+                if prev_ctrl_circuit != circuit_key:
+                    self._async_update_device_registry(
+                        DEVICE_CLIMATE_CONTROLLER, model_only=True
+                    )
             if (
                 not is_retained
                 and msg_lower in PASSIVE_AUTO_ENABLE_UID_SUFFIXES
@@ -2467,18 +2479,25 @@ class SaunierGeniaCoordinator:
                     )
             self._last_power_consumption_receive_time = now_mono
 
-        # Check DHW boost restoration conditions when bass3/basv3 HwcSFMode, HwcStorageTemp, or HwcStatus updates
-        if circuit_key in CONTROLLER_CIRCUITS and msg_lower in (
-            "hwcsfmode",
-            "hwcstoragetemp",
-            "hwcstatus",
+        # Check DHW boost restoration conditions on live controller updates only (never stale retained)
+        if (
+            not is_retained
+            and circuit_key in CONTROLLER_CIRCUITS
+            and msg_lower
+            in (
+                "hwcsfmode",
+                "hwcstoragetemp",
+                "hwcstatus",
+            )
         ):
             self._async_check_dhw_boost_restoration()
 
-        # Check Quick Veto restoration conditions when controller Z<n>SFMode, Z<n>Status, or Z<n>QuickVeto* updates
+        # Check Quick Veto / Ventilation / Holidayaway side effects on live configured-zone updates only
         if (
-            circuit_key in CONTROLLER_CIRCUITS
+            not is_retained
+            and circuit_key in CONTROLLER_CIRCUITS
             and msg_zone is not None
+            and self.has_zone(msg_zone)
             and msg_zone_suffix
             in (
                 "sfmode",
@@ -2682,9 +2701,11 @@ class SaunierGeniaCoordinator:
                         self.async_request_get(CIRCUIT_BASS3, f"{z_prefix}SFMode")
                     )
 
-        # If any persisted transient override expired while HA/eBUS was offline, restore once operational
-        if self.is_ebus_operational and (
-            circuit_key in CONTROLLER_CIRCUITS or circuit_key in OUTDOOR_CIRCUITS
+        # If any persisted transient override expired while HA/eBUS was offline, restore once live operational traffic arrives
+        if (
+            not is_retained
+            and self.is_ebus_operational
+            and (circuit_key in CONTROLLER_CIRCUITS or circuit_key in OUTDOOR_CIRCUITS)
         ):
             self._async_schedule_pending_restores()
 
@@ -3458,14 +3479,10 @@ class SaunierGeniaCoordinator:
         field: str = "value",
         default: float | None = None,
     ) -> float | None:
-        """Retrieve a field value converted to float, or default if invalid/missing."""
+        """Retrieve a field value converted to a finite float, or default if invalid/missing."""
         val = self.get_field(circuit, message, field)
-        if val is None:
-            return default
-        try:
-            return float(val)
-        except (ValueError, TypeError):
-            return default
+        parsed = _finite_float(val)
+        return default if parsed is None else parsed
 
     def get_int(
         self,
@@ -3474,13 +3491,14 @@ class SaunierGeniaCoordinator:
         field: str = "value",
         default: int | None = None,
     ) -> int | None:
-        """Retrieve a field value converted to int, or default if invalid/missing."""
+        """Retrieve a field value converted to int, or default if invalid/missing/non-finite."""
         val = self.get_field(circuit, message, field)
-        if val is None:
+        parsed = _finite_float(val)
+        if parsed is None:
             return default
         try:
-            return int(float(val))
-        except (ValueError, TypeError):
+            return int(parsed)
+        except (ValueError, TypeError, OverflowError):
             return default
 
     def get_str(
@@ -3647,7 +3665,11 @@ class SaunierGeniaCoordinator:
 
     async def async_request_get(self, circuit: str, message: str) -> None:
         """Publish an empty payload to <mqtt_prefix>/<circuit>/<message>/get."""
-        target_circuit = self.resolve_circuit(circuit)
+        circuit = validate_ebus_identifier("circuit", circuit)
+        message = validate_ebus_identifier("message", message)
+        target_circuit = validate_ebus_identifier(
+            "circuit", self.resolve_circuit(circuit)
+        )
         msg_lower = message.lower()
         if msg_lower in EXTERNAL_SWEEP_CANARY_MESSAGES:
             now_mono = time.monotonic()
@@ -3799,11 +3821,15 @@ class SaunierGeniaCoordinator:
         Returns True when the write was acknowledged over TCP or published over MQTT,
         and False when TCP exhausted all bus retries without delivering the write.
         """
+        circuit = validate_ebus_identifier("circuit", circuit)
+        message = validate_ebus_identifier("message", message)
+        payload = validate_ebus_write_payload(value)
         circuit_lower = circuit.lower()
         is_controller = circuit_lower in CONTROLLER_CIRCUITS
         is_outdoor = circuit_lower in OUTDOOR_CIRCUITS
-        target_circuit = self.resolve_circuit(circuit)
-        payload = str(value)
+        target_circuit = validate_ebus_identifier(
+            "circuit", self.resolve_circuit(circuit)
+        )
 
         tcp_result = await self._async_write_via_tcp(target_circuit, message, payload)
         if tcp_result is False:
@@ -5988,6 +6014,12 @@ class SaunierGeniaCoordinator:
                 temp_setpoint,
             )
 
+            # Step 1: Elevate HwcTempDesired FIRST — only arm active tracking, timeout timer,
+            # and persisted store after the setpoint write succeeds (never leave phantom tracking).
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, "HwcTempDesired", temp_setpoint
+            )
+
             if self._dhw_boost_restore_unsub is not None:
                 self._dhw_boost_restore_unsub()
                 self._dhw_boost_restore_unsub = None
@@ -6016,9 +6048,6 @@ class SaunierGeniaCoordinator:
                 self._async_on_dhw_boost_timeout,
             )
 
-            await self.async_write_parameter(
-                CIRCUIT_BASS3, "HwcTempDesired", temp_setpoint
-            )
             await self._async_save_dhw_boost_state()
             # Physical eBUS pacing: 1.0s delay allows the controller to accept the new setpoint
             # before sending the one-time load trigger command over the 2400-baud bus.
@@ -6026,16 +6055,25 @@ class SaunierGeniaCoordinator:
             load_ok = await self.async_write_parameter(
                 CIRCUIT_BASS3, "HwcSFMode", "load"
             )
+            if load_ok is False:
+                # HwcTempDesired was already elevated; roll back or keep pending restore safe.
+                with contextlib.suppress(Exception):
+                    await self._async_restore_dhw_target_temp_unlocked(
+                        "HwcSFMode=load write failed"
+                    )
+                raise HomeAssistantError(
+                    "Failed to write bass3/HwcSFMode=load to eBUS after retries."
+                )
         else:
             _LOGGER.info(
                 "Standard DHW Boost: sending HwcSFMode=load directly (storage=%s, target=%.1f°C)",
                 storage_temp,
                 target_temp,
             )
-            load_ok = await self.async_write_parameter(
-                CIRCUIT_BASS3, "HwcSFMode", "load"
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, "HwcSFMode", "load"
             )
-        if load_ok is not False and hasattr(self, "_schedule_confirmation_get"):
+        if hasattr(self, "_schedule_confirmation_get"):
             self._schedule_confirmation_get(
                 CIRCUIT_BASS3, "HwcStatus", key_circuit=CIRCUIT_BASS3.lower()
             )
@@ -6092,12 +6130,10 @@ class SaunierGeniaCoordinator:
     async def async_cancel_dhw_boost(self) -> None:
         """Cancel DHW One-Time Boost (HwcSFMode=auto) and restore original setpoint if elevated."""
         async with self._dhw_boost_lock:
-            cancel_ok = await self.async_write_parameter(
-                CIRCUIT_BASS3, "HwcSFMode", "auto"
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, "HwcSFMode", "auto"
             )
-            if cancel_ok is not False and hasattr(
-                self, "_optimistically_clear_hwc_status"
-            ):
+            if hasattr(self, "_optimistically_clear_hwc_status"):
                 self._optimistically_clear_hwc_status("load")
             if (
                 self._dhw_boost_active or self._pending_dhw_boost_restore
@@ -6254,8 +6290,8 @@ class SaunierGeniaCoordinator:
                 reason,
             )
             try:
-                await self.async_write_parameter(
-                    CIRCUIT_BASS3, "HwcTempDesired", saved_temp
+                await async_write_parameter_or_raise(
+                    self, CIRCUIT_BASS3, "HwcTempDesired", saved_temp
                 )
             except Exception as err:
                 self._saved_dhw_target_temp = saved_temp
@@ -6289,6 +6325,13 @@ class SaunierGeniaCoordinator:
         end_time: str | None = None,
     ) -> None:
         """Activate Holiday / Away Mode with specified setback temperature and time window."""
+        validated_temp = _finite_float(temp, min_val=5.0, max_val=30.0)
+        if validated_temp is None:
+            raise HomeAssistantError(
+                f"Invalid holiday temperature '{temp}'. Must be a finite value between 5.0 and 30.0 °C."
+            )
+        temp = round(validated_temp * 2.0) / 2.0
+
         now = dt_util.now()
         cur_date_str = f"{now.day:02d};{now.month:02d};{now.year % 100:02d}"
         cur_time_str = f"{now.hour:02d};{now.minute:02d};{now.second:02d}"
@@ -6312,10 +6355,22 @@ class SaunierGeniaCoordinator:
             if end_time is None:
                 end_time = f"{e_dt.hour:02d};{e_dt.minute:02d};{e_dt.second:02d}"
 
-        target_start_date = _normalize_date_param(start_date, cur_date_str)
-        target_start_time = _normalize_time_param(start_time, cur_time_str)
-        target_end_date = _normalize_date_param(end_date, HOLIDAY_INDEFINITE_END_DATE)
-        target_end_time = _normalize_time_param(end_time, HOLIDAY_DEFAULT_END_TIME)
+        target_start_date = _normalize_date_param(
+            start_date, cur_date_str, strict=start_date is not None
+        )
+        target_start_time = _normalize_time_param(
+            start_time, cur_time_str, strict=start_time is not None
+        )
+        target_end_date = _normalize_date_param(
+            end_date, HOLIDAY_INDEFINITE_END_DATE, strict=end_date is not None
+        )
+        target_end_time = _normalize_time_param(
+            end_time, HOLIDAY_DEFAULT_END_TIME, strict=end_time is not None
+        )
+
+        _validate_holiday_window_order(
+            target_start_date, target_start_time, target_end_date, target_end_time
+        )
 
         _LOGGER.info(
             "Activating Holiday / Away Mode: temp=%.1f°C, window=[%s %s to %s %s]",
@@ -6326,10 +6381,20 @@ class SaunierGeniaCoordinator:
             target_end_time,
         )
 
-        # Ensure any active synthetic cooling quick veto is restored and cancelled cleanly before Holiday takes over
-        if getattr(self, "cooling_quick_veto_active", False):
-            await self.async_cancel_cooling_quick_veto(restore=True)
-            await asyncio.sleep(0.4)
+        # Ensure any active synthetic cooling quick veto across configured zones is restored before Holiday takes over
+        active_zones = getattr(self, "heating_circuits", 1)
+        for z in range(1, active_zones + 1):
+            is_cv = (
+                self.is_cooling_quick_veto_active(z)
+                if hasattr(self, "is_cooling_quick_veto_active")
+                else (z == 1 and getattr(self, "cooling_quick_veto_active", False))
+            )
+            if is_cv:
+                if z == 1:
+                    await self.async_cancel_cooling_quick_veto(restore=True)
+                else:
+                    await self.async_cancel_cooling_quick_veto(restore=True, zone=z)
+                await asyncio.sleep(0.4)
 
         # Step 1: Set setback temperature (EXP float)
         await async_write_parameter_or_raise(self, CIRCUIT_BASS3, "HolidayTemp", temp)
@@ -6681,9 +6746,13 @@ class SaunierGeniaCoordinator:
         if data is None:
             return
         end_ts = self._parse_persisted_end_timestamp(data)
-        if end_ts is None or end_ts <= dt_util.utcnow().timestamp():
+        now_ts = dt_util.utcnow().timestamp()
+        max_remaining = float(VENTILATION_BOOST_DURATION_MINUTES * 60)
+        if end_ts is None or end_ts <= now_ts:
             await self._async_clear_store(self._ventilation_store, "ventilation boost")
             return
+        if end_ts - now_ts > max_remaining:
+            end_ts = now_ts + max_remaining
         self._ventilation_end_time = dt_util.as_local(
             datetime.fromtimestamp(end_ts, tz=UTC)
         )
@@ -7138,6 +7207,7 @@ class SaunierGeniaCoordinator:
         self, duration: float, *, zone: int = 1
     ) -> None:
         """Update persisted heating quick veto deadline when duration changes mid-veto."""
+        self._validate_configured_zone(zone)
         z_prefix = f"Z{zone}"
         sf_mode = (
             self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
@@ -7449,6 +7519,17 @@ class SaunierGeniaCoordinator:
         remaining, _ = self._get_quick_veto_status(zone=zone)
         return remaining
 
+    def _validate_configured_zone(self, zone: int) -> None:
+        """Raise HomeAssistantError if `zone` is not an active configured heating circuit."""
+        if (
+            not isinstance(zone, int)
+            or isinstance(zone, bool)
+            or not self.has_zone(zone)
+        ):
+            raise HomeAssistantError(
+                f"Zone {zone} is not configured (configured heating circuits: 1..{self.heating_circuits})."
+            )
+
     async def async_set_zone_quick_veto(
         self,
         zone: int = 1,
@@ -7456,6 +7537,7 @@ class SaunierGeniaCoordinator:
         duration: float | None = None,
     ) -> None:
         """Activate Quick Veto on the specified heating zone (1..3)."""
+        self._validate_configured_zone(zone)
         if zone == 1:
             await self.async_set_quick_veto(temperature=temperature, duration=duration)
             return
@@ -7467,6 +7549,7 @@ class SaunierGeniaCoordinator:
         self, zone: int = 1, *, restore_opmode: bool = True
     ) -> None:
         """Cancel Quick Veto on the specified heating zone (1..3)."""
+        self._validate_configured_zone(zone)
         if zone == 1:
             await self.async_cancel_quick_veto(restore_opmode=restore_opmode)
             return
@@ -7482,6 +7565,7 @@ class SaunierGeniaCoordinator:
         zone: int = 1,
     ) -> None:
         """Activate Cooling Quick Veto on the specified zone with target temperature and duration."""
+        self._validate_configured_zone(zone)
         if not self.is_ebus_operational:
             raise HomeAssistantError(
                 "Cannot execute cooling quick veto: eBUS communication is not operational."
@@ -7708,6 +7792,7 @@ class SaunierGeniaCoordinator:
         self, duration: float, *, zone: int = 1
     ) -> None:
         """Update cooling veto timer and persisted deadline without rewriting temperature."""
+        self._validate_configured_zone(zone)
         if not self.is_cooling_quick_veto_active(zone):
             return
         dur_val = max(0.5, min(12.0, round(float(duration), 1)))
@@ -7724,6 +7809,7 @@ class SaunierGeniaCoordinator:
         self, temperature: float, *, zone: int = 1
     ) -> None:
         """Update target temperature of active cooling quick veto without altering remaining duration."""
+        self._validate_configured_zone(zone)
         if not self.is_cooling_quick_veto_active(zone):
             if zone == 1:
                 await self.async_set_cooling_quick_veto(temperature=temperature)
@@ -7762,6 +7848,7 @@ class SaunierGeniaCoordinator:
         zone: int = 1,
     ) -> None:
         """Cancel Cooling Quick Veto and optionally restore prior operating mode and setpoint."""
+        self._validate_configured_zone(zone)
         z_prefix = f"Z{zone}"
         store = self._get_cv_store(zone)
         store_label = (
@@ -7973,14 +8060,17 @@ class SaunierGeniaCoordinator:
 
     @staticmethod
     def _parse_persisted_end_timestamp(data: dict[str, Any]) -> float | None:
-        """Extract Unix timestamp from persisted 'end_timestamp' or ISO 'end_time'."""
+        """Extract validated finite Unix timestamp from persisted 'end_timestamp' or ISO 'end_time'."""
         end_ts_raw = data.get("end_timestamp")
-        if isinstance(end_ts_raw, (int, float)):
-            return float(end_ts_raw)
+        if end_ts_raw is not None:
+            ts = _finite_float(end_ts_raw, min_val=0.0, max_val=4_102_444_800.0)
+            if ts is not None:
+                return ts
         end_iso = data.get("end_time")
         if isinstance(end_iso, str):
-            with contextlib.suppress(ValueError):
-                return datetime.fromisoformat(end_iso).timestamp()
+            with contextlib.suppress(ValueError, OverflowError, OSError):
+                ts = datetime.fromisoformat(end_iso).timestamp()
+                return _finite_float(ts, min_val=0.0, max_val=4_102_444_800.0)
         return None
 
     async def _async_save_store(
@@ -8122,26 +8212,27 @@ class SaunierGeniaCoordinator:
             await self._async_clear_cooling_veto_store(zone=zone)
             return
 
-        pre_opmode = data.get("pre_opmode")
-        pre_temp_raw = data.get("pre_temp")
-        active_temp_raw = data.get("active_temp")
+        pre_opmode_raw = data.get("pre_opmode")
+        pre_opmode = (
+            pre_opmode_raw.strip().lower()
+            if isinstance(pre_opmode_raw, str)
+            and pre_opmode_raw.strip().lower() in ("auto", "day", "night", "off")
+            else None
+        )
+        pre_temp = _finite_float(data.get("pre_temp"), min_val=10.0, max_val=35.0)
+        active_temp = _finite_float(data.get("active_temp"), min_val=10.0, max_val=35.0)
 
-        self._set_cv_pre_opmode(
-            zone, str(pre_opmode).lower() if isinstance(pre_opmode, str) else None
-        )
-        self._set_cv_pre_temp(
-            zone,
-            float(pre_temp_raw) if isinstance(pre_temp_raw, (int, float)) else None,
-        )
-        self._set_cv_active_temp(
-            zone,
-            float(active_temp_raw)
-            if isinstance(active_temp_raw, (int, float))
-            else None,
-        )
+        self._set_cv_pre_opmode(zone, pre_opmode)
+        self._set_cv_pre_temp(zone, pre_temp)
+        self._set_cv_active_temp(zone, active_temp)
 
-        remaining = end_ts - dt_util.utcnow().timestamp()
+        now_ts = dt_util.utcnow().timestamp()
+        remaining = end_ts - now_ts
         if remaining > 0:
+            max_veto_secs = 12.0 * 3600.0
+            if remaining > max_veto_secs:
+                remaining = max_veto_secs
+                end_ts = now_ts + remaining
             self._set_cv_end_time(
                 zone, dt_util.as_local(datetime.fromtimestamp(end_ts, tz=UTC))
             )
@@ -8226,10 +8317,12 @@ class SaunierGeniaCoordinator:
         if data is None:
             return
         pre_opmode_raw = data.get("pre_opmode")
-        if not isinstance(pre_opmode_raw, str) or not pre_opmode_raw:
+        if not isinstance(
+            pre_opmode_raw, str
+        ) or pre_opmode_raw.strip().lower() not in ("auto", "day", "night", "off"):
             await self._async_clear_store(store, label)
             return
-        pre_opmode = pre_opmode_raw.lower()
+        pre_opmode = pre_opmode_raw.strip().lower()
 
         end_ts = self._parse_persisted_end_timestamp(data)
         if end_ts is None:
@@ -8237,8 +8330,13 @@ class SaunierGeniaCoordinator:
             return
 
         self._set_hv_pre_opmode(zone, pre_opmode)
-        remaining = end_ts - dt_util.utcnow().timestamp()
+        now_ts = dt_util.utcnow().timestamp()
+        remaining = end_ts - now_ts
         if remaining > 0:
+            max_veto_secs = 12.0 * 3600.0
+            if remaining > max_veto_secs:
+                remaining = max_veto_secs
+                end_ts = now_ts + remaining
             self._set_hv_end_time(
                 zone, dt_util.as_local(datetime.fromtimestamp(end_ts, tz=UTC))
             )
@@ -8389,28 +8487,32 @@ class SaunierGeniaCoordinator:
         if data is None:
             return
 
-        saved_raw = data.get("saved_target_temp")
+        saved_temp = _finite_float(
+            data.get("saved_target_temp"), min_val=30.0, max_val=70.0
+        )
         end_ts = self._parse_persisted_end_timestamp(data)
-        if not isinstance(saved_raw, (int, float)) or end_ts is None:
+        if saved_temp is None or end_ts is None:
             await self._async_clear_store(self._dhw_boost_store, "DHW boost")
             return
 
-        saved_temp = float(saved_raw)
-        goal_raw = data.get("goal_temp")
         goal_temp = (
-            float(goal_raw) if isinstance(goal_raw, (int, float)) else saved_temp
+            _finite_float(data.get("goal_temp"), min_val=30.0, max_val=70.0)
+            or saved_temp
         )
-        started_raw = data.get("started_timestamp")
         started_ts = (
-            float(started_raw)
-            if isinstance(started_raw, (int, float))
-            else end_ts - DHW_BOOST_MAX_TIMEOUT_SECONDS
+            _finite_float(
+                data.get("started_timestamp"), min_val=0.0, max_val=4_102_444_800.0
+            )
+            or end_ts - DHW_BOOST_MAX_TIMEOUT_SECONDS
         )
         seen_load = bool(data.get("seen_load", False))
 
         now_ts = dt_util.utcnow().timestamp()
         remaining = end_ts - now_ts
         if remaining > 0:
+            if remaining > DHW_BOOST_MAX_TIMEOUT_SECONDS:
+                remaining = float(DHW_BOOST_MAX_TIMEOUT_SECONDS)
+                end_ts = now_ts + remaining
             self._saved_dhw_target_temp = saved_temp
             self._dhw_boost_goal_temp = goal_temp
             self._dhw_boost_active = True
@@ -8796,39 +8898,153 @@ class SaunierGeniaCoordinator:
             _LOGGER.exception("Failed to update Device Registry for %s", device_key)
 
 
-def _normalize_date_param(val: str | None, default: str) -> str:
-    """Normalize input date to DD;MM;YY (2-digit year) for ebusd BASS3."""
+_EBUS_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_MAX_EBUS_WRITE_PAYLOAD_LEN = 256
+
+
+def validate_ebus_identifier(label: str, raw: str) -> str:
+    """Validate an eBUS circuit or register identifier against topic/command injection."""
+    cleaned = str(raw).strip()
+    if not cleaned or not _EBUS_IDENTIFIER_RE.fullmatch(cleaned):
+        raise HomeAssistantError(
+            f"Invalid eBUS {label} '{raw}'. Must be 1-64 characters matching [A-Za-z0-9_.-]."
+        )
+    return cleaned
+
+
+def validate_ebus_write_payload(value: Any) -> str:
+    """Validate an eBUS write value before sending over TCP or MQTT."""
+    if isinstance(value, float) and not math.isfinite(value):
+        raise HomeAssistantError(
+            f"Invalid non-finite numeric value '{value}' for eBUS write."
+        )
+    payload = str(value)
+    if not payload or len(payload) > _MAX_EBUS_WRITE_PAYLOAD_LEN:
+        raise HomeAssistantError(
+            f"Invalid eBUS write payload length (must be 1..{_MAX_EBUS_WRITE_PAYLOAD_LEN} characters)."
+        )
+    if any(
+        ord(c) < 0x20 or ord(c) == 0x7F or c in ("\t", "\r", "\n", '"', "'")
+        for c in payload
+    ):
+        raise HomeAssistantError(
+            "Invalid eBUS write payload: quotes and control characters are not allowed."
+        )
+    return payload
+
+
+def _finite_float(
+    val: Any,
+    *,
+    min_val: float | None = None,
+    max_val: float | None = None,
+) -> float | None:
+    """Convert `val` to a finite float, rejecting bool/NaN/Inf and optional bounds."""
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    if not math.isfinite(num):
+        return None
+    if min_val is not None and num < min_val:
+        return None
+    if max_val is not None and num > max_val:
+        return None
+    return num
+
+
+def _normalize_date_param(
+    val: str | None, default: str, *, strict: bool = False
+) -> str:
+    """Normalize and validate input date to DD;MM;YY (2-digit year) for ebusd BASS3."""
     if not val:
         return default
-    s = val.strip().replace("-", "/").replace(";", "/")
+    s = str(val).strip().replace("-", "/").replace(";", "/")
     parts = s.split("/")
     if len(parts) == 3:
         try:
             if len(parts[0]) == 4:  # YYYY/MM/DD
-                year, month, day = int(parts[0]) % 100, int(parts[1]), int(parts[2])
+                full_year = int(parts[0])
+                month, day = int(parts[1]), int(parts[2])
+                if not (2000 <= full_year <= 2099):
+                    raise ValueError("Year out of 2000..2099 range")
+                year = full_year % 100
             else:  # DD/MM/YYYY or DD/MM/YY
-                day, month, year = int(parts[0]), int(parts[1]), int(parts[2]) % 100
+                day, month = int(parts[0]), int(parts[1])
+                raw_y = int(parts[2])
+                if len(parts[2]) == 4:
+                    if not (2000 <= raw_y <= 2099):
+                        raise ValueError("Year out of 2000..2099 range")
+                    year = raw_y % 100
+                else:
+                    if not (0 <= raw_y <= 99):
+                        raise ValueError("2-digit year out of 0..99 range")
+                    year = raw_y
+            # Validate real calendar date (year 99 open-ended sentinel allows 01/01/99)
+            date(2000 + year, month, day)
+            if strict and year == 15:
+                raise ValueError("Year 2015 is reserved as inactive holiday sentinel")
             return f"{day:02d};{month:02d};{year:02d}"
-        except (ValueError, TypeError):
-            pass
+        except (ValueError, TypeError) as err:
+            if strict:
+                raise HomeAssistantError(
+                    f"Invalid date '{val}'. Expected a valid calendar date (YYYY-MM-DD or DD/MM/YYYY)."
+                ) from err
+            return default
+    if strict:
+        raise HomeAssistantError(
+            f"Invalid date '{val}'. Expected a valid calendar date (YYYY-MM-DD or DD/MM/YYYY)."
+        )
     return default
 
 
-def _normalize_time_param(val: str | None, default: str) -> str:
-    """Normalize input time to HH;MM;SS for ebusd BASS3."""
+def _normalize_time_param(
+    val: str | None, default: str, *, strict: bool = False
+) -> str:
+    """Normalize and validate input time to HH;MM;SS for ebusd BASS3."""
     if not val:
         return default
-    s = val.strip().replace(":", ";")
+    s = str(val).strip().replace(":", ";")
     parts = s.split(";")
-    if len(parts) >= 2:
+    if len(parts) in (2, 3):
         try:
             h = int(parts[0])
             m = int(parts[1])
-            sec = int(parts[2]) if len(parts) >= 3 else 0
+            sec = int(parts[2]) if len(parts) == 3 else 0
+            if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= sec <= 59):
+                raise ValueError("Time component out of range")
             return f"{h:02d};{m:02d};{sec:02d}"
-        except (ValueError, TypeError):
-            pass
+        except (ValueError, TypeError) as err:
+            if strict:
+                raise HomeAssistantError(
+                    f"Invalid time '{val}'. Expected HH:MM or HH:MM:SS (00:00:00–23:59:59)."
+                ) from err
+            return default
+    if strict:
+        raise HomeAssistantError(
+            f"Invalid time '{val}'. Expected HH:MM or HH:MM:SS (00:00:00–23:59:59)."
+        )
     return default
+
+
+def _validate_holiday_window_order(
+    start_date: str, start_time: str, end_date: str, end_time: str
+) -> None:
+    """Ensure a bounded holiday window has end strictly after start."""
+    sd, sm, sy = (int(p) for p in start_date.split(";"))
+    sh, smin, ss = (int(p) for p in start_time.split(";"))
+    ed, em, ey = (int(p) for p in end_date.split(";"))
+    eh, emin, es = (int(p) for p in end_time.split(";"))
+    if ey == 99:
+        return
+    start_dt = datetime(2000 + sy, sm, sd, sh, smin, ss)
+    end_dt = datetime(2000 + ey, em, ed, eh, emin, es)
+    if end_dt <= start_dt:
+        raise HomeAssistantError(
+            f"Holiday end ({end_date} {end_time}) must be after start ({start_date} {start_time})."
+        )
 
 
 def _is_holiday_window_active_now(

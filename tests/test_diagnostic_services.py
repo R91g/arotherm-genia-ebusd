@@ -505,6 +505,12 @@ class TestDiagnosticServices(unittest.TestCase):
 
     def test_send_hex_command_success(self) -> None:
         """Verify send_hex_command connects, sends hex with spaces stripped, and returns response."""
+        entry = self.hass.config_entries.async_entries(DOMAIN)[0]
+        entry.options = {
+            **entry.options,
+            "ebusd_tcp_host": "192.168.1.50",
+            "ebusd_tcp_port": 8888,
+        }
         _async_register_services(self.hass)
         handler = self.registered_services[SERVICE_SEND_HEX_COMMAND]
 
@@ -629,6 +635,12 @@ class TestDiagnosticServices(unittest.TestCase):
 
     def test_send_hex_command_connection_error_raises(self) -> None:
         """Verify send_hex_command raises HomeAssistantError on TCP connection refusal."""
+        entry = self.hass.config_entries.async_entries(DOMAIN)[0]
+        entry.options = {
+            **entry.options,
+            "ebusd_tcp_host": "10.0.0.99",
+            "ebusd_tcp_port": 8888,
+        }
         _async_register_services(self.hass)
         handler = self.registered_services[SERVICE_SEND_HEX_COMMAND]
 
@@ -1055,6 +1067,183 @@ class TestDiagnosticServices(unittest.TestCase):
             txt = (tpl_dir / form_name).read_text(encoding="utf-8")
             self.assertIn("dump_mqtt_values", txt)
             self.assertIn("ebusctl info", txt)
+
+    def test_privileged_services_security_and_zone_bounds(self) -> None:
+        """Verify admin-only gating, identifier/payload validation, SSRF protection, and zone bounds."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            SERVICE_CANCEL_QUICK_VETO,
+            SERVICE_QUICK_VETO,
+            SERVICE_SET_WEEKLY_TIMER,
+        )
+
+        # Configure hass.auth to distinguish non-admin vs admin users
+        non_admin_user = MagicMock(is_admin=False)
+        admin_user = MagicMock(is_admin=True)
+
+        async def fake_get_user(uid: str):
+            if uid == "admin-1":
+                return admin_user
+            if uid == "user-1":
+                return non_admin_user
+            return None
+
+        self.hass.auth = MagicMock()
+        self.hass.auth.async_get_user = AsyncMock(side_effect=fake_get_user)
+
+        entry = self.hass.config_entries.async_entries(DOMAIN)[0]
+        entry.entry_id = "entry_1"
+        entry.options = {
+            CONF_ENABLE_SEND_HEX: True,
+            "enable_ebusd_tcp": True,
+            "ebusd_tcp_host": "127.0.0.1",
+            "ebusd_tcp_port": 8888,
+        }
+
+        coord = MagicMock()
+        coord.is_ebus_operational = True
+        coord.mqtt_prefix = "ebusd"
+        coord.outdoor_model = "GeniaAir Max ES 12"
+        coord.indoor_model = "Hydraulic Module"
+        coord.active_outdoor_circuit = "hmux0"
+        coord.active_controller_circuit = "bass3"
+        coord._state = {("bass3", "Z1OpMode"): {"value": "auto"}}
+        coord._device_versions = {}
+        coord._active_repair_issues = set()
+        coord.async_get_ebusd_info_lines = AsyncMock(return_value=None)
+        coord.resolve_circuit = lambda c: c
+        coord.has_zone = lambda z: z == 1
+        coord.heating_circuits = 1
+        coord.async_write_parameter = AsyncMock(return_value=True)
+        coord.async_request_get = AsyncMock()
+        coord.get_message = MagicMock(return_value=None)
+        coord.get_str = MagicMock(return_value=None)
+        coord._last_telemetry_time = None
+        self.hass.data = {DOMAIN: {"entry_1": coord}}
+
+        _async_register_services(self.hass)
+
+        def make_call(data: dict, user_id: str | None) -> MagicMock:
+            c = MagicMock()
+            c.data = data
+            c.context = MagicMock()
+            c.context.user_id = user_id
+            return c
+
+        # 1. Non-admin human users are blocked on privileged services
+        for srv, payload in (
+            (SERVICE_SEND_HEX_COMMAND, {"command": "08b51a"}),
+            (
+                SERVICE_WRITE_PARAMETER,
+                {"circuit": "bass3", "name": "Z1OpMode", "value": "auto"},
+            ),
+            (SERVICE_READ_PARAMETER, {"circuit": "bass3", "name": "Z1OpMode"}),
+            (SERVICE_DUMP_MQTT_VALUES, {"anonymize": False}),
+            (SERVICE_RECORD_TOPIC_CHANGES, {"duration": 5, "anonymize": False}),
+        ):
+            with self.assertRaises(HomeAssistantError) as ctx:
+                asyncio.run(self.registered_services[srv](make_call(payload, "user-1")))
+            self.assertIn("administrator privileges", str(ctx.exception))
+
+        # 2. Anonymized dump_mqtt_values remains accessible to non-admin users
+        res_anon = asyncio.run(
+            self.registered_services[SERVICE_DUMP_MQTT_VALUES](
+                make_call({"anonymize": True}, "user-1")
+            )
+        )
+        self.assertTrue(res_anon["anonymized"])
+
+        # 3. Admin user and automation (user_id=None) are allowed on write_parameter
+        res_admin = asyncio.run(
+            self.registered_services[SERVICE_WRITE_PARAMETER](
+                make_call(
+                    {"circuit": "bass3", "name": "Z1OpMode", "value": "auto"},
+                    "admin-1",
+                )
+            )
+        )
+        self.assertEqual(res_admin["status"], "success")
+        res_auto = asyncio.run(
+            self.registered_services[SERVICE_WRITE_PARAMETER](
+                make_call(
+                    {"circuit": "bass3", "name": "Z1OpMode", "value": "auto"},
+                    None,
+                )
+            )
+        )
+        self.assertEqual(res_auto["status"], "success")
+
+        # 4. Topic/CLI injection and non-finite numeric writes fail closed before MQTT
+        coord.async_write_parameter.reset_mock()
+        for bad_call in (
+            {"circuit": "bass3/../evil", "name": "Z1OpMode", "value": "auto"},
+            {"circuit": "bass3", "name": "Z1OpMode#", "value": "auto"},
+            {"circuit": "bass3", "name": "Z1OpMode", "value": "auto\nquit"},
+            {"circuit": "bass3", "name": "Z1OpMode", "value": float("nan")},
+            {"circuit": "bass3", "name": "Z1OpMode", "value": float("inf")},
+        ):
+            with self.assertRaises(HomeAssistantError):
+                asyncio.run(
+                    self.registered_services[SERVICE_WRITE_PARAMETER](
+                        make_call(bad_call, "admin-1")
+                    )
+                )
+        coord.async_write_parameter.assert_not_awaited()
+
+        # 5. send_hex_command rejects odd length, oversized (>128), unconfigured host/port override,
+        #    and marks empty or lowercase 'err:' responses as success=False
+        hex_handler = self.registered_services[SERVICE_SEND_HEX_COMMAND]
+        for bad_hex in (
+            {"command": "08b"},
+            {"command": "aa" * 65},
+            {"command": "08b51a", "host": "169.254.169.254"},
+            {"command": "08b51a", "port": 9999},
+            {"command": "08b51a", "entry_id": "nonexistent"},
+        ):
+            with self.assertRaises(HomeAssistantError):
+                asyncio.run(hex_handler(make_call(bad_hex, "admin-1")))
+
+        mock_writer = MagicMock()
+        mock_writer.drain = AsyncMock()
+        mock_writer.wait_closed = AsyncMock()
+        for raw_resp in (b"err: invalid\n", b""):
+            mock_reader = AsyncMock()
+            mock_reader.readline = AsyncMock(return_value=raw_resp)
+            with patch(
+                "asyncio.open_connection", return_value=(mock_reader, mock_writer)
+            ):
+                res_err = asyncio.run(
+                    hex_handler(
+                        make_call({"command": "08b51a", "entry_id": "entry_1"}, None)
+                    )
+                )
+            self.assertFalse(res_err["success"])
+
+        # 6. Unconfigured zone rejected in quick_veto, cancel_quick_veto, set_weekly_timer
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(
+                self.registered_services[SERVICE_QUICK_VETO](
+                    make_call({"zone": 2, "temperature": 22.0}, None)
+                )
+            )
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(
+                self.registered_services[SERVICE_CANCEL_QUICK_VETO](
+                    make_call({"zone": 2}, None)
+                )
+            )
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(
+                self.registered_services[SERVICE_SET_WEEKLY_TIMER](
+                    make_call(
+                        {
+                            "circuit_type": "heating_z2",
+                            "day": "Monday",
+                            "action": "clear",
+                        },
+                        None,
+                    )
+                )
+            )
 
 
 if __name__ == "__main__":

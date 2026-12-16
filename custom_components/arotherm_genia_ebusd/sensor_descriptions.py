@@ -726,6 +726,7 @@ def _get_vwzio_secondary_attrs(
     status01 = coord.get_message(CIRCUIT_VWZIO, "Status01") or {}
     attrs: dict[str, Any] = {
         "valvestate": msg.get("valvestate"),
+        "secondary_pump_status": msg.get("secondary_pump_status"),
         "raw_status": msg.get("status"),
         "pumpstate": status01.get("pumpstate"),
         "flow_temp": status01.get("flow_temp", status01.get("temp")),

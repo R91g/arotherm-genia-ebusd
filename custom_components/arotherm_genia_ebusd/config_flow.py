@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 try:
@@ -87,6 +88,9 @@ from .ebusd_tcp import (
     async_probe_ebusd_bus_hardware,
     async_probe_ebusd_tcp,
 )
+
+_MQTT_PREFIX_RE = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
+_MAX_MQTT_PREFIX_LENGTH = 128
 
 
 class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[reportCallIssue, reportGeneralTypeIssues]
@@ -338,7 +342,11 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
                 .rstrip("/")
             )
 
-            if not mqtt_prefix:
+            if (
+                not mqtt_prefix
+                or len(mqtt_prefix) > _MAX_MQTT_PREFIX_LENGTH
+                or not _MQTT_PREFIX_RE.fullmatch(mqtt_prefix)
+            ):
                 errors[CONF_MQTT_PREFIX] = "invalid_mqtt_prefix"
             elif "mqtt" not in self.hass.config.components:
                 errors["base"] = "mqtt_not_configured"

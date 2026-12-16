@@ -207,6 +207,52 @@ class TestConfigFlowPrerequisites(unittest.TestCase):
         self.assertEqual(res_mqtt["type"], "form")
         self.assertEqual(res_mqtt["step_id"], "models")
 
+    def test_mqtt_prefix_rejects_wildcards_whitespace_and_oversized(self) -> None:
+        """SEC-04: MQTT prefix must reject wildcards (+/#), spaces, empty segments, and >128 chars."""
+        from unittest.mock import AsyncMock
+
+        flow = SaunierGeniaConfigFlow()
+        flow.hass = MagicMock()
+        flow.hass.config.components = {"mqtt"}
+        flow.async_set_unique_id = AsyncMock()
+        flow._abort_if_unique_id_configured = MagicMock()
+
+        for bad_prefix in (
+            "",
+            "ebusd/+",
+            "ebusd/#",
+            "ebusd//nested",
+            "ebusd topic",
+            "ebusd\ninject",
+            "a" * 129,
+        ):
+            res = asyncio.run(
+                flow.async_step_mqtt(
+                    {
+                        CONF_MQTT_PREFIX: bad_prefix,
+                        CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+                    }
+                )
+            )
+            self.assertEqual(res["type"], "form", bad_prefix)
+            self.assertEqual(res["step_id"], "mqtt", bad_prefix)
+            self.assertEqual(
+                res["errors"],
+                {CONF_MQTT_PREFIX: "invalid_mqtt_prefix"},
+                bad_prefix,
+            )
+
+        res_ok = asyncio.run(
+            flow.async_step_mqtt(
+                {
+                    CONF_MQTT_PREFIX: "home/ebusd-01",
+                    CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+                }
+            )
+        )
+        self.assertEqual(res_ok["type"], "form")
+        self.assertEqual(res_ok["step_id"], "models")
+
 
 if __name__ == "__main__":
     unittest.main()

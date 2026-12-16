@@ -21,7 +21,7 @@ from .const import (
     DEVICE_CLIMATE_CONTROLLER,
     DOMAIN,
 )
-from .coordinator import SaunierGeniaCoordinator
+from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
 # Home Assistant standard WaterHeater operation modes (used internally for Lovelace card colors):
@@ -179,8 +179,8 @@ class SaunierGeniaWaterHeater(SaunierGeniaEntity, WaterHeaterEntity):
         ):
             await self.coordinator.async_cancel_dhw_boost()
 
-        await self.coordinator.async_write_parameter(
-            CIRCUIT_BASS3, "HwcOpMode", bass3_mode
+        await async_write_parameter_or_raise(
+            self.coordinator, CIRCUIT_BASS3, "HwcOpMode", bass3_mode
         )
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
@@ -188,16 +188,24 @@ class SaunierGeniaWaterHeater(SaunierGeniaEntity, WaterHeaterEntity):
         temperature = kwargs.get(ATTR_TEMPERATURE)
         if temperature is None:
             return
-        temp_val = round(float(temperature) * 2.0) / 2.0
+        if isinstance(temperature, bool):
+            raise HomeAssistantError("Invalid DHW target temperature.")
+        temp_float = float(temperature)
+        if not (self._attr_min_temp <= temp_float <= self._attr_max_temp):
+            raise HomeAssistantError(
+                f"DHW target temperature {temp_float}°C out of allowed range "
+                f"({self._attr_min_temp}–{self._attr_max_temp}°C)."
+            )
+        temp_val = round(temp_float * 2.0) / 2.0
+        await async_write_parameter_or_raise(
+            self.coordinator, CIRCUIT_BASS3, "HwcTempDesired", temp_val
+        )
         # If boost was active or pending restore, user manual setpoint overrides it
         if (
             self.coordinator.dhw_boost_forced_active
             or self.coordinator.pending_dhw_boost_restore
         ):
             await self.coordinator.async_cancel_dhw_boost_tracking(temp_val)
-        await self.coordinator.async_write_parameter(
-            CIRCUIT_BASS3, "HwcTempDesired", temp_val
-        )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on the water heater in scheduled solar eco mode (auto)."""

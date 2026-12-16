@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import CIRCUIT_BASS3, DEVICE_CLIMATE_CONTROLLER, DOMAIN
-from .coordinator import SaunierGeniaCoordinator
+from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
 
@@ -102,18 +102,17 @@ class SaunierGeniaHolidayStartDateTime(SaunierGeniaEntity, DateTimeEntity):
         """Set new holiday start date and time."""
         async with self._write_lock:
             loc_val = _to_local_aware(value)
-            self.coordinator.preselected_holiday_start_datetime = loc_val
-
             date_str = f"{loc_val.day:02d};{loc_val.month:02d};{loc_val.year % 100:02d}"
             time_str = f"{loc_val.hour:02d};{loc_val.minute:02d};{loc_val.second:02d}"
 
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "HolidayStartDate", date_str
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "HolidayStartDate", date_str
             )
             await asyncio.sleep(0.4)
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "HolidayStartTime", time_str
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "HolidayStartTime", time_str
             )
+            self.coordinator.preselected_holiday_start_datetime = loc_val
 
 
 class SaunierGeniaHolidayEndDateTime(SaunierGeniaEntity, DateTimeEntity):
@@ -177,18 +176,17 @@ class SaunierGeniaHolidayEndDateTime(SaunierGeniaEntity, DateTimeEntity):
         """Set new holiday end date and time."""
         async with self._write_lock:
             loc_val = _to_local_aware(value)
-            self.coordinator.preselected_holiday_end_datetime = loc_val
-
             date_str = f"{loc_val.day:02d};{loc_val.month:02d};{loc_val.year % 100:02d}"
             time_str = f"{loc_val.hour:02d};{loc_val.minute:02d};{loc_val.second:02d}"
 
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "HolidayEndDate", date_str
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "HolidayEndDate", date_str
             )
             await asyncio.sleep(0.4)
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "HolidayEndTime", time_str
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "HolidayEndTime", time_str
             )
+            self.coordinator.preselected_holiday_end_datetime = loc_val
 
 
 class SaunierGeniaCoolingStartDateTime(SaunierGeniaEntity, DateTimeEntity):
@@ -240,10 +238,10 @@ class SaunierGeniaCoolingStartDateTime(SaunierGeniaEntity, DateTimeEntity):
         """Set new cooling season start date."""
         loc_val = _to_local_aware(value)
         date_str = f"{loc_val.day:02d};{loc_val.month:02d};{loc_val.year % 100:02d}"
-        self.coordinator.set_custom_cooling_start_date(date_str)
-        await self.coordinator.async_write_parameter(
-            CIRCUIT_BASS3, "CoolingStartDate", date_str
+        await async_write_parameter_or_raise(
+            self.coordinator, CIRCUIT_BASS3, "CoolingStartDate", date_str
         )
+        self.coordinator.set_custom_cooling_start_date(date_str)
 
 
 class SaunierGeniaCoolingEndDateTime(SaunierGeniaEntity, DateTimeEntity):
@@ -296,7 +294,7 @@ class SaunierGeniaCoolingEndDateTime(SaunierGeniaEntity, DateTimeEntity):
         """Set new cooling season end date."""
         loc_val = _to_local_aware(value)
         date_str = f"{loc_val.day:02d};{loc_val.month:02d};{loc_val.year % 100:02d}"
-        self.coordinator.set_custom_cooling_end_date(date_str)
-        await self.coordinator.async_write_parameter(
-            CIRCUIT_BASS3, "CoolingEndDate", date_str
+        await async_write_parameter_or_raise(
+            self.coordinator, CIRCUIT_BASS3, "CoolingEndDate", date_str
         )
+        self.coordinator.set_custom_cooling_end_date(date_str)

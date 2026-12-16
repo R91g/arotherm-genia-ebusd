@@ -102,7 +102,14 @@ variables:
   notify_unchanged: !input notify_on_no_change
   run_on_start: !input check_on_ha_start
   is_startup_check: "{{ trigger.id == 'ha_started' }}"
-  installed_version: "{{ state_attr(update_entity_id, 'installed_version') | default('', true) | string }}"
+  installed_version_raw: "{{ state_attr(update_entity_id, 'installed_version') | default('', true) | string | trim }}"
+  installed_version_valid: "{{ installed_version_raw is match('^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$') }}"
+  installed_version: >-
+    {%- if installed_version_valid -%}
+      {{ installed_version_raw if installed_version_raw.startswith('v') else 'v' ~ installed_version_raw }}
+    {%- else -%}
+      {{ '' }}
+    {%- endif -%}
 
 conditions:
   - condition: template
@@ -115,6 +122,33 @@ actions:
     then:
       - delay:
           seconds: 15
+  - if:
+      - condition: template
+        value_template: "{{ pass_tag and installed_version_raw != '' and not installed_version_valid }}"
+    then:
+      - variables:
+          update_returncode: -2
+          update_success: false
+          update_stdout: ""
+          update_stderr: "Refused to run CSV update: invalid installed_version '{{ installed_version_raw }}'."
+          update_has_changes: false
+          update_title: "eBUSd CSV Update Aborted"
+          update_message: "Refused to pass invalid version tag '{{ installed_version_raw }}' to shell_command."
+          persistent_message: |-
+            ```text
+            Refused to pass invalid version tag '{{ installed_version_raw }}' to shell_command.
+            ```
+      - if:
+          - condition: template
+            value_template: "{{ send_persistent }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: arotherm_genia_ebusd_csv_update
+              title: "{{ update_title }}"
+              message: "{{ persistent_message }}"
+      - sequence: !input custom_actions
+      - stop: "Invalid installed_version tag rejected"
   - action: !input shell_command_action
     data: "{{ {'tag': installed_version} if (pass_tag and installed_version != '') else {} }}"
     response_variable: csv_result

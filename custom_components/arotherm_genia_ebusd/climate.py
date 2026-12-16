@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Any
@@ -43,7 +44,7 @@ from .const import (
     SENTINEL_COOLING_THRESHOLD,
     SENTINEL_HEATING_THRESHOLD,
 )
-from .coordinator import SaunierGeniaCoordinator
+from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
 SEASON_HEATING = "heating"
@@ -930,12 +931,12 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         """
         if hvac_mode == HVACMode.OFF:
             await self._async_clear_ventilation_if_active()
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}OpMode", "off"
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, f"{self._z}OpMode", "off"
             )
             await asyncio.sleep(0.5)
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}OpModeCooling", "off"
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, f"{self._z}OpModeCooling", "off"
             )
             await asyncio.sleep(0.5)
             # Automatic Lock 1 closure when turning off (if no other zone cools)
@@ -968,10 +969,10 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             # Capture preset before turning off cooling so MANUAL/ECO survives COOL -> HEAT
             desired_preset = self.preset_mode
 
-            self._active_season = SEASON_HEATING
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}OpModeCooling", "off"
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, f"{self._z}OpModeCooling", "off"
             )
+            self._active_season = SEASON_HEATING
             await asyncio.sleep(0.5)
             # Ensure cooling calendar is locked out during heating season (if no other zone cools)
             await self._async_ensure_cooling_lock_closed()
@@ -981,14 +982,17 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 if desired_preset == PRESET_MANUAL
                 else ("night" if desired_preset == PRESET_ECO else "auto")
             )
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}OpMode", target_opmode
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, f"{self._z}OpMode", target_opmode
             )
 
             if desired_preset == PRESET_MANUAL:
                 await asyncio.sleep(0.3)
-                await self.coordinator.async_write_parameter(
-                    CIRCUIT_BASS3, f"{self._z}ManualTemp", self._saved_heating_target
+                await async_write_parameter_or_raise(
+                    self.coordinator,
+                    CIRCUIT_BASS3,
+                    f"{self._z}ManualTemp",
+                    self._saved_heating_target,
                 )
             return
 
@@ -1013,11 +1017,11 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             # Capture preset before turning off heating so MANUAL/ECO survives HEAT -> COOL
             desired_preset = self.preset_mode
 
-            self._active_season = SEASON_COOLING
             # 1. Turn off heating
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}OpMode", "off"
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, f"{self._z}OpMode", "off"
             )
+            self._active_season = SEASON_COOLING
             await asyncio.sleep(0.5)
             # 2. Open Lock 1 automatically (01;01;26 to 01;01;99)
             await self._async_ensure_cooling_lock_open()
@@ -1027,19 +1031,24 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 if desired_preset == PRESET_MANUAL
                 else ("night" if desired_preset == PRESET_ECO else "auto")
             )
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}OpModeCooling", target_opmode
+            await async_write_parameter_or_raise(
+                self.coordinator,
+                CIRCUIT_BASS3,
+                f"{self._z}OpModeCooling",
+                target_opmode,
             )
 
             # 4. Auto-restore saved cooling setpoint
             await asyncio.sleep(0.3)
-            await self.coordinator.async_write_parameter(
+            await async_write_parameter_or_raise(
+                self.coordinator,
                 CIRCUIT_BASS3,
                 f"{self._z}CoolingManualTemp",
                 self._saved_cooling_target,
             )
             await asyncio.sleep(0.3)
-            await self.coordinator.async_write_parameter(
+            await async_write_parameter_or_raise(
+                self.coordinator,
                 CIRCUIT_BASS3,
                 f"{self._z}CoolingTempDesired",
                 self._saved_cooling_target,
@@ -1051,7 +1060,12 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         temperature = kwargs.get(ATTR_TEMPERATURE)
         if temperature is None:
             return
-        temp_val = round(float(temperature) * 2.0) / 2.0
+        if isinstance(temperature, bool):
+            raise HomeAssistantError("Invalid target temperature.")
+        temp_float = float(temperature)
+        if not math.isfinite(temp_float):
+            raise HomeAssistantError("Invalid target temperature (must be finite).")
+        temp_val = round(temp_float * 2.0) / 2.0
         max_temp = getattr(self, "max_temp", self._attr_max_temp)
         temp_val = max(self.min_temp, min(max_temp, temp_val))
         await self._async_run_transition(
@@ -1066,8 +1080,8 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             )
 
         if self.preset_mode == PRESET_AWAY:
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, "HolidayTemp", temp_val
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, "HolidayTemp", temp_val
             )
             return
 
@@ -1103,32 +1117,38 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                     )
                 return
 
-            self._saved_cooling_target = temp_val
             target_cooling_msg = (
                 f"{self._z}CoolingTemp"
                 if self.preset_mode == PRESET_ECO
                 else f"{self._z}CoolingManualTemp"
             )
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, target_cooling_msg, temp_val
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, target_cooling_msg, temp_val
             )
             await asyncio.sleep(0.3)
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}CoolingTempDesired", temp_val
+            await async_write_parameter_or_raise(
+                self.coordinator,
+                CIRCUIT_BASS3,
+                f"{self._z}CoolingTempDesired",
+                temp_val,
             )
+            self._saved_cooling_target = temp_val
             return
 
         if self.preset_mode == PRESET_BOOST:
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}QuickVetoTemp", temp_val
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, f"{self._z}QuickVetoTemp", temp_val
             )
             duration = self.coordinator.get_float(
                 CIRCUIT_BASS3, f"{self._z}QuickVetoDuration", "value"
             )
             if not duration or duration <= 0:
                 await asyncio.sleep(0.3)
-                await self.coordinator.async_write_parameter(
-                    CIRCUIT_BASS3, f"{self._z}QuickVetoDuration", 3.0
+                await async_write_parameter_or_raise(
+                    self.coordinator,
+                    CIRCUIT_BASS3,
+                    f"{self._z}QuickVetoDuration",
+                    3.0,
                 )
             return
 
@@ -1146,19 +1166,21 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             return
 
         if self.preset_mode == PRESET_ECO:
-            await self.coordinator.async_write_parameter(
-                CIRCUIT_BASS3, f"{self._z}NightTemp", temp_val
+            await async_write_parameter_or_raise(
+                self.coordinator, CIRCUIT_BASS3, f"{self._z}NightTemp", temp_val
             )
             return
 
-        # Heating manual / comfort: update saved heating target and write to Z<n>ManualTemp
-        self._saved_heating_target = temp_val
-        await self.coordinator.async_write_parameter(
-            CIRCUIT_BASS3, f"{self._z}ManualTemp", temp_val
+        # Heating manual / comfort: write to Z<n>ManualTemp then update saved heating target
+        await async_write_parameter_or_raise(
+            self.coordinator, CIRCUIT_BASS3, f"{self._z}ManualTemp", temp_val
         )
+        self._saved_heating_target = temp_val
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         """Set preset mode (comfort, manual, eco, boost, away, ventilation)."""
+        if preset_mode not in self._attr_preset_modes:
+            raise HomeAssistantError(f"Unsupported preset mode: {preset_mode}")
         await self._async_run_transition(
             lambda: self._async_apply_preset_mode(preset_mode)
         )
@@ -1240,7 +1262,8 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         in_cooling = self._is_cooling_active()
 
         if preset_mode == PRESET_ECO:
-            await self.coordinator.async_write_parameter(
+            await async_write_parameter_or_raise(
+                self.coordinator,
                 CIRCUIT_BASS3,
                 f"{self._z}OpModeCooling" if in_cooling else f"{self._z}OpMode",
                 "night",
@@ -1255,7 +1278,8 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 else:
                     self.coordinator.schedule_cooling_desired_refresh(zone=self._zone)
         elif preset_mode == PRESET_MANUAL:
-            await self.coordinator.async_write_parameter(
+            await async_write_parameter_or_raise(
+                self.coordinator,
                 CIRCUIT_BASS3,
                 f"{self._z}OpModeCooling" if in_cooling else f"{self._z}OpMode",
                 "day",
@@ -1267,11 +1291,15 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                     else self._saved_cooling_target
                 )
                 await asyncio.sleep(0.3)
-                await self.coordinator.async_write_parameter(
-                    CIRCUIT_BASS3, f"{self._z}CoolingTempDesired", restore_desired
+                await async_write_parameter_or_raise(
+                    self.coordinator,
+                    CIRCUIT_BASS3,
+                    f"{self._z}CoolingTempDesired",
+                    restore_desired,
                 )
         elif preset_mode == PRESET_COMFORT:
-            await self.coordinator.async_write_parameter(
+            await async_write_parameter_or_raise(
+                self.coordinator,
                 CIRCUIT_BASS3,
                 f"{self._z}OpModeCooling" if in_cooling else f"{self._z}OpMode",
                 "auto",
