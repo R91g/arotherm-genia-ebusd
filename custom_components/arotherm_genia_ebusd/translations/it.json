@@ -1652,6 +1652,10 @@
         "reset_remaining": {
           "name": "Azzera fasce rimanenti (Sovrascrivi giorno)",
           "description": "Se abilitato con la fascia 1, sovrascrive la giornata con questa sola fascia (total_slots=1), azzerando le fasce 2 e 3 se esistenti."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
@@ -1662,6 +1666,10 @@
         "boost_temp": {
           "name": "Temperatura Boost temporanea (Opzionale - Eccedenze fotovoltaiche)",
           "description": "Setpoint temporaneo opzionale in °C per questo ciclo di boost (es. 60 °C per eccedenze fotovoltaiche). Se omesso, applica automaticamente T_attuale + isteresi + 1.5 °C."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
@@ -1676,6 +1684,10 @@
         "time": {
           "name": "Orario di esecuzione (Opzionale)",
           "description": "Orario programmato in formato HH:MM (es. 03:00 o 04:00). Predefinito: 04:00 se il giorno è attivo."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
@@ -1702,12 +1714,22 @@
         "end_time": {
           "name": "Ora di fine (Opzionale)",
           "description": "Ora di fine in formato HH:MM (predefinita: 23:59)."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
     "cancel_holiday_mode": {
       "name": "Annulla Modalità vacanza / assenza",
-      "description": "Annulla immediatamente la Modalità vacanza/assenza sulla centralina climatica (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) e ripristina il funzionamento programmato automatico per riscaldamento e acqua calda sanitaria."
+      "description": "Annulla immediatamente la Modalità vacanza/assenza sulla centralina climatica (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) e ripristina il funzionamento programmato automatico per riscaldamento e acqua calda sanitaria.",
+      "fields": {
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
+        }
+      }
     },
     "quick_veto": {
       "name": "Quick Veto (Boost temporaneo Zona 1)",
@@ -1720,20 +1742,50 @@
         "duration": {
           "name": "Durata in ore (Opzionale)",
           "description": "Durata del periodo di veto in ore (da 0.5 a 12.0 ore). Se omessa, utilizza la Durata Quick Veto attualmente configurata (predefinita 3.0 ore)."
+        },
+        "zone": {
+          "name": "Zona di riscaldamento (Opzionale)",
+          "description": "Zona di riscaldamento di destinazione (1, 2 o 3). Predefinita Zona 1."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
     "cancel_quick_veto": {
       "name": "Annulla Quick Veto",
-      "description": "Annulla immediatamente il Quick Veto attivo in riscaldamento o raffrescamento sulla Zona 1 (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) e ripristina la modalità operativa e il setpoint manuale precedenti."
+      "description": "Annulla immediatamente il Quick Veto attivo in riscaldamento o raffrescamento sulla Zona 1 (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) e ripristina la modalità operativa e il setpoint manuale precedenti.",
+      "fields": {
+        "zone": {
+          "name": "Zona di riscaldamento (Opzionale)",
+          "description": "Zona di riscaldamento di destinazione (1, 2 o 3). Predefinita Zona 1."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
+        }
+      }
     },
     "start_ventilation_boost": {
       "name": "Avvia Ventilazione intensiva",
-      "description": "Attiva la Ventilazione intensiva (VentilationBoost = on) sulla centralina climatica (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3), mettendo in pausa il riscaldamento ambienti per 30 minuti mantenendo attivi protezione antigelo, ACS e ricircolo."
+      "description": "Attiva la Ventilazione intensiva (VentilationBoost = on) sulla centralina climatica (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3), mettendo in pausa il riscaldamento ambienti per 30 minuti mantenendo attivi protezione antigelo, ACS e ricircolo.",
+      "fields": {
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
+        }
+      }
     },
     "cancel_ventilation_boost": {
       "name": "Annulla Ventilazione intensiva",
-      "description": "Annulla immediatamente la Ventilazione intensiva attiva (VentilationBoost = off) sulla centralina climatica (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) e riprende la modalità operativa precedente."
+      "description": "Annulla immediatamente la Ventilazione intensiva attiva (VentilationBoost = off) sulla centralina climatica (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) e riprende la modalità operativa precedente.",
+      "fields": {
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
+        }
+      }
     },
     "dump_mqtt_values": {
       "name": "Esporta valori MQTT (Diagnostica)",
@@ -1746,6 +1798,10 @@
         "anonymize": {
           "name": "Anonimizza numeri di serie (Consigliato)",
           "description": "Oscura automaticamente i numeri di serie hardware a 28 caratteri affinché i dump diagnostici possano essere condivisi in sicurezza nei thread pubblici di GitHub."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
@@ -1764,6 +1820,10 @@
         "anonymize": {
           "name": "Anonimizza numeri di serie (Consigliato)",
           "description": "Oscura automaticamente i numeri di serie di produzione e gli identificativi hardware presenti nei payload."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
@@ -1786,6 +1846,10 @@
         "timeout": {
           "name": "Timeout (secondi)",
           "description": "Tempo massimo in secondi per connettersi e attendere la risposta del demone (predefinito: 5.0 secondi)."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
@@ -1808,6 +1872,10 @@
         "timeout": {
           "name": "Timeout (secondi)",
           "description": "Tempo massimo in secondi di attesa per la risposta di eBUSd via MQTT (predefinito: 5.0 secondi)."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },
@@ -1826,6 +1894,10 @@
         "value": {
           "name": "Valore da scrivere",
           "description": "Valore o payload testuale da inviare a eBUSd."
+        },
+        "entry_id": {
+          "name": "ID voce di configurazione (Opzionale)",
+          "description": "ID opzionale della voce di configurazione quando sono configurate più istanze dell'integrazione."
         }
       }
     },

@@ -1652,6 +1652,10 @@
         "reset_remaining": {
           "name": "Reset Remaining Slots (Overwrite Day)",
           "description": "When enabled with slot 1, overwrites the day with only this slot (total_slots=1), resetting slots 2 and 3 if they existed."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
@@ -1662,6 +1666,10 @@
         "boost_temp": {
           "name": "Temporary Boost Temperature (Optional - Solar Surpluses)",
           "description": "Optional temporary setpoint in °C for this specific boost cycle (e.g. 60 °C for PV solar surpluses). If omitted, automatically applies T_current + hysteresis + 1.5 °C."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
@@ -1676,6 +1684,10 @@
         "time": {
           "name": "Execution Time (Optional)",
           "description": "Scheduled time in HH:MM format (e.g. 03:00 or 04:00). Defaults to 04:00 if day is active."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
@@ -1702,12 +1714,22 @@
         "end_time": {
           "name": "End Time (Optional)",
           "description": "End time in HH:MM format (defaults to 23:59)."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
     "cancel_holiday_mode": {
       "name": "Cancel Holiday / Away Mode",
-      "description": "Immediately cancels Holiday/Away Mode on the climate controller (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) and restores automatic schedule operation for heating and domestic hot water."
+      "description": "Immediately cancels Holiday/Away Mode on the climate controller (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) and restores automatic schedule operation for heating and domestic hot water.",
+      "fields": {
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
+        }
+      }
     },
     "quick_veto": {
       "name": "Quick Veto (Zone 1 Boost)",
@@ -1720,20 +1742,50 @@
         "duration": {
           "name": "Duration in Hours (Optional)",
           "description": "Duration of the veto period in hours (0.5 to 12.0 hours). If omitted, uses the currently configured Quick Veto Duration (default 3.0 hours)."
+        },
+        "zone": {
+          "name": "Heating Zone (Optional)",
+          "description": "Target heating zone (1, 2, or 3). Defaults to Zone 1."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
     "cancel_quick_veto": {
       "name": "Cancel Quick Veto",
-      "description": "Immediately cancels active heating or cooling Quick Veto on Zone 1 (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) and restores the previous operating mode and manual setpoint."
+      "description": "Immediately cancels active heating or cooling Quick Veto on Zone 1 (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) and restores the previous operating mode and manual setpoint.",
+      "fields": {
+        "zone": {
+          "name": "Heating Zone (Optional)",
+          "description": "Target heating zone (1, 2, or 3). Defaults to Zone 1."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
+        }
+      }
     },
     "start_ventilation_boost": {
       "name": "Start Intensive Ventilation Boost",
-      "description": "Activates Intensive Ventilation Boost (VentilationBoost = on) on the climate controller (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3), pausing space heating for 30 minutes while keeping frost protection, DHW, and circulation active."
+      "description": "Activates Intensive Ventilation Boost (VentilationBoost = on) on the climate controller (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3), pausing space heating for 30 minutes while keeping frost protection, DHW, and circulation active.",
+      "fields": {
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
+        }
+      }
     },
     "cancel_ventilation_boost": {
       "name": "Cancel Intensive Ventilation Boost",
-      "description": "Immediately cancels active Intensive Ventilation Boost (VentilationBoost = off) on the climate controller (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) and resumes the previous operating mode."
+      "description": "Immediately cancels active Intensive Ventilation Boost (VentilationBoost = off) on the climate controller (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) and resumes the previous operating mode.",
+      "fields": {
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
+        }
+      }
     },
     "dump_mqtt_values": {
       "name": "Dump MQTT Values (Diagnostics)",
@@ -1746,6 +1798,10 @@
         "anonymize": {
           "name": "Anonymize Serial Numbers (Recommended)",
           "description": "Automatically masks 28-character hardware serial numbers so diagnostic dumps can be safely shared in public GitHub issue threads."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
@@ -1764,6 +1820,10 @@
         "anonymize": {
           "name": "Anonymize Serial Numbers (Recommended)",
           "description": "Automatically masks manufacturing serial numbers and hardware identifiers found in payloads."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
@@ -1786,6 +1846,10 @@
         "timeout": {
           "name": "Timeout (seconds)",
           "description": "Maximum time in seconds to connect and await daemon response (defaults to 5.0 seconds)."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
@@ -1808,6 +1872,10 @@
         "timeout": {
           "name": "Timeout (seconds)",
           "description": "Maximum time in seconds to wait for eBUSd reply via MQTT (defaults to 5.0 seconds)."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },
@@ -1826,6 +1894,10 @@
         "value": {
           "name": "Value to Write",
           "description": "Value or string payload to send to eBUSd."
+        },
+        "entry_id": {
+          "name": "Config Entry ID (Optional)",
+          "description": "Optional config entry ID when multiple integration instances are configured."
         }
       }
     },

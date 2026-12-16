@@ -183,6 +183,7 @@ SET_WEEKLY_TIMER_SCHEMA = vol.Schema(
         vol.Optional("end_time"): cv.string,
         vol.Optional("temp"): vol.All(vol.Coerce(float), vol.Range(min=5.0, max=80.0)),
         vol.Optional("reset_remaining", default=False): cv.boolean,
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
@@ -191,6 +192,7 @@ FORCE_DHW_BOOST_SCHEMA = vol.Schema(
         vol.Optional("boost_temp"): vol.All(
             vol.Coerce(float), vol.Range(min=40.0, max=68.0)
         ),
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
@@ -203,15 +205,17 @@ SET_HOLIDAY_MODE_SCHEMA = vol.Schema(
         vol.Optional("start_time"): cv.string,
         vol.Optional("end_date"): cv.string,
         vol.Optional("end_time"): cv.string,
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
-CANCEL_HOLIDAY_MODE_SCHEMA = vol.Schema({})
+CANCEL_HOLIDAY_MODE_SCHEMA = vol.Schema({vol.Optional("entry_id"): cv.string})
 
 SET_LEGIONELLA_PROTECTION_SCHEMA = vol.Schema(
     {
         vol.Required("day"): cv.string,
         vol.Optional("time"): cv.string,
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
@@ -226,6 +230,7 @@ QUICK_VETO_SCHEMA = vol.Schema(
         vol.Optional("zone", default=1): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=3)
         ),
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
@@ -234,15 +239,17 @@ CANCEL_QUICK_VETO_SCHEMA = vol.Schema(
         vol.Optional("zone", default=1): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=3)
         ),
+        vol.Optional("entry_id"): cv.string,
     }
 )
-START_VENTILATION_BOOST_SCHEMA = vol.Schema({})
-CANCEL_VENTILATION_BOOST_SCHEMA = vol.Schema({})
+START_VENTILATION_BOOST_SCHEMA = vol.Schema({vol.Optional("entry_id"): cv.string})
+CANCEL_VENTILATION_BOOST_SCHEMA = vol.Schema({vol.Optional("entry_id"): cv.string})
 
 DUMP_MQTT_VALUES_SCHEMA = vol.Schema(
     {
         vol.Optional("circuit"): cv.string,
         vol.Optional("anonymize", default=True): cv.boolean,
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
@@ -253,6 +260,7 @@ RECORD_TOPIC_CHANGES_SCHEMA = vol.Schema(
         ),
         vol.Optional("circuit"): cv.string,
         vol.Optional("anonymize", default=True): cv.boolean,
+        vol.Optional("entry_id"): cv.string,
     }
 )
 
@@ -320,13 +328,33 @@ async def _async_require_admin_user(
         )
 
 
+def _select_target_coordinators(
+    coordinators: dict[str, SaunierGeniaCoordinator],
+    entry_id: str | None = None,
+) -> list[tuple[str, SaunierGeniaCoordinator]]:
+    """Return target (entry_id, coordinator) pairs, filtered by optional entry_id."""
+    if isinstance(entry_id, str):
+        cleaned_entry_id = entry_id.strip()
+        if cleaned_entry_id:
+            coordinator = coordinators.get(cleaned_entry_id)
+            if coordinator is None:
+                raise HomeAssistantError(
+                    f"No configured instance of {DOMAIN} found for entry_id '{cleaned_entry_id}'."
+                )
+            return [(cleaned_entry_id, coordinator)]
+    snapshot = list(coordinators.items())
+    if not snapshot:
+        raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
+    return snapshot
+
+
 def _select_service_coordinator(
     coordinators: dict[str, SaunierGeniaCoordinator],
     entry_id: str | None = None,
 ) -> SaunierGeniaCoordinator:
     """Select the target coordinator by entry_id or prefer an operational instance."""
-    if entry_id is not None:
-        cleaned_entry_id = str(entry_id).strip()
+    if isinstance(entry_id, str):
+        cleaned_entry_id = entry_id.strip()
         if cleaned_entry_id:
             coordinator = coordinators.get(cleaned_entry_id)
             if coordinator is None:
@@ -1143,7 +1171,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 target_days = [day_selection]
 
             required_zone = _TIMER_CIRCUIT_REQUIRED_ZONE.get(circuit_type)
-            for coordinator in list(coordinators.values()):
+            for _entry_id, coordinator in _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
+            ):
                 if required_zone is not None:
                     _assert_coordinator_has_zone(coordinator, required_zone)
                 if not coordinator.is_ebus_operational:
@@ -1418,7 +1448,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
             boost_temp: float | None = call.data.get("boost_temp")
-            for coordinator in list(coordinators.values()):
+            for _entry_id, coordinator in _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
+            ):
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1487,7 +1519,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
             if day_code != "0" and time_str is None:
                 time_str = "04:00"
 
-            for coordinator in list(coordinators.values()):
+            for _entry_id, coordinator in _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
+            ):
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1536,7 +1570,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
             end_date: str | None = call.data.get("end_date")
             end_time: str | None = call.data.get("end_time")
 
-            for coordinator in list(coordinators.values()):
+            for _entry_id, coordinator in _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
+            ):
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1564,7 +1600,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
             if not coordinators:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
-            for coordinator in list(coordinators.values()):
+            for _entry_id, coordinator in _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
+            ):
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
@@ -1590,7 +1628,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
             duration: float | None = call.data.get("duration")
             zone: int = int(call.data.get("zone", 1))
 
-            for coordinator in list(coordinators.values()):
+            for _entry_id, coordinator in _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
+            ):
                 _assert_coordinator_has_zone(coordinator, zone)
                 if zone == 1 and coordinator.is_cooling_active():
                     await coordinator.async_set_cooling_quick_veto(
@@ -1631,7 +1671,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
             zone: int = int(call.data.get("zone", 1))
-            for coordinator in list(coordinators.values()):
+            for _entry_id, coordinator in _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
+            ):
                 _assert_coordinator_has_zone(coordinator, zone)
                 is_cv_active = (
                     coordinator.is_cooling_quick_veto_active(zone)
@@ -1667,13 +1709,17 @@ def _async_register_services(hass: HomeAssistant) -> None:
             schema=CANCEL_QUICK_VETO_SCHEMA,
         )
 
-    async def _async_execute_ventilation_service(activate: bool) -> None:
-        """Execute intensive ventilation start/cancel across configured coordinators."""
+    async def _async_execute_ventilation_service(
+        activate: bool, *, entry_id: str | None = None
+    ) -> None:
+        """Execute intensive ventilation start/cancel across target coordinator(s)."""
         coordinators: dict[str, SaunierGeniaCoordinator] = hass.data.get(DOMAIN, {})
         if not coordinators:
             raise HomeAssistantError(f"No configured instances of {DOMAIN} found.")
 
-        for coordinator in list(coordinators.values()):
+        for _entry_id, coordinator in _select_target_coordinators(
+            coordinators, entry_id=entry_id
+        ):
             if not coordinator.is_ebus_operational:
                 raise HomeAssistantError(
                     "Cannot execute service: eBUS communication is not operational."
@@ -1687,7 +1733,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
         async def _async_handle_start_ventilation_boost(call: ServiceCall) -> None:
             """Handle arotherm_genia_ebusd.start_ventilation_boost service call."""
-            await _async_execute_ventilation_service(activate=True)
+            await _async_execute_ventilation_service(
+                activate=True, entry_id=call.data.get("entry_id")
+            )
 
         hass.services.async_register(
             DOMAIN,
@@ -1700,7 +1748,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
         async def _async_handle_cancel_ventilation_boost(call: ServiceCall) -> None:
             """Handle arotherm_genia_ebusd.cancel_ventilation_boost service call."""
-            await _async_execute_ventilation_service(activate=False)
+            await _async_execute_ventilation_service(
+                activate=False, entry_id=call.data.get("entry_id")
+            )
 
         hass.services.async_register(
             DOMAIN,
@@ -1725,7 +1775,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 await _async_require_admin_user(hass, call, SERVICE_DUMP_MQTT_VALUES)
             results: dict[str, Any] = {}
 
-            coordinators_snapshot = list(coordinators.items())
+            coordinators_snapshot = _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
+            )
             for idx, (entry_id, coordinator) in enumerate(coordinators_snapshot, 1):
                 bus_state: dict[str, dict[str, Any]] = {}
                 for (circuit, msg_name), values in list(coordinator._state.items()):
@@ -1842,9 +1894,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     }
                 )
 
-            prefixes = list(
-                {coord.mqtt_prefix for coord in list(coordinators.values())}
+            target_coordinators = _select_target_coordinators(
+                coordinators, entry_id=call.data.get("entry_id")
             )
+            prefixes = list({coord.mqtt_prefix for _eid, coord in target_coordinators})
             unsubs: list[Callable[[], None]] = []
             try:
                 for prefix in prefixes:

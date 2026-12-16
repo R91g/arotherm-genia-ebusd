@@ -1245,6 +1245,183 @@ class TestDiagnosticServices(unittest.TestCase):
                 )
             )
 
+    def test_optional_entry_id_targets_single_instance_without_breaking_default(
+        self,
+    ) -> None:
+        """Verify optional entry_id routes all control/diagnostic services to the chosen instance."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            SERVICE_CANCEL_HOLIDAY_MODE,
+            SERVICE_CANCEL_QUICK_VETO,
+            SERVICE_CANCEL_VENTILATION_BOOST,
+            SERVICE_FORCE_DHW_BOOST,
+            SERVICE_QUICK_VETO,
+            SERVICE_SET_HOLIDAY_MODE,
+            SERVICE_SET_LEGIONELLA_PROTECTION,
+            SERVICE_SET_WEEKLY_TIMER,
+            SERVICE_START_VENTILATION_BOOST,
+        )
+
+        def make_coord(prefix: str) -> MagicMock:
+            c = MagicMock()
+            c.is_ebus_operational = True
+            c.mqtt_prefix = prefix
+            c.outdoor_model = "GeniaAir Max ES 12"
+            c.indoor_model = "Hydraulic Module"
+            c.active_outdoor_circuit = "hmux0"
+            c.active_controller_circuit = "bass3"
+            c._state = {("bass3", "Z1OpMode"): {"value": "auto"}}
+            c._device_versions = {}
+            c._active_repair_issues = set()
+            c.async_get_ebusd_info_lines = AsyncMock(return_value=None)
+            c.has_zone = lambda z: z == 1
+            c.heating_circuits = 1
+            c.is_cooling_active = MagicMock(return_value=False)
+            c.is_cooling_quick_veto_active = MagicMock(return_value=False)
+            c.is_pending_cooling_veto_restore = MagicMock(return_value=False)
+            c.timer_write_lock = asyncio.Lock()
+            c.get_float = MagicMock(return_value=21.0)
+            c.async_trigger_dhw_boost = AsyncMock()
+            c.async_set_quick_veto = AsyncMock()
+            c.async_cancel_quick_veto = AsyncMock()
+            c.async_activate_holiday_mode = AsyncMock()
+            c.async_cancel_holiday_mode = AsyncMock()
+            c.async_activate_ventilation_boost = AsyncMock()
+            c.async_cancel_ventilation_boost = AsyncMock()
+            c.async_write_parameter = AsyncMock(return_value=True)
+            c.async_set_optimistic_active_slots = MagicMock()
+            return c
+
+        c1 = make_coord("ebusd_house")
+        c2 = make_coord("ebusd_guest")
+        self.hass.data = {DOMAIN: {"entry_1": c1, "entry_2": c2}}
+        _async_register_services(self.hass)
+
+        def make_call(data: dict) -> MagicMock:
+            c = MagicMock()
+            c.data = data
+            c.context = MagicMock(user_id=None)
+            return c
+
+        # Targeted calls with entry_id="entry_2" touch ONLY c2
+        asyncio.run(
+            self.registered_services[SERVICE_FORCE_DHW_BOOST](
+                make_call({"entry_id": "entry_2"})
+            )
+        )
+        c1.async_trigger_dhw_boost.assert_not_awaited()
+        c2.async_trigger_dhw_boost.assert_awaited_once()
+
+        asyncio.run(
+            self.registered_services[SERVICE_QUICK_VETO](
+                make_call({"temperature": 22.0, "entry_id": "entry_2"})
+            )
+        )
+        c1.async_set_quick_veto.assert_not_awaited()
+        c2.async_set_quick_veto.assert_awaited_once()
+
+        asyncio.run(
+            self.registered_services[SERVICE_CANCEL_QUICK_VETO](
+                make_call({"entry_id": "entry_2"})
+            )
+        )
+        c1.async_cancel_quick_veto.assert_not_awaited()
+        c2.async_cancel_quick_veto.assert_awaited_once()
+
+        asyncio.run(
+            self.registered_services[SERVICE_SET_HOLIDAY_MODE](
+                make_call({"temperature": 15.0, "entry_id": "entry_2"})
+            )
+        )
+        c1.async_activate_holiday_mode.assert_not_awaited()
+        c2.async_activate_holiday_mode.assert_awaited_once()
+
+        asyncio.run(
+            self.registered_services[SERVICE_CANCEL_HOLIDAY_MODE](
+                make_call({"entry_id": "entry_2"})
+            )
+        )
+        c1.async_cancel_holiday_mode.assert_not_awaited()
+        c2.async_cancel_holiday_mode.assert_awaited_once()
+
+        asyncio.run(
+            self.registered_services[SERVICE_START_VENTILATION_BOOST](
+                make_call({"entry_id": "entry_2"})
+            )
+        )
+        c1.async_activate_ventilation_boost.assert_not_awaited()
+        c2.async_activate_ventilation_boost.assert_awaited_once()
+
+        asyncio.run(
+            self.registered_services[SERVICE_CANCEL_VENTILATION_BOOST](
+                make_call({"entry_id": "entry_2"})
+            )
+        )
+        c1.async_cancel_ventilation_boost.assert_not_awaited()
+        c2.async_cancel_ventilation_boost.assert_awaited_once()
+
+        asyncio.run(
+            self.registered_services[SERVICE_SET_LEGIONELLA_PROTECTION](
+                make_call({"day": "off", "entry_id": "entry_2"})
+            )
+        )
+        c1.async_write_parameter.assert_not_awaited()
+        c2.async_write_parameter.assert_awaited_once_with(
+            "bass3", "HwcLegionellaDay", "0"
+        )
+
+        c2.async_write_parameter.reset_mock()
+        asyncio.run(
+            self.registered_services[SERVICE_SET_WEEKLY_TIMER](
+                make_call(
+                    {
+                        "circuit_type": "heating",
+                        "day": "Monday",
+                        "action": "clear",
+                        "entry_id": "entry_2",
+                    }
+                )
+            )
+        )
+        c1.async_write_parameter.assert_not_awaited()
+        c2.async_write_parameter.assert_awaited_once()
+
+        dump_res = asyncio.run(
+            self.registered_services[SERVICE_DUMP_MQTT_VALUES](
+                make_call({"entry_id": "entry_2"})
+            )
+        )
+        self.assertEqual(dump_res["mqtt_prefix"], "ebusd_guest")
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.mqtt.async_subscribe",
+                new_callable=AsyncMock,
+                return_value=MagicMock(),
+            ) as mock_sub,
+            patch("asyncio.sleep", new_callable=AsyncMock),
+        ):
+            rec_res = asyncio.run(
+                self.registered_services[SERVICE_RECORD_TOPIC_CHANGES](
+                    make_call({"duration": 5, "entry_id": "entry_2"})
+                )
+            )
+        self.assertEqual(rec_res["mqtt_prefixes"], "ebusd_guest")
+        mock_sub.assert_awaited_once()
+
+        # Unknown entry_id raises HomeAssistantError without touching any instance
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(
+                self.registered_services[SERVICE_FORCE_DHW_BOOST](
+                    make_call({"entry_id": "missing_entry"})
+                )
+            )
+
+        # Single-instance default (omitting entry_id) routes automatically to that instance
+        c1.async_trigger_dhw_boost.reset_mock()
+        self.hass.data = {DOMAIN: {"entry_1": c1}}
+        asyncio.run(self.registered_services[SERVICE_FORCE_DHW_BOOST](make_call({})))
+        c1.async_trigger_dhw_boost.assert_awaited_once()
+
 
 if __name__ == "__main__":
     unittest.main()

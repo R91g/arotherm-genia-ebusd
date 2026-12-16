@@ -1652,6 +1652,10 @@
         "reset_remaining": {
           "name": "Sobrescribir y reiniciar franjas restantes",
           "description": "Si se activa junto a la ranura 1, configura 1 única franja activa y resetea las ranuras 2 y 3 sin requerir telemetría previa de la línea eBUS."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
@@ -1662,6 +1666,10 @@
         "boost_temp": {
           "name": "Temperatura temporal de Boost (Opcional - Excedentes solares)",
           "description": "Consigna temporal opcional en °C para este ciclo concreto (ej. 60 °C para excedentes solares). Si se omite, calcula automáticamente T_actual + histéresis + 1.5 °C."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
@@ -1676,6 +1684,10 @@
         "time": {
           "name": "Hora de ejecución (Opcional)",
           "description": "Hora programada en formato HH:MM (ej. 03:00 o 04:00). Por defecto es 04:00 si el día está activo."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
@@ -1702,12 +1714,22 @@
         "end_time": {
           "name": "Hora de fin (Opcional)",
           "description": "Hora de finalización en formato HH:MM (por defecto 23:59)."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
     "cancel_holiday_mode": {
       "name": "Cancelar Modo Ausencia / Vacaciones",
-      "description": "Cancela de forma inmediata el Modo Ausencia en el regulador climático (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) y restablece el funcionamiento automático en calefacción y agua caliente sanitaria (ACS)."
+      "description": "Cancela de forma inmediata el Modo Ausencia en el regulador climático (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) y restablece el funcionamiento automático en calefacción y agua caliente sanitaria (ACS).",
+      "fields": {
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
+        }
+      }
     },
     "quick_veto": {
       "name": "Quick Veto / Boost Temporal (Zona 1)",
@@ -1720,20 +1742,50 @@
         "duration": {
           "name": "Duración en horas (Opcional)",
           "description": "Duración del veto en horas (0.5 a 12.0 horas). Si se omite, usa la duración de Quick Veto configurada (por defecto 3.0 horas)."
+        },
+        "zone": {
+          "name": "Zona de calefacción (Opcional)",
+          "description": "Zona de calefacción objetivo (1, 2 o 3). Por defecto Zona 1."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
     "cancel_quick_veto": {
       "name": "Cancelar Quick Veto",
-      "description": "Cancela inmediatamente el Quick Veto activo (en calefacción o refrigeración) en Zona 1 (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) y restaura el modo de operación y consigna manual previos."
+      "description": "Cancela inmediatamente el Quick Veto activo (en calefacción o refrigeración) en Zona 1 (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) y restaura el modo de operación y consigna manual previos.",
+      "fields": {
+        "zone": {
+          "name": "Zona de calefacción (Opcional)",
+          "description": "Zona de calefacción objetivo (1, 2 o 3). Por defecto Zona 1."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
+        }
+      }
     },
     "start_ventilation_boost": {
       "name": "Iniciar Ventilación Intensiva",
-      "description": "Activa el refuerzo de ventilación intensiva (VentilationBoost = on) en el regulador climático (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3), pausando la calefacción durante 30 minutos mientras mantiene activas la protección antihielo, el ACS y la circulación."
+      "description": "Activa el refuerzo de ventilación intensiva (VentilationBoost = on) en el regulador climático (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3), pausando la calefacción durante 30 minutos mientras mantiene activas la protección antihielo, el ACS y la circulación.",
+      "fields": {
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
+        }
+      }
     },
     "cancel_ventilation_boost": {
       "name": "Cancelar Ventilación Intensiva",
-      "description": "Cancela inmediatamente el refuerzo de ventilación intensiva activo (VentilationBoost = off) en el regulador climático (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) y reanuda el modo de funcionamiento anterior."
+      "description": "Cancela inmediatamente el refuerzo de ventilación intensiva activo (VentilationBoost = off) en el regulador climático (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) y reanuda el modo de funcionamiento anterior.",
+      "fields": {
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
+        }
+      }
     },
     "dump_mqtt_values": {
       "name": "Volcar valores MQTT (Diagnóstico)",
@@ -1746,6 +1798,10 @@
         "anonymize": {
           "name": "Anonimizar números de serie (Recomendado)",
           "description": "Enmascara automáticamente los números de serie largos de fabricación (28 caracteres) para que el volcado pueda compartirse de forma segura y privada en incidencias públicas de GitHub."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
@@ -1764,6 +1820,10 @@
         "anonymize": {
           "name": "Anonimizar números de serie (Recomendado)",
           "description": "Enmascara automáticamente los números de serie largos de fabricación (28 caracteres) y datos identificativos de hardware recogidos en los mensajes MQTT."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
@@ -1786,6 +1846,10 @@
         "timeout": {
           "name": "Tiempo de espera (segundos)",
           "description": "Tiempo máximo para conectar y esperar la respuesta del demonio (por defecto 5.0 segundos)."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
@@ -1808,6 +1872,10 @@
         "timeout": {
           "name": "Tiempo de espera (segundos)",
           "description": "Tiempo máximo para esperar la respuesta de eBUSd vía MQTT (por defecto 5.0 segundos)."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
@@ -1826,6 +1894,10 @@
         "value": {
           "name": "Valor a escribir",
           "description": "Valor o cadena de texto que se enviará en el payload de escritura a eBUSd."
+        },
+        "entry_id": {
+          "name": "ID de entrada de configuración (Opcional)",
+          "description": "ID opcional de la entrada de configuración si hay varias instancias configuradas."
         }
       }
     },
