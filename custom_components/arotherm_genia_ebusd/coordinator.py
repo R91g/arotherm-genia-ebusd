@@ -3260,7 +3260,7 @@ class SaunierGeniaCoordinator:
             ):
                 self._missing_vwzio_registers.add("sg_ready_status")
                 self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
-            elif "sg_ready_status" in parsed:
+            elif "sg_ready_status" in parsed or "secondary_pump_status" in parsed:
                 self._missing_vwzio_registers.discard("sg_ready_status")
                 if not self._has_vwzio_csv_incompatibility():
                     self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)

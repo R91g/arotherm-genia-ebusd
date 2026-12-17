@@ -4,6 +4,10 @@
 
 The integration registers sixteen custom actions under the `arotherm_genia_ebusd` domain, available in **Developer Tools → Actions** and in automations and scripts.
 
+> [!NOTE]
+> - **Multi-instance (`entry_id`):** Every action accepts an optional `entry_id` field so installations with multiple heat pumps can target a specific instance; omit it when you have a single heat pump.
+> - **Administrator privileges:** Human-initiated calls to `send_hex_command`, `write_parameter`, `read_parameter`, and un-anonymized (`anonymize: false`) diagnostic dumps/recordings require Home Assistant administrator privileges (`user.is_admin`). Automations and scripts continue to run normally.
+
 | # | Action | Purpose |
 | :---: | :--- | :--- |
 | 1 | [`set_weekly_timer`](#1-arotherm_genia_ebusdset_weekly_timer) | Write or clear weekly schedule slots (heating, cooling, DHW, circulation, silent) |

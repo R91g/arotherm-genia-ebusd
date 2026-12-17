@@ -4,6 +4,10 @@
 
 La integración registra dieciséis acciones personalizadas bajo el dominio `arotherm_genia_ebusd`, disponibles en **Herramientas de Desarrollador → Acciones** y en automatizaciones y scripts.
 
+> [!NOTE]
+> - **Multi-instancia (`entry_id`):** Todas las acciones admiten el campo opcional `entry_id` para elegir una bomba concreta si tienes varias instancias configuradas; omítelo si solo tienes una bomba de calor.
+> - **Privilegios de administrador:** Las llamadas manuales de usuarios a `send_hex_command`, `write_parameter`, `read_parameter` y los volcados/grabaciones de diagnóstico sin anonimizar (`anonymize: false`) requieren permisos de administrador en Home Assistant (`user.is_admin`). Las automatizaciones y scripts siguen funcionando con normalidad.
+
 | # | Acción | Propósito |
 | :---: | :--- | :--- |
 | 1 | [`set_weekly_timer`](#1-arotherm_genia_ebusdset_weekly_timer) | Escribir o borrar franjas de programación horaria (calefacción, refrigeración, ACS, circulación, silencioso) |

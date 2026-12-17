@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0] - 2026-12-17
+
+> [!IMPORTANT]
+> **Recommended CSV update for `v1.5.0`:** Updating via HACS / Home Assistant Marketplace does **not** overwrite your local `ebusd` CSV files. This release adds **`vaillant/15.720.csv`** (`VRC 720` Gen 1 `ID=72000`), **`vaillant/26.vr_71.csv`** (`VR 71` / `FM5` / `RED-5`), and **`vaillant/76.vwz.csv`** (`GeniaAir Split` / `aroTHERM Split` `ID=VWZ00`), and updates all controller (`15.*.csv`), outdoor (`08.*.csv`), and hydraulic (`76.vwzio*.csv`) definitions. Update all 21 CSVs in one command with automatic backup and live reload:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.0/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.0 --reload
+> ```
+> Single-zone installations (`1 heating circuit`, `no mixer module`) remain **100% unchanged** with zero extra entities and zero extra eBUS traffic.
+
+### Highlights Since `v1.4.1`
+
+### Added
+- **Opt-In Multi-Zone Support (Zones 1–3) & `VR 71` / `FM5` / `RED-5` Expansion Module (closes #27, closes #28):**
+  - Added `heating_circuits` (`1`–`3`, default `1`) and `mixer_module` (`none`, `VR 70`, `VR 71`) in Config Flow and Reconfigure Flow with automatic eBUSd TCP pre-detection and registry cleanup when downscaling.
+  - Added native Zone 2 & Zone 3 `climate`, `sensor`, `number`, `select`, `switch`, and `calendar` entities (full heating & cooling Quick Veto, pre-veto `"off"` restoration, `PRESET_BOOST`, and 12-slot `b5 55` schedules across all 9 controller CSVs).
+  - Bundled `vaillant/26.vr_71.csv` (`SensorData1` `S1`–`S7`, `SensorData2` `S8`–`S12` + `Sx`, `Mc1`–`Mc3` mixer/pump telemetry, `RelaisData`, `Currenterror`) with safe disconnected-probe filtering.
+- **New Hardware Families: `VRC 720` Gen 1 (`15.720.csv`) & `GeniaAir / aroTHERM Split` (`76.vwz.csv`, closes #28):**
+  - Bundled `vaillant/15.720.csv` with full `CIRCUIT_720` auto-detection (`ID=72000` / `720`), `[id_sw>=200]` guard on `Z1/Z2/Z3HeatingState`, and variable-length `Unknown04` to eliminate passive `ERR: invalid position` noise on older Gen 1 firmware.
+  - Bundled `vaillant/76.vwz.csv` for Split hydraulic stations (`ID=VWZ00`, e.g. `HA *-5 WSB` / `aroTHERM Split`), exposing `secondary_pump_status` on `vwzio_secondary_circuit`, plus automatic thermal Wh derivation (`PrEnergyEnvYield* + PrEnergyElectric*`) when `HMU00` leaves `PrEnergyThermal*` at `0`.
+- **§14a EnWG / EEBUS LPC Diagnostic Sensors (closes #30):**
+  - Added disabled-by-default `LPC Power Limit (§14a EnWG)` (`lpc_power_limit`) and `LPC Nominal Max Power (§14a EnWG)` (`lpc_nominal_max_power`) with split outdoor (`08`) + hydraulic (`76`) limit aggregation, `655350 W` sentinel filtering, and per-device attributes.
+- **eBUS Bus RX/TX Health Watchdog, Symbol Latency & Auto-Recovery Blueprint:**
+  - Added zero-traffic **`eBUS Bus Health`** (`ok`, `tx_degraded`, `rx_stalled`, `no_signal`, `daemon_offline`), **`eBUS Communication Problem`** (`problem` binary sensor), 2-decimal **`eBUS Arbitration Latency`** (`ms` + `max_arbitration_us`), dedicated **`eBUS Symbol Latency`** (`ms`), and the official **[`ebus_watchdog_recovery.yaml`](blueprints/automation/ebus_watchdog_recovery.yaml)** Blueprint.
+- **Opt-In Outdoor/Hydraulic Stats Polling with Cloud Gateway (closes #32):**
+  - Added `poll_outdoor_stats_with_gateway` (`off` by default) so installations with `VR 940f` / `sensoNET` / `MiGo Link` that don't poll outdoor counters/refrigerant can opt in without polling the climate controller, plus monotonic guards for `CompressorHours`/`CompressorStarts` and `RunDataFan1Speed` polling.
+- **Additional Sensors & Bilingual Catalog:**
+  - Added 5 optional controller storage/system temperature probes with live passive auto-enable, `stats_cooling_hours`, `maintenance_date`, `four_way_valve`, `high_pressure_cutout`, `HMU00` monthly SCOP fallback, and the full bilingual entity & polling guide (`docs/entities.md`, `docs/entities_es.md`).
+- **Multi-Instance Optional `entry_id` Across All 16 Services:**
+  - Every custom service now accepts an optional `entry_id` field (translated across all 6 locales) so multi-heat-pump setups can target a specific instance while single-heat-pump setups work identically without passing it.
+
+### Security, Reliability & Fixes
+- **Strict Bus Write Error Handling:** Checked explicit `False` write returns from eBUSd TCP across DHW Boost (elevate, `load`, cancel, restore — preserving pending restore/store on failure), Quick Veto, Holiday Mode, Ventilation Boost, and `climate`, `water_heater`, `number`, `select`, `switch`, `datetime`, and `time` entities.
+- **Retained MQTT, Validation & Zone Guards:** Prevented broker-retained MQTT frames from switching active circuits or triggering physical side effects; rejected `bool`/`NaN`/`Inf` in `get_float()`/`get_int()`; validated and bounded all persisted veto/boost/ventilation stores; strictly validated Holiday calendar dates/times and `end > start` (cancelling cooling veto across all configured zones); enforced `1 <= zone <= heating_circuits`; cancelled `_optional_live_poll_task` on unload; and snapshotted coordinator dicts in service loops.
+- **Privileged Service Authorization & Input Hardening:** Required HA administrator privileges for human-initiated calls to `send_hex_command`, `write_parameter`, `read_parameter`, and un-anonymized `dump_mqtt_values` / `record_topic_changes` (preserving system automations); enforced identifier/payload validation with no MQTT fallback on unsafe payloads; restricted `send_hex_command` overrides to configured enabled TCP endpoints with hex length/timeout/error guards; and strictly validated `mqtt_prefix` in Config Flow.
+- **Hardened CSV Installer, Blueprint & CI:** Pinned `CSV_INSTALL_ONE_LINER` to the exact release tag, added HTTP retry/404 discrimination, ref validation + `v` normalization, fail-closed GitHub API behavior, symlink rejection, and atomic file replacement in `scripts/install_ebusd_csvs.sh`; added SemVer validation in `ebusd_csv_auto_update.yaml`; enabled Hassfest/HACS on `feat/**` branches; and updated `Home Assistant 2026.12` `DeviceInfo` compatibility.
+- **Instant Optimistic Derived-Status Feedback:** Immediate UI status updates + delayed `/get` confirmations for Holiday Mode, DHW Boost cancellation, Cooling Season Lock 1, and Multi-Zone Ventilation Boost.
+
+*(Full per-beta development breakdown from `1.5.0-beta.1` through `1.5.0-beta.8` is preserved below.)*
+
+---
+
 ## [1.5.0-beta.8] - 2026-12-16
 
 > [!IMPORTANT]
