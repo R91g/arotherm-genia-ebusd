@@ -501,10 +501,15 @@ class TestCommunityFixtures(unittest.TestCase):
         with open(fixture_path, "r", encoding="utf-8") as fp:
             data = json.load(fp)
 
+        self.assertTrue(data.get("composite"))
+        self.assertIn("provenance", data)
+        self.assertIn("sqlite_bus_log", data["provenance"])
+
         hw = parse_ebusd_info_hardware(
             ["signal: acquired", *data["ebusd_info"]], ("127.0.0.1", 8888)
         )
         self.assertEqual(hw.controller_family, CONTROLLER_FAMILY_VRC700)
+        self.assertEqual(hw.manufacturer, MANUFACTURER_VAILLANT)
         self.assertTrue(hw.has_vr70)
         self.assertTrue(hw.has_migo_link)
         self.assertEqual(hw.mixer_module, MIXER_MODULE_VR70)
@@ -545,6 +550,14 @@ class TestCommunityFixtures(unittest.TestCase):
         self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z1Status"), "auto")
         self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z2Status"), "auto")
 
+        # Verify WaterPressure=null falls back cleanly to outdoor FlowPressure when present
+        wp_desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == "water_pressure")
+        wp_sensor = SaunierGeniaSensor(coord, wp_desc)
+        self.assertIsNone(coord.get_float(CIRCUIT_BASS3, "WaterPressure", "press"))
+        self.assertIsNone(wp_sensor.native_value)
+        coord._state[("hmux0", "FlowPressure")] = {"value": 1.24}
+        self.assertAlmostEqual(wp_sensor.native_value, 1.24)
+
     def test_tobiaszj_vrc700_sw0615_upstream_csv_fixture(self) -> None:
         """Verify Issue #10 real VRC 700/6 (SW=0615) 1-zone upstream 15.700.csv fixture."""
         from custom_components.arotherm_genia_ebusd.const import (
@@ -566,6 +579,7 @@ class TestCommunityFixtures(unittest.TestCase):
             ["signal: acquired", *data["ebusd_info"]], ("127.0.0.1", 8888)
         )
         self.assertEqual(hw.controller_family, CONTROLLER_FAMILY_VRC700)
+        self.assertEqual(hw.manufacturer, MANUFACTURER_VAILLANT)
         self.assertTrue(hw.has_migo_link)
         self.assertFalse(hw.has_vr70)
 

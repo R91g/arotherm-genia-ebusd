@@ -61,6 +61,7 @@ from custom_components.arotherm_genia_ebusd.const import (
     build_zone_fallback_slow_messages,
     build_zone_hydration_messages,
 )
+from custom_components.arotherm_genia_ebusd.controller_profiles import VRC720_PROFILE
 from custom_components.arotherm_genia_ebusd.coordinator import SaunierGeniaCoordinator
 from custom_components.arotherm_genia_ebusd.time_programs import (
     TIME_PROGRAM_SPECS,
@@ -161,38 +162,93 @@ class TestVrc720GoldenCharacterization(unittest.IsolatedAsyncioTestCase):
                     )
 
     def test_golden_vrc720_hydration_and_fallback_queues(self) -> None:
-        """Freeze VRC 720 hydration and fallback polling queues (single-zone & multi-zone)."""
+        """Freeze exact ordered VRC 720 hydration, fallback, timer, and optional queues for Z1..Z3."""
+        expected_queues = _load_golden_inventory()["queues"]
+
+        self.assertEqual(
+            sorted(VRC720_PROFILE.optional_controller_energy_messages),
+            expected_queues["optional_energy"],
+        )
+        self.assertEqual(
+            sorted(VRC720_PROFILE.optional_controller_slow_messages),
+            expected_queues["optional_slow"],
+        )
+        self.assertEqual(
+            sorted(VRC720_PROFILE.optional_controller_live_messages),
+            expected_queues["optional_live"],
+        )
+
+        for zones in (1, 2, 3):
+            z_exp = expected_queues["by_zones"][str(zones)]
+            hyd = [list(x) for x in VRC720_PROFILE.controller_hydration_messages(zones)]
+            fast = [
+                list(x) for x in VRC720_PROFILE.controller_fallback_fast_messages(zones)
+            ]
+            slow = [
+                list(x) for x in VRC720_PROFILE.controller_fallback_slow_messages(zones)
+            ]
+            static_timers = [
+                list(x) for x in VRC720_PROFILE.timer_hydration_messages(zones)
+            ]
+            full_hyd = [
+                *hyd,
+                *[
+                    list(x)
+                    for x in ESSENTIAL_HYDRATION_MESSAGES
+                    if x[0] != CIRCUIT_BASS3
+                ],
+            ]
+
+            with self.subTest(zones=zones):
+                self.assertEqual(hyd, z_exp["controller_hydration"])
+                self.assertEqual(fast, z_exp["controller_fallback_fast"])
+                self.assertEqual(slow, z_exp["controller_fallback_slow"])
+                self.assertEqual(static_timers, z_exp["static_timers"])
+                self.assertEqual(full_hyd, z_exp["full_base_hydration"])
+
+                # Zero duplicates in any queue
+                for label, lst in (
+                    ("hydration", hyd),
+                    ("fallback_fast", fast),
+                    ("fallback_slow", slow),
+                    ("full_base_hydration", full_hyd),
+                ):
+                    tuples = [tuple(x) for x in lst]
+                    self.assertEqual(
+                        len(tuples),
+                        len(set(tuples)),
+                        f"Duplicate message in VRC 720 z={zones} {label}",
+                    )
+
+                # Verify exact ordered timer slot expansion for 1/2/3 zones
+                coord = SaunierGeniaCoordinator(
+                    MagicMock(), _make_vrc720_entry(zones=zones, has_migo_link=False)
+                )
+                for prefix in (
+                    "Z1Timer",
+                    "Z2Timer",
+                    "Z3Timer",
+                    "HwcTimer",
+                    "CoolingTimer",
+                    "Z2CoolingTimer",
+                    "Z3CoolingTimer",
+                    "CirculationTimer",
+                    "SilentTimer",
+                ):
+                    coord._state[(CIRCUIT_BASS3, f"{prefix}_Slots")] = {"mon": 1}
+                active_slots = [
+                    list(x)
+                    for x in coord._collect_active_timer_slot_messages(
+                        only_if_missing=True
+                    )
+                ]
+                self.assertEqual(active_slots, z_exp["active_timer_slots_mon1"])
+
         ctrl_hydration = {
             msg for circ, msg in ESSENTIAL_HYDRATION_MESSAGES if circ == CIRCUIT_BASS3
         }
         ctrl_fast = {msg for _c, msg in FALLBACK_FAST_BASS3_MESSAGES}
         ctrl_slow = {msg for _c, msg in FALLBACK_SLOW_BASS3_MESSAGES}
-
-        # Core VRC 720 registers present in hydration
-        for required_msg in (
-            "Z1ManualTemp",
-            "Z1CoolingManualTemp",
-            "Z1QuickVetoDuration",
-            "Z1QuickVetoEndTime",
-            "Z1QuickVetoEndDate",
-            "Z1HeatingState",
-            "Z1RoomHumidity",
-            "VentilationBoost",
-            "CoolingStartDate",
-            "CoolingEndDate",
-            "HolidayStartDate",
-            "HolidayStartTime",
-            "HolidayEndDate",
-            "HolidayEndTime",
-            "Z1Timer_Slots",
-            "HwcTimer_Slots",
-            "CoolingTimer_Slots",
-            "CirculationTimer_Slots",
-            "SilentTimer_Slots",
-            "Z1DayTemp",
-            "Z1HolidayTemp",
-        ):
-            self.assertIn(required_msg, ctrl_hydration)
 
         # Startup-only legacy probes must never leak into slow fallback polling
         self.assertNotIn("Z1DayTemp", ctrl_slow)
@@ -213,9 +269,6 @@ class TestVrc720GoldenCharacterization(unittest.IsolatedAsyncioTestCase):
             z_hyd = {m for _c, m in build_zone_hydration_messages(zone)}
             self.assertEqual(z_hyd, z_fast | z_slow)
             self.assertTrue(z_fast.isdisjoint(z_slow))
-            self.assertIn(f"Z{zone}ManualTemp", z_fast)
-            self.assertIn(f"Z{zone}CoolingManualTemp", z_fast)
-            self.assertIn(f"Z{zone}Timer_Slots", z_slow)
 
     async def test_golden_vrc720_repairs_z1daytemp_mqtt_and_tcp(self) -> None:
         """Freeze VRC 720 Repairs behavior when legacy Z1DayTemp is detected or cleared."""

@@ -456,6 +456,7 @@ def parse_ebusd_info_hardware(
     signal_acquired: bool | None = None
     master_addrs: set[str] = set()
     scanned_devices: dict[str, tuple[str, str]] = {}
+    scanned_manufacturers: dict[str, str] = {}
 
     for raw_line in lines:
         line = raw_line.strip()
@@ -480,12 +481,15 @@ def parse_ebusd_info_hardware(
                 item.split("=", 1) for item in scanned_str.split(";") if "=" in item
             )
             dev_id = fields.get("ID", "").strip().upper()
+            dev_mf = fields.get("MF", "").strip().lower()
             loaded_csv = (
                 rest.partition(', loaded "')[2].partition('"')[0].strip().lower()
                 if ', loaded "' in rest
                 else ""
             )
             scanned_devices[addr] = (dev_id, loaded_csv)
+            if dev_mf:
+                scanned_manufacturers[addr] = dev_mf
 
     if signal_acquired is False or not scanned_devices:
         return EbusdBusHardware(endpoint=endpoint)
@@ -525,6 +529,11 @@ def parse_ebusd_info_hardware(
         controller_family = CONTROLLER_FAMILY_VRC720
     elif ctrl_id.startswith("700") or "15.700" in ctrl_csv:
         controller_family = CONTROLLER_FAMILY_VRC700
+        ctrl_mf = scanned_manufacturers.get("15", "")
+        if "saunier" in ctrl_mf or ctrl_mf in ("sd", "protherm", "bulex"):
+            manufacturer = MANUFACTURER_SAUNIER_DUVAL
+        elif "vaillant" in ctrl_mf:
+            manufacturer = MANUFACTURER_VAILLANT
     elif any(
         marker in ctrl_csv
         for marker in (

@@ -3,6 +3,15 @@
   "entry_id": "fixture_vaillant_vrc700_sw0110_vr70_2zone",
   "anonymized": true,
   "source_issue": "https://github.com/R91g/arotherm-genia-ebusd/issues/29",
+  "composite": true,
+  "provenance": {
+    "mqtt_dump": "GitHub Issue #29 dump_mqtt_values YAML (@rama1981, 2026-12-12)",
+    "sqlite_bus_log": "_archive/logs_ebusd/dbs/telegram_rama1981.db (421,356 frames: RoomHumidity=46.0%, Z1/Z2DayTemp=22.0°C, ManualCooling=0, b5 24 weekly timers)",
+    "normalized_fields": [
+      "Replaced temporary 15.720 HolidayStartDate/HolidayEndDate with authentic VRC 700 HolidayStartPeriod/HolidayEndPeriod (01.01.2015)",
+      "Included WaterPressure=null reflecting real NaN reported by 700/WaterPressure on SW=0110"
+    ]
+  },
   "mqtt_prefix": "ebusd",
   "manufacturer": "Vaillant",
   "controller_family": "vrc700",
@@ -451,6 +460,9 @@
       },
       "Time": {
         "value": "19:21:06"
+      },
+      "WaterPressure": {
+        "value": null
       },
       "Z1ActualRoomTempDesired": {
         "value": 22

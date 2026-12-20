@@ -140,7 +140,45 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(fast.isdisjoint(slow))
             all_vrc700_msgs |= hyd | fast | slow | timers
 
-        # Strict empty intersection with VRC 720-only registers
+        # Independent minimal 720-only denylist (not imported from production)
+        independent_720_only = {
+            "Z1ManualTemp",
+            "Z2ManualTemp",
+            "Z3ManualTemp",
+            "Z1CoolingManualTemp",
+            "Z2CoolingManualTemp",
+            "Z3CoolingManualTemp",
+            "Z1QuickVetoDuration",
+            "Z1QuickVetoEndTime",
+            "Z1QuickVetoEndDate",
+            "Z1HeatingState",
+            "Z2HeatingState",
+            "Z3HeatingState",
+            "Z1RoomHumidity",
+            "Z2RoomHumidity",
+            "Z3RoomHumidity",
+            "CoolingStartDate",
+            "CoolingEndDate",
+            "HolidayStartDate",
+            "HolidayStartTime",
+            "HolidayEndDate",
+            "HolidayEndTime",
+            "HolidayCancel",
+            "VentilationBoost",
+            "Z1Timer_Slots",
+            "HwcTimer_Slots",
+            "CoolingTimer_Slots",
+            "CirculationTimer_Slots",
+            "SilentTimer_Slots",
+            "PrEnergySumTotal",
+        }
+        self.assertEqual(
+            all_vrc700_msgs & independent_720_only,
+            set(),
+            f"VRC 700 queues leaked independent 720-only registers: {all_vrc700_msgs & independent_720_only}",
+        )
+
+        # Strict empty intersection with production VRC 720-only registers
         overlap = all_vrc700_msgs & VRC720_ONLY_REGISTERS
         self.assertEqual(
             overlap,
@@ -254,39 +292,145 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(coord700.get_float(CIRCUIT_700, "Z1DayTemp"), 22.5)
 
     def test_scan15_mismatch_never_mutates_profile_live_and_raises_repair(self) -> None:
-        """Cross-family scan.15 raises controller_family_mismatch Repair without mutating profile."""
+        """Cross-family scan.15 raises controller_family_mismatch Repair without mutating profile or DeviceInfo."""
         hass = MagicMock()
 
-        # 1. VRC 720 entry sees ID=70000 -> stays VRC 720, raises Repair
+        # 1. Retained scan.15 with mismatched ID must NOT raise Repair or overwrite SW/HW/serial
         coord720 = SaunierGeniaCoordinator(
             hass, _make_entry(family=CONTROLLER_FAMILY_VRC720)
         )
         initial_circuit = coord720.active_controller_circuit
-        coord720._async_apply_scan_device_info(
-            "15", detected_id="70000", detected_sw="0110", detected_hw="2103"
+        initial_sw = coord720.get_device_sw_version(DEVICE_CLIMATE_CONTROLLER)
+        initial_hw = coord720.get_device_hw_version(DEVICE_CLIMATE_CONTROLLER)
+
+        retained_scan = MagicMock()
+        retained_scan.topic = "ebusd/scan.15"
+        retained_scan.payload = "Vaillant;70000;0110;2103"
+        retained_scan.retain = True
+        with patch.object(coord720, "_async_update_device_registry") as mock_dev_upd:
+            coord720._async_on_mqtt_message(retained_scan)
+            mock_dev_upd.assert_not_called()
+
+        self.assertNotIn(
+            ISSUE_CONTROLLER_FAMILY_MISMATCH, coord720._active_repair_issues
         )
+        self.assertEqual(coord720.active_controller_circuit, initial_circuit)
+        self.assertEqual(
+            coord720.get_device_sw_version(DEVICE_CLIMATE_CONTROLLER), initial_sw
+        )
+        self.assertEqual(
+            coord720.get_device_hw_version(DEVICE_CLIMATE_CONTROLLER), initial_hw
+        )
+
+        # 2. Live scan.15 reporting ID=70000 on VRC 720 -> stays VRC 720, raises Repair, does NOT overwrite SW/HW
+        with patch.object(coord720, "_async_update_device_registry") as mock_dev_upd:
+            coord720._async_apply_scan_device_info(
+                "15", detected_id="70000", detected_sw="0110", detected_hw="2103"
+            )
+            mock_dev_upd.assert_not_called()
         self.assertFalse(coord720.controller_profile.is_vrc700)
         self.assertEqual(coord720.active_controller_circuit, initial_circuit)
+        self.assertEqual(
+            coord720.get_device_sw_version(DEVICE_CLIMATE_CONTROLLER), initial_sw
+        )
+        self.assertEqual(
+            coord720.get_device_hw_version(DEVICE_CLIMATE_CONTROLLER), initial_hw
+        )
         self.assertIn(ISSUE_CONTROLLER_FAMILY_MISMATCH, coord720._active_repair_issues)
 
-        # 2. VRC 700 entry sees ID=CTLV3 -> stays VRC 700, raises Repair
+        # 3. Retained scan.15 on VRC 700 must NOT populate SW/HW until live/TCP confirmation
         coord700 = SaunierGeniaCoordinator(
             hass, _make_entry(family=CONTROLLER_FAMILY_VRC700)
         )
+        retained_match = MagicMock()
+        retained_match.topic = "ebusd/scan.15"
+        retained_match.payload = "Vaillant;70000;0615;6903"
+        retained_match.retain = True
+        coord700._async_on_mqtt_message(retained_match)
+        self.assertIsNone(coord700.get_device_sw_version(DEVICE_CLIMATE_CONTROLLER))
+        self.assertIsNone(coord700.get_device_hw_version(DEVICE_CLIMATE_CONTROLLER))
+
+        # 4. Live scan.15 reporting ID=CTLV3 on VRC 700 -> stays VRC 700, raises Repair, keeps SW/HW None
         coord700._async_apply_scan_device_info(
             "15", detected_id="CTLV3", detected_sw="0808", detected_hw="8004"
         )
         self.assertTrue(coord700.controller_profile.is_vrc700)
         self.assertEqual(coord700.active_controller_circuit, CIRCUIT_700)
+        self.assertIsNone(coord700.get_device_sw_version(DEVICE_CLIMATE_CONTROLLER))
+        self.assertIsNone(coord700.get_device_hw_version(DEVICE_CLIMATE_CONTROLLER))
         self.assertIn(ISSUE_CONTROLLER_FAMILY_MISMATCH, coord700._active_repair_issues)
 
-        # Matching scan.15 clears mismatch Repair
+        # 5. Live/TCP matching scan.15 clears mismatch Repair and updates SW/HW
         coord700._async_apply_scan_device_info(
             "15", detected_id="70000", detected_sw="0615", detected_hw="6903"
         )
         self.assertNotIn(
             ISSUE_CONTROLLER_FAMILY_MISMATCH, coord700._active_repair_issues
         )
+        self.assertEqual(
+            coord700.get_device_sw_version(DEVICE_CLIMATE_CONTROLLER), "0615"
+        )
+        self.assertEqual(
+            coord700.get_device_hw_version(DEVICE_CLIMATE_CONTROLLER), "6903"
+        )
+
+    async def test_vrc700_external_quick_veto_uses_6h_profile_duration_and_never_invents_unseen_start(
+        self,
+    ) -> None:
+        """External VRC 700 quick veto tracks 6.0h on observed transition, and returns None when start was unseen."""
+        hass = MagicMock()
+
+        # Case A: Veto already active on cold start (no auto -> veto transition observed)
+        coord_unseen = SaunierGeniaCoordinator(
+            hass, _make_entry(family=CONTROLLER_FAMILY_VRC700)
+        )
+        msg_veto_initial = MagicMock()
+        msg_veto_initial.topic = "ebusd/700/Z1SFMode"
+        msg_veto_initial.payload = '{"value": {"value": "veto"}}'
+        msg_veto_initial.retain = False
+        coord_unseen._async_on_mqtt_message(msg_veto_initial)
+
+        self.assertIsNone(coord_unseen.get_quick_veto_remaining_minutes())
+        attrs_unseen = coord_unseen.get_quick_veto_remaining_attributes()
+        self.assertTrue(attrs_unseen["is_active"])
+        self.assertIsNone(attrs_unseen["end_time"])
+        self.assertIsNone(attrs_unseen["remaining_minutes"])
+
+        # Case B: Observed live auto -> veto transition uses 6.0h profile default (not 3.0h VRC 720 default)
+        hass_obs = MagicMock()
+        hass_obs.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        coord_obs = SaunierGeniaCoordinator(
+            hass_obs, _make_entry(family=CONTROLLER_FAMILY_VRC700)
+        )
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                return_value=MagicMock(),
+            ),
+            patch.object(
+                coord_obs,
+                "_async_save_heating_veto_state",
+                new=AsyncMock(),
+            ),
+        ):
+            msg_auto = MagicMock()
+            msg_auto.topic = "ebusd/700/Z1SFMode"
+            msg_auto.payload = '{"value": {"value": "auto"}}'
+            msg_auto.retain = False
+            coord_obs._async_on_mqtt_message(msg_auto)
+
+            msg_veto = MagicMock()
+            msg_veto.topic = "ebusd/700/Z1SFMode"
+            msg_veto.payload = '{"value": {"value": "veto"}}'
+            msg_veto.retain = False
+            coord_obs._async_on_mqtt_message(msg_veto)
+
+        rem = coord_obs.get_quick_veto_remaining_minutes()
+        self.assertIsNotNone(rem)
+        assert rem is not None
+        self.assertGreaterEqual(rem, 355)
+        self.assertLessEqual(rem, 360)
+        self.assertEqual(coord_obs._get_hv_last_duration(1), 6.0)
 
     async def test_vrc700_repairs_never_pop_z1daytemp_and_verify_hwcsfmode_ff(
         self,
@@ -314,13 +458,22 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
         coord._async_on_mqtt_message(msg_inv)
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
 
-        # 3. ERR: element not found on SystemOperatingState triggers Repair, then live value clears it
+        # 3. ERR: element not found on SystemOperatingState triggers Repair;
+        #    a RETAINED valid value must NOT clear the marker/Repair; only a LIVE value clears it.
         msg_missing = MagicMock()
         msg_missing.topic = "ebusd/700/SystemOperatingState"
         msg_missing.payload = "ERR: element not found"
         msg_missing.retain = False
         coord._async_on_mqtt_message(msg_missing)
         self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+
+        msg_ok_retained = MagicMock()
+        msg_ok_retained.topic = "ebusd/700/SystemOperatingState"
+        msg_ok_retained.payload = '{"value": {"value": "heating"}}'
+        msg_ok_retained.retain = True
+        coord._async_on_mqtt_message(msg_ok_retained)
+        self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+        self.assertIn("systemoperatingstate", coord._missing_controller_registers)
 
         msg_ok = MagicMock()
         msg_ok.topic = "ebusd/700/SystemOperatingState"
@@ -480,9 +633,23 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
             getattr(info_v, "name", None), "multiMATIC VRC 700 (Climate Controller)"
         )
         self.assertEqual(getattr(info_v, "model", None), "multiMATIC VRC 700 (70000)")
+        # VRC 700 must NOT inherit VRC 720 placeholder SW/HW (0708/4304) before scan.15
+        self.assertIsNone(getattr(info_v, "sw_version", None))
+        self.assertIsNone(getattr(info_v, "hw_version", None))
         self.assertEqual(
             getattr(hyd_v, "name", None), "VWZ MEH 97/6 (Hydraulic Interface)"
         )
+
+        # VRC 720 keeps its default placeholder versions unchanged
+        c_720 = SaunierGeniaCoordinator(
+            hass,
+            _make_entry(
+                family=CONTROLLER_FAMILY_VRC720, manufacturer=MANUFACTURER_VAILLANT
+            ),
+        )
+        info_720 = build_device_info(c_720, DEVICE_CLIMATE_CONTROLLER)
+        self.assertEqual(getattr(info_720, "sw_version", None), "0708")
+        self.assertEqual(getattr(info_720, "hw_version", None), "4304")
 
         c_saunier = SaunierGeniaCoordinator(
             hass,
@@ -493,8 +660,10 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
         info_s = build_device_info(c_saunier, DEVICE_CLIMATE_CONTROLLER)
         self.assertEqual(getattr(info_s, "name", None), "MiPro (Climate Controller)")
         self.assertEqual(getattr(info_s, "model", None), "MiPro (70000)")
+        self.assertIsNone(getattr(info_s, "sw_version", None))
+        self.assertIsNone(getattr(info_s, "hw_version", None))
 
-        # parse_ebusd_info_hardware detects both 700 and 720 families accurately
+        # parse_ebusd_info_hardware detects both 700/720 families AND manufacturer from MF= on 700
         hw_720 = parse_ebusd_info_hardware(
             [
                 "signal: acquired",
@@ -503,6 +672,17 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
             ("127.0.0.1", 8888),
         )
         self.assertEqual(hw_720.controller_family, CONTROLLER_FAMILY_VRC720)
+        self.assertEqual(hw_720.manufacturer, MANUFACTURER_VAILLANT)
+
+        hw_700_sd = parse_ebusd_info_hardware(
+            [
+                "signal: acquired",
+                'address 15: slave #2, scanned "MF=Saunier Duval;ID=70000;SW=0615;HW=6903", loaded "vaillant/15.700.csv"',
+            ],
+            ("127.0.0.1", 8888),
+        )
+        self.assertEqual(hw_700_sd.controller_family, CONTROLLER_FAMILY_VRC700)
+        self.assertEqual(hw_700_sd.manufacturer, MANUFACTURER_SAUNIER_DUVAL)
 
 
 if __name__ == "__main__":

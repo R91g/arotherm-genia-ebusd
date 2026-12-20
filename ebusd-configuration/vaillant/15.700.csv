@@ -202,8 +202,8 @@ r;u,,,Hc3RoomTempSwitchOn,RoomTempSwitchOn heating circuit 3,,,b524,020002021500
 w,,,Hc3RoomTempSwitchOn,RoomTempSwitchOn heating circuit 3,,,b524,020102021500,value,,UIN,0=off;1=modulating;2=thermostat,,room temperature modulation of Hc3
 r;u,,,Hc3MixerMovement,MixerMovement heating circuit 3,,,b524,020002021a00,ign,,IGN:4,,,,value,,EXP,,,"status of mixer (<0 closing, >0 opening)"
 r;u,,,Hc3HeatCurveAdaption,HeatCurveAdaption heating circuit 3,,,b524,020002021c00,ign,,IGN:4,,,,value,,EXP,,,adaption applied to heating curve of Hc3
-r;u,,,Hc3Status,Status heating circuit 3,,,b524,020002021b00,ign,,IGN:4,,,,value,,UCH,,,status of zone 2
-w,,,Hc3Status,Status heating circuit 3,,,b524,020102021b00,value,,UCH,,,status of zone 2
+r;u,,,Hc3Status,Status heating circuit 3,,,b524,020002021b00,ign,,IGN:4,,,,value,,UCH,,,status of zone 3
+w,,,Hc3Status,Status heating circuit 3,,,b524,020102021b00,value,,UCH,,,status of zone 3
 r;u,,,Hc3PumpStatus,PumpStatus heating circuit 3,,,b524,020002021e00,ign,,IGN:4,,,,value,,UIN,,,pump status of zone 3
 w,,,Hc3PumpStatus,PumpStatus heating circuit 3,,,b524,020102021e00,value,,UIN,,,pump status of zone 3
 r;u,,,Z1OpModeCooling,cooling operation mode zone 1,,,b524,020003000100,ign,,IGN:4,,,,value,,UIN,0=off;1=auto;2=day;3=night,,operation mode for cooling of zone 1

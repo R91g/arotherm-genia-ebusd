@@ -294,28 +294,32 @@ exit 0
         finally:
             shutil.rmtree(target_dir.parent, ignore_errors=True)
 
-        # 6. Confirmed 404 on legacy tag v1.5.0 for vaillant/15.700.csv -> skipped cleanly
-        proc, target_dir, attempts = _run_case(
-            ref="v1.5.0", fail_file="vaillant/15.700.csv", mode="404"
-        )
-        try:
-            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
-            self.assertIn("[skipped]   vaillant/15.700.csv", proc.stdout)
-            self.assertFalse((target_dir / "vaillant" / "15.700.csv").exists())
-            self.assertEqual(len(list(target_dir.rglob("*.csv"))), 21)
-        finally:
-            shutil.rmtree(target_dir.parent, ignore_errors=True)
+        # 6. Confirmed 404 on legacy tags (v1.4.1, v1.5.0-beta.8, v1.5.0) for vaillant/15.700.csv -> skipped cleanly
+        for legacy_ref in ("v1.4.1", "v1.5.0-beta.8", "v1.5.0"):
+            proc, target_dir, attempts = _run_case(
+                ref=legacy_ref, fail_file="vaillant/15.700.csv", mode="404"
+            )
+            try:
+                self.assertEqual(
+                    proc.returncode, 0, f"{legacy_ref}: {proc.stderr}{proc.stdout}"
+                )
+                self.assertIn("[skipped]   vaillant/15.700.csv", proc.stdout)
+                self.assertFalse((target_dir / "vaillant" / "15.700.csv").exists())
+                self.assertEqual(len(list(target_dir.rglob("*.csv"))), 21)
+            finally:
+                shutil.rmtree(target_dir.parent, ignore_errors=True)
 
-        # 7. Unexpected 404 on v1.6.0 for vaillant/15.700.csv -> MUST fail without modifying target_dir
-        proc, target_dir, attempts = _run_case(
-            ref="v1.6.0", fail_file="vaillant/15.700.csv", mode="404"
-        )
-        try:
-            self.assertNotEqual(proc.returncode, 0)
-            self.assertIn("HTTP 404", proc.stderr)
-            self.assertEqual(list(target_dir.iterdir()), [])
-        finally:
-            shutil.rmtree(target_dir.parent, ignore_errors=True)
+        # 7. Unexpected 404 on v1.6.0 and main for vaillant/15.700.csv -> MUST fail without modifying target_dir
+        for modern_ref in ("v1.6.0", "main"):
+            proc, target_dir, attempts = _run_case(
+                ref=modern_ref, fail_file="vaillant/15.700.csv", mode="404"
+            )
+            try:
+                self.assertNotEqual(proc.returncode, 0, modern_ref)
+                self.assertIn("HTTP 404", proc.stderr)
+                self.assertEqual(list(target_dir.iterdir()), [])
+            finally:
+                shutil.rmtree(target_dir.parent, ignore_errors=True)
 
     def test_csv_install_one_liner_pins_script_and_data_ref_on_prereleases(
         self,

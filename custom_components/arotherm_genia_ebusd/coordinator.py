@@ -588,10 +588,21 @@ class SaunierGeniaCoordinator:
             for z in (2, 3)
         }
 
+        # Controller family profile (strictly isolated VRC 720 vs VRC 700)
+        self._controller_profile: ControllerProfile = get_controller_profile_from_data(
+            entry.data
+        )
+
         # Passive hardware and software version detection from ebusd scan.*
         self._device_versions: dict[str, dict[str, str | None]] = {
             k: dict(v) for k, v in DEFAULT_DEVICE_VERSIONS.items()
         }
+        if self._controller_profile.is_vrc700:
+            # Never inherit VRC 720 placeholder SW/HW (0708/4304) on VRC 700 entries
+            self._device_versions[DEVICE_CLIMATE_CONTROLLER] = {
+                "sw": None,
+                "hw": None,
+            }
         # Confirmed outdoor unit SW version from scan.08 or TCP info (excludes default placeholder)
         self._detected_outdoor_sw: str | None = None
         # Addresses already queried with TCP `read -c scan.<addr> id` in this session
@@ -599,11 +610,6 @@ class SaunierGeniaCoordinator:
 
         # Root outdoor device registry ID for child device topology (via_device_id)
         self._outdoor_device_id: str | None = None
-
-        # Controller family profile (strictly isolated VRC 720 vs VRC 700)
-        self._controller_profile: ControllerProfile = get_controller_profile_from_data(
-            entry.data
-        )
 
         # Active controller circuit name ('700' on VRC 700; 'basv3'/'bass3' on VRC 720)
         if self._controller_profile.is_vrc700:
@@ -2146,7 +2152,8 @@ class SaunierGeniaCoordinator:
         # Intercept scan messages for passive SW/HW and serial number detection
         if circuit_lower.startswith("scan."):
             self._async_set_repair_issue(ISSUE_NO_EBUSD_MQTT_TRAFFIC, active=False)
-            self._async_handle_scan_message(parts, msg.payload)
+            is_retained = getattr(msg, "retain", False) is True
+            self._async_handle_scan_message(parts, msg.payload, is_retained=is_retained)
             self._async_sync_ebus_operational_listeners()
             return
 
@@ -3273,7 +3280,7 @@ class SaunierGeniaCoordinator:
                     self._async_set_repair_issue(
                         ISSUE_OUTDATED_CONTROLLER_CSV, active=True
                     )
-                elif not is_any_err and msg_lower in vrc700_probes:
+                elif not is_retained and not is_any_err and msg_lower in vrc700_probes:
                     self._missing_controller_registers.discard(msg_lower)
                     if not self._missing_controller_registers:
                         self._async_set_repair_issue(
@@ -5369,7 +5376,16 @@ class SaunierGeniaCoordinator:
                         vrc700_ctrl_ok = False
                         self._missing_controller_registers.add(req_msg.lower())
                     elif resp is not None and not resp.startswith("ERR:"):
-                        self._missing_controller_registers.discard(req_msg.lower())
+                        tokens = resp.split(None, 2)
+                        if (
+                            len(tokens) >= 2
+                            and tokens[0].lower() in self.controller_circuits
+                            and tokens[1].lower() == req_msg.lower()
+                        ):
+                            self._missing_controller_registers.discard(req_msg.lower())
+                        else:
+                            vrc700_ctrl_ok = False
+                            self._missing_controller_registers.add(req_msg.lower())
                     else:
                         vrc700_ctrl_ok = False
                 for (
@@ -5380,6 +5396,8 @@ class SaunierGeniaCoordinator:
                     marker = f"{sig_msg.lower()}_write_sig"
                     has_expected_write = any(
                         parts[0].strip().lower().startswith("w")
+                        and parts[1].strip().lower() in self.controller_circuits
+                        and parts[2].strip().lower() == sig_msg.lower()
                         and expected_hex.lower() in line.lower()
                         for line in defs
                         if len(parts := line.split(",", 3)) >= 4
@@ -7299,13 +7317,16 @@ class SaunierGeniaCoordinator:
     def _async_start_external_heating_veto_tracking(self, *, zone: int = 1) -> None:
         """Start software countdown when Z<n>SFMode externally transitions to 'veto'."""
         z_prefix = f"Z{zone}"
-        configured_dur = self.get_float(
-            CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value"
+        profile_default_dur = self._controller_profile.default_quick_veto_duration_hours
+        configured_dur = (
+            self.get_float(CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value")
+            if self._controller_profile.has_quick_veto_duration_register
+            else None
         )
         dur_val = (
             configured_dur
             if configured_dur and configured_dur > 0
-            else DEFAULT_QUICK_VETO_DURATION
+            else profile_default_dur
         )
         dur_val = max(0.5, min(12.0, round(float(dur_val), 1)))
         if self._get_hv_pre_opmode(zone) is None:
@@ -8791,6 +8812,7 @@ class SaunierGeniaCoordinator:
         detected_hw: str | None = None,
         detected_serial: str | None = None,
         payload_hint: str = "",
+        is_retained: bool = False,
     ) -> None:
         """Apply detected SW/HW/ID/serial metadata to circuit state and Device Registry."""
         addr_lower = addr.lower().strip()
@@ -8808,6 +8830,15 @@ class SaunierGeniaCoordinator:
         # Detect active controller circuit from address 15 scan without ever mutating
         # the configured ControllerProfile live (cross-family mismatch raises a Repair).
         if addr_lower == "15":
+            # Never act on stale retained scan.15 topics: wait for live MQTT or TCP scan
+            # before creating mismatch Repairs or updating controller SW/HW/serial.
+            if is_retained:
+                _LOGGER.debug(
+                    "Ignoring retained scan.15 metadata (%s) until confirmed by live MQTT or TCP scan",
+                    clean_id_upper or payload_hint,
+                )
+                return
+
             detected_ctrl_token = clean_id_upper
             if not detected_ctrl_token:
                 for candidate_tok in (
@@ -8842,6 +8873,9 @@ class SaunierGeniaCoordinator:
                         "detected_id": detected_ctrl_token,
                     },
                 )
+                # Do not contaminate the configured controller's Device Registry with
+                # SW/HW/serial metadata from a different controller family.
+                return
             else:
                 if family_match is True:
                     self._async_set_repair_issue(
@@ -8955,7 +8989,13 @@ class SaunierGeniaCoordinator:
             self._async_update_device_registry(device_key)
 
     @callback
-    def _async_handle_scan_message(self, parts: list[str], raw_payload: Any) -> None:
+    def _async_handle_scan_message(
+        self,
+        parts: list[str],
+        raw_payload: Any,
+        *,
+        is_retained: bool = False,
+    ) -> None:
         """Passively extract SW, HW, and serial numbers from ebusd scan.* MQTT messages."""
         circuit_name = parts[0]
         addr = circuit_name.lower().replace("scan.", "").strip()
@@ -9052,6 +9092,7 @@ class SaunierGeniaCoordinator:
             detected_hw=detected_hw,
             detected_serial=detected_serial,
             payload_hint=val_str,
+            is_retained=is_retained,
         )
 
     @callback
