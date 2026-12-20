@@ -30,6 +30,7 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_AUTO_COOLING_LOCK_BYPASS,
+    CONF_CONTROLLER_FAMILY,
     CONF_EBUSD_TCP_HOST,
     CONF_EBUSD_TCP_PORT,
     CONF_ENABLE_EBUSD_TCP,
@@ -48,8 +49,10 @@ from .const import (
     CONF_OUTDOOR_MODEL,
     CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
     CONF_PREREQUISITES_CONFIRMED,
+    CONTROLLER_FAMILIES,
     CSV_INSTALL_ONE_LINER,
     DEFAULT_AUTO_COOLING_LOCK_BYPASS,
+    DEFAULT_CONTROLLER_FAMILY,
     DEFAULT_EBUSD_TCP_HOST,
     DEFAULT_EBUSD_TCP_PORT,
     DEFAULT_ENABLE_EBUSD_TCP,
@@ -79,6 +82,7 @@ from .const import (
     OUTDOOR_MODELS_SAUNIER,
     SECTION_ADVANCED_OPTIONS,
     SUPPORTED_HEATING_CIRCUITS,
+    resolve_controller_family,
     resolve_heating_circuits,
     resolve_mixer_module,
 )
@@ -396,9 +400,11 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
         if user_input is not None:
             mixer_module = resolve_mixer_module(user_input)
             heating_circuits = resolve_heating_circuits(user_input)
+            controller_family = resolve_controller_family(user_input)
             self._models_data = {
                 CONF_OUTDOOR_MODEL: user_input[CONF_OUTDOOR_MODEL],
                 CONF_INDOOR_MODEL: user_input[CONF_INDOOR_MODEL],
+                CONF_CONTROLLER_FAMILY: controller_family,
                 CONF_HAS_WIRELESS_ROOM_UNIT: user_input[CONF_HAS_WIRELESS_ROOM_UNIT],
                 CONF_HAS_MIGO_LINK: user_input[CONF_HAS_MIGO_LINK],
                 CONF_HEATING_CIRCUITS: heating_circuits,
@@ -449,6 +455,15 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
             and detected_hw.heating_circuits in SUPPORTED_HEATING_CIRCUITS
             else DEFAULT_HEATING_CIRCUITS
         )
+        default_controller_family = (
+            detected_hw.controller_family
+            if detected_hw is not None
+            and detected_hw.controller_family in CONTROLLER_FAMILIES
+            else DEFAULT_CONTROLLER_FAMILY
+        )
+        controller_translation_key = (
+            "controller_family_vaillant" if is_vaillant else "controller_family_saunier"
+        )
 
         schema = vol.Schema(
             {
@@ -464,6 +479,16 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
                     SelectSelectorConfig(
                         options=indoor_models,
                         mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(
+                    CONF_CONTROLLER_FAMILY,
+                    default=default_controller_family,
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=CONTROLLER_FAMILIES,
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key=controller_translation_key,
                     )
                 ),
                 vol.Required(
@@ -596,9 +621,11 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
             merged_input = {**entry.data, **user_input}
             mixer_module = resolve_mixer_module(merged_input)
             heating_circuits = resolve_heating_circuits(merged_input)
+            controller_family = resolve_controller_family(merged_input)
             self._models_data = {
                 CONF_OUTDOOR_MODEL: user_input[CONF_OUTDOOR_MODEL],
                 CONF_INDOOR_MODEL: user_input[CONF_INDOOR_MODEL],
+                CONF_CONTROLLER_FAMILY: controller_family,
                 CONF_HAS_WIRELESS_ROOM_UNIT: user_input[CONF_HAS_WIRELESS_ROOM_UNIT],
                 CONF_HAS_MIGO_LINK: user_input[CONF_HAS_MIGO_LINK],
                 CONF_HEATING_CIRCUITS: heating_circuits,
@@ -637,6 +664,12 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
         # unless the user explicitly changes the selector.
         default_mixer = resolve_mixer_module(entry.data)
         default_circuits = resolve_heating_circuits(entry.data)
+        default_controller_family = resolve_controller_family(entry.data)
+        controller_translation_key = (
+            "controller_family_vaillant"
+            if self._manufacturer == MANUFACTURER_VAILLANT
+            else "controller_family_saunier"
+        )
 
         schema = vol.Schema(
             {
@@ -652,6 +685,16 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
                     SelectSelectorConfig(
                         options=indoor_models,
                         mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(
+                    CONF_CONTROLLER_FAMILY,
+                    default=default_controller_family,
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=CONTROLLER_FAMILIES,
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key=controller_translation_key,
                     )
                 ),
                 vol.Required(

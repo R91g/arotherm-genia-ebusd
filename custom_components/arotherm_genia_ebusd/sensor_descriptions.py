@@ -654,7 +654,7 @@ def _get_outdoor_error(coord: SaunierGeniaCoordinator) -> str | None:
 
 def _get_controller_error(coord: SaunierGeniaCoordinator) -> str | None:
     """Format climate controller Currenterror (error..error_4), returning 'OK' when all slots are '-' or 0."""
-    for circuit in CONTROLLER_CIRCUITS:
+    for circuit in getattr(coord, "controller_circuits", CONTROLLER_CIRCUITS):
         msg = coord.get_message(circuit, "Currenterror")
         if msg:
             return _format_currenterror_msg(msg)

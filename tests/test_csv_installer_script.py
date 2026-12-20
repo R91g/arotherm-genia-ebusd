@@ -282,7 +282,7 @@ exit 0
         finally:
             shutil.rmtree(target_dir.parent, ignore_errors=True)
 
-        # 5. Transient 503 on first try recovers cleanly on retry 2 and installs all 21 CSVs
+        # 5. Transient 503 on first try recovers cleanly on retry 2 and installs all 22 CSVs
         proc, target_dir, attempts = _run_case(
             ref="v1.5.0", fail_file="vaillant/76.vwz.csv", mode="flaky_503"
         )
@@ -290,7 +290,30 @@ exit 0
             self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
             self.assertEqual(len(attempts.read_text(encoding="utf-8").splitlines()), 2)
             installed = list(target_dir.rglob("*.csv"))
-            self.assertEqual(len(installed), 21)
+            self.assertEqual(len(installed), 22)
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+        # 6. Confirmed 404 on legacy tag v1.5.0 for vaillant/15.700.csv -> skipped cleanly
+        proc, target_dir, attempts = _run_case(
+            ref="v1.5.0", fail_file="vaillant/15.700.csv", mode="404"
+        )
+        try:
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            self.assertIn("[skipped]   vaillant/15.700.csv", proc.stdout)
+            self.assertFalse((target_dir / "vaillant" / "15.700.csv").exists())
+            self.assertEqual(len(list(target_dir.rglob("*.csv"))), 21)
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+        # 7. Unexpected 404 on v1.6.0 for vaillant/15.700.csv -> MUST fail without modifying target_dir
+        proc, target_dir, attempts = _run_case(
+            ref="v1.6.0", fail_file="vaillant/15.700.csv", mode="404"
+        )
+        try:
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("HTTP 404", proc.stderr)
+            self.assertEqual(list(target_dir.iterdir()), [])
         finally:
             shutil.rmtree(target_dir.parent, ignore_errors=True)
 

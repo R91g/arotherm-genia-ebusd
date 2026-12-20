@@ -35,6 +35,7 @@ vaillant/04.netx3.csv
 vaillant/08.hmu.csv
 vaillant/08.hmu.HW5103.csv
 vaillant/08.hmux0.csv
+vaillant/15.700.csv
 vaillant/15.720.csv
 vaillant/15.bass2.csv
 vaillant/15.bass3.csv
@@ -394,20 +395,26 @@ trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
 # Historical tag compatibility: allow skipping ONLY on a confirmed HTTP 404
 # when the requested ref predates the introduction of that specific CSV file.
-# On main, feature branches, v1.5.0-beta.5+, and v1.5.0+, ALL 21 CSVs are mandatory.
+# On main, feature branches, and v1.6.0+, ALL 22 CSVs are mandatory.
 can_skip_missing_csv() {
     rel_file="$1"
     ref_name="$2"
     case "$ref_name" in
         v1.0.*|v1.1.*|v1.2.*|v1.3.*|v1.4.*|v1.5.0-beta.1)
             case "$rel_file" in
-                vaillant/15.720.csv|vaillant/15.bass2.csv|vaillant/15.basv2.csv|vaillant/15.ctls2.csv|vaillant/15.ctls3.csv|vaillant/26.vr_71.csv|vaillant/52.vr_70.csv|vaillant/76.vwz.csv|vaillant/76.vwzio.HW0504.csv|vaillant/f6.netx2.csv) return 0 ;;
+                vaillant/15.700.csv|vaillant/15.720.csv|vaillant/15.bass2.csv|vaillant/15.basv2.csv|vaillant/15.ctls2.csv|vaillant/15.ctls3.csv|vaillant/26.vr_71.csv|vaillant/52.vr_70.csv|vaillant/76.vwz.csv|vaillant/76.vwzio.HW0504.csv|vaillant/f6.netx2.csv) return 0 ;;
                 *) return 1 ;;
             esac
             ;;
         v1.5.0-beta.2|v1.5.0-beta.3|v1.5.0-beta.4)
             case "$rel_file" in
-                vaillant/76.vwz.csv) return 0 ;;
+                vaillant/15.700.csv|vaillant/76.vwz.csv) return 0 ;;
+                *) return 1 ;;
+            esac
+            ;;
+        v1.5.*)
+            case "$rel_file" in
+                vaillant/15.700.csv) return 0 ;;
                 *) return 1 ;;
             esac
             ;;

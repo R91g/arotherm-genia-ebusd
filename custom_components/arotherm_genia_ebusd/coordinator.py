@@ -22,6 +22,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    ALL_CONTROLLER_CIRCUITS,
     CALC_CIRCUIT,
     CALC_COOL_EER,
     CALC_DELTA_T,
@@ -33,6 +34,7 @@ from .const import (
     CALC_LIVE_COP,
     CALC_SYSTEM_TOTAL_ENERGY,
     CALC_THERMAL_POWER,
+    CIRCUIT_700,
     CIRCUIT_720,
     CIRCUIT_BASS2,
     CIRCUIT_BASS3,
@@ -67,7 +69,6 @@ from .const import (
     CONF_MQTT_PREFIX,
     CONF_OUTDOOR_MODEL,
     CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
-    CONTROLLER_CIRCUITS,
     CSV_INSTALL_ONE_LINER,
     CSV_REPAIR_ISSUES,
     DAY_SHORT_KEYS,
@@ -118,8 +119,6 @@ from .const import (
     EXTERNAL_SWEEP_MIN_REPEAT_INTERVAL_SECONDS,
     EXTERNAL_SWEEP_MIN_REPEATS_PER_CANARY,
     EXTERNAL_SWEEP_SELF_GET_GRACE_SECONDS,
-    FALLBACK_FAST_BASS3_MESSAGES,
-    FALLBACK_SLOW_BASS3_MESSAGES,
     FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES,
     FALLBACK_SLOW_OUTDOOR_R9_RESCUE_MESSAGES,
     FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
@@ -139,6 +138,7 @@ from .const import (
     HYDRATION_STEP_DELAY_SECONDS,
     HYDRAULIC_CIRCUITS,
     INITIAL_HYDRATION_WAIT_SECONDS,
+    ISSUE_CONTROLLER_FAMILY_MISMATCH,
     ISSUE_EBUSD_EXTERNAL_SWEEP,
     ISSUE_EBUSD_SLOW_POLLING_SEED,
     ISSUE_MISSING_CUSTOM_CSV,
@@ -173,12 +173,12 @@ from .const import (
     VENTILATION_BOOST_DURATION_MINUTES,
     VR71_HYDRATION_MESSAGES,
     WEEKDAYS_LIST,
-    build_zone_fallback_fast_messages,
-    build_zone_fallback_slow_messages,
-    build_zone_hydration_messages,
-    format_climate_controller_model,
     resolve_heating_circuits,
     resolve_mixer_module,
+)
+from .controller_profiles import (
+    ControllerProfile,
+    get_controller_profile_from_data,
 )
 from .ebusd_tcp import (
     LOOPBACK_HOSTS,
@@ -236,7 +236,7 @@ THERMO_TRIGGER_MESSAGES: frozenset[tuple[str, str]] = frozenset(
     {(c, msg) for c in OUTDOOR_CIRCUITS for msg in _OUTDOOR_THERMO_TRIGGER_NAMES}
     | {
         (c, msg)
-        for c in CONTROLLER_CIRCUITS
+        for c in ALL_CONTROLLER_CIRCUITS
         for msg in ("prenergysumhc", "prenergysumhwc")
     }
     | {
@@ -387,6 +387,12 @@ ACTIVE_READ_CONFIRMATION_MESSAGES: frozenset[tuple[str, str]] = frozenset(
         (CIRCUIT_BASS3.lower(), "MaxRoomHumidity"),
         (CIRCUIT_BASS3.lower(), "PumpAdditionalTime"),
         (CIRCUIT_BASS3.lower(), "HolidayTemp"),
+        (CIRCUIT_BASS3.lower(), "HolidayStartPeriod"),
+        (CIRCUIT_BASS3.lower(), "HolidayEndPeriod"),
+        (CIRCUIT_BASS3.lower(), "ManualCooling"),
+        (CIRCUIT_BASS3.lower(), "Z1DayTemp"),
+        (CIRCUIT_BASS3.lower(), "Z2DayTemp"),
+        (CIRCUIT_BASS3.lower(), "Z3DayTemp"),
         (CIRCUIT_BASS3.lower(), "Z1ValveStatus"),
         *{
             (CIRCUIT_BASS3.lower(), f"Hc{z}{suffix}")
@@ -594,12 +600,20 @@ class SaunierGeniaCoordinator:
         # Root outdoor device registry ID for child device topology (via_device_id)
         self._outdoor_device_id: str | None = None
 
-        # Active controller circuit name ('basv3' for Vaillant, 'bass3' for Saunier Duval)
-        self._active_controller_circuit: str = (
-            CIRCUIT_BASV3
-            if self.manufacturer == MANUFACTURER_VAILLANT
-            else CIRCUIT_BASS3
+        # Controller family profile (strictly isolated VRC 720 vs VRC 700)
+        self._controller_profile: ControllerProfile = get_controller_profile_from_data(
+            entry.data
         )
+
+        # Active controller circuit name ('700' on VRC 700; 'basv3'/'bass3' on VRC 720)
+        if self._controller_profile.is_vrc700:
+            self._active_controller_circuit: str = CIRCUIT_700
+        else:
+            self._active_controller_circuit = (
+                CIRCUIT_BASV3
+                if self.manufacturer == MANUFACTURER_VAILLANT
+                else CIRCUIT_BASS3
+            )
 
         # Active outdoor unit circuit name ('hmux0' or 'hmu')
         self._active_outdoor_circuit: str = CIRCUIT_HMUX0
@@ -677,8 +691,25 @@ class SaunierGeniaCoordinator:
         return str(self.entry.data.get(CONF_INDOOR_MODEL, DEFAULT_INDOOR_MODEL))
 
     @property
+    def controller_profile(self) -> ControllerProfile:
+        """Return the immutable ControllerProfile for this entry."""
+        return self._controller_profile
+
+    @property
+    def controller_circuits(self) -> tuple[str, ...]:
+        """Return the isolated tuple of physical eBUS circuits owned by this controller profile."""
+        return self._controller_profile.controller_circuits
+
+    @property
+    def _controller_state_targets(self) -> tuple[str, ...]:
+        """Return circuits mirrored in _state/listeners for controller telemetry and optimistic writes."""
+        if CIRCUIT_BASS3 in self.controller_circuits:
+            return self.controller_circuits
+        return (*self.controller_circuits, CIRCUIT_BASS3)
+
+    @property
     def active_controller_circuit(self) -> str:
-        """Return active eBUS circuit name for the system controller ('bass3', 'basv3', 'ctlv2', 'ctlv3')."""
+        """Return active eBUS circuit name for the system controller."""
         return self._active_controller_circuit
 
     @property
@@ -820,7 +851,7 @@ class SaunierGeniaCoordinator:
         # Require actual equipment telemetry or explicit positive signal from ebusd
         has_equipment_telemetry = any(
             c in OUTDOOR_CIRCUITS
-            or c in CONTROLLER_CIRCUITS
+            or c in self.controller_circuits
             or c
             in (
                 *HYDRAULIC_CIRCUITS,
@@ -1554,7 +1585,7 @@ class SaunierGeniaCoordinator:
 
         prefix = self.mqtt_prefix
         circuits_to_subscribe = [
-            *CONTROLLER_CIRCUITS,
+            *self.controller_circuits,
             *OUTDOOR_CIRCUITS,
             *HYDRAULIC_CIRCUITS,
             CIRCUIT_VR70,
@@ -2151,7 +2182,9 @@ class SaunierGeniaCoordinator:
             # or active overrides (e.g. ventilation countdown / quick veto tracking).
             now_mono = time.monotonic()
             self._last_err_responses[(circuit_key, msg_lower)] = (now_mono, parsed)
-            canonical_alias = MESSAGE_ALIASES.get(msg_lower)
+            canonical_alias = self._controller_profile.resolve_scoped_alias(
+                circuit_key, msg_lower
+            ) or MESSAGE_ALIASES.get(msg_lower)
             if canonical_alias and canonical_alias != message_name:
                 self._last_err_responses[(circuit_key, canonical_alias.lower())] = (
                     now_mono,
@@ -2210,7 +2243,7 @@ class SaunierGeniaCoordinator:
         msg_zone: int | None = None
         msg_zone_suffix: str = ""
         if (
-            circuit_key in CONTROLLER_CIRCUITS
+            circuit_key in self.controller_circuits
             and len(msg_lower) > 2
             and msg_lower[0] == "z"
             and msg_lower[1] in ("1", "2", "3")
@@ -2262,7 +2295,9 @@ class SaunierGeniaCoordinator:
         # Check if this message name has a canonical alias (e.g. flowtemp -> RunDataFlowTemp).
         # Skip aliasing stale retained upstream-only topics so broker leftovers after upgrading
         # to custom CSVs never overwrite fresh modern telemetry or spoof custom signature checks.
-        canonical_alias = MESSAGE_ALIASES.get(msg_lower)
+        canonical_alias = self._controller_profile.resolve_scoped_alias(
+            circuit_key, msg_lower
+        ) or MESSAGE_ALIASES.get(msg_lower)
         alias_parsed: dict[str, Any] | None = None
         if (
             canonical_alias
@@ -2394,8 +2429,8 @@ class SaunierGeniaCoordinator:
             if not is_retained and old_hydraulic != circuit_key:
                 self._async_on_hydraulic_circuit_changed(circuit_key)
 
-        # Dynamic aliasing for climate controller circuits (bass3 <-> basv3 <-> ctlv2 <-> ctlv3 <-> 720)
-        if circuit_key in CONTROLLER_CIRCUITS:
+        # Dynamic aliasing for climate controller circuits (profile-isolated)
+        if circuit_key in self.controller_circuits:
             if not is_retained:
                 prev_ctrl_circuit = self._active_controller_circuit
                 self._active_controller_circuit = circuit_key
@@ -2409,7 +2444,7 @@ class SaunierGeniaCoordinator:
                 and not self._is_ebusd_err_msg(parsed)
             ):
                 self._async_maybe_auto_enable_solar_entity(msg_lower, parsed)
-            for alt_circuit in CONTROLLER_CIRCUITS:
+            for alt_circuit in self._controller_state_targets:
                 if alt_circuit != circuit_key:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
                     self._state[(alt_circuit, message_name)] = parsed
@@ -2482,7 +2517,7 @@ class SaunierGeniaCoordinator:
         # Check DHW boost restoration conditions on live controller updates only (never stale retained)
         if (
             not is_retained
-            and circuit_key in CONTROLLER_CIRCUITS
+            and circuit_key in self.controller_circuits
             and msg_lower
             in (
                 "hwcsfmode",
@@ -2495,7 +2530,7 @@ class SaunierGeniaCoordinator:
         # Check Quick Veto / Ventilation / Holidayaway side effects on live configured-zone updates only
         if (
             not is_retained
-            and circuit_key in CONTROLLER_CIRCUITS
+            and circuit_key in self.controller_circuits
             and msg_zone is not None
             and self.has_zone(msg_zone)
             and msg_zone_suffix
@@ -2624,7 +2659,7 @@ class SaunierGeniaCoordinator:
                             ha_just_activated_vent
                             and self._ventilation_end_time is not None
                         ):
-                            for ctrl_circuit in CONTROLLER_CIRCUITS:
+                            for ctrl_circuit in self._controller_state_targets:
                                 self._apply_optimistic_update(
                                     ctrl_circuit, "Z1Status", "ventilation"
                                 )
@@ -2705,7 +2740,10 @@ class SaunierGeniaCoordinator:
         if (
             not is_retained
             and self.is_ebus_operational
-            and (circuit_key in CONTROLLER_CIRCUITS or circuit_key in OUTDOOR_CIRCUITS)
+            and (
+                circuit_key in self.controller_circuits
+                or circuit_key in OUTDOOR_CIRCUITS
+            )
         ):
             self._async_schedule_pending_restores()
 
@@ -3013,7 +3051,7 @@ class SaunierGeniaCoordinator:
         # 1. Detect missing --mqttjson flag when multi-field telemetry arrives as semicolon plain text
         if (
             circuit_key
-            in (*OUTDOOR_CIRCUITS, *CONTROLLER_CIRCUITS, *HYDRAULIC_CIRCUITS)
+            in (*OUTDOOR_CIRCUITS, *self.controller_circuits, *HYDRAULIC_CIRCUITS)
             and raw_payload
         ):
             stripped = raw_payload.strip()
@@ -3144,71 +3182,99 @@ class SaunierGeniaCoordinator:
                             ISSUE_OUTDATED_HMU_CSV, active=False
                         )
 
-        # 2b. Detect legacy vs modern controller CSVs (v1.5.0+: multi-zone Hc2/Hc3, 12-slot timers, solar, LPC)
-        if circuit_key in CONTROLLER_CIRCUITS:
-            base_probe_registers = [
-                "hwclegionelladay",
-                "silenttimer_slots",
-                "z1coolingmanualtemp",
-                "ventilationboost",
-                "z1quickvetoendtime",
-                "z1timeslotactive",
-                "hc1coolingenabled",
-                "prenergysumtotal",
-                "solarpump",
-                "z1timer_monday_slot12",
-                "gatewaylpcsignal",
-                "hc2circuittype",
-                "hc3circuittype",
-            ]
-            if self.heating_circuits >= 2:
-                base_probe_registers.extend(
-                    (
-                        "z2opmode",
-                        "z2status",
-                        "z2timer_slots",
-                        "z2coolingtimer_slots",
-                        "hc2coolingenabled",
+        # 2b. Detect legacy vs modern controller CSVs (profile-isolated)
+        if circuit_key in self.controller_circuits:
+            if self._controller_profile.z1_day_temp_is_legacy_probe:
+                base_probe_registers = [
+                    "hwclegionelladay",
+                    "silenttimer_slots",
+                    "z1coolingmanualtemp",
+                    "ventilationboost",
+                    "z1quickvetoendtime",
+                    "z1timeslotactive",
+                    "hc1coolingenabled",
+                    "prenergysumtotal",
+                    "solarpump",
+                    "z1timer_monday_slot12",
+                    "gatewaylpcsignal",
+                    "hc2circuittype",
+                    "hc3circuittype",
+                ]
+                if self.heating_circuits >= 2:
+                    base_probe_registers.extend(
+                        (
+                            "z2opmode",
+                            "z2status",
+                            "z2timer_slots",
+                            "z2coolingtimer_slots",
+                            "hc2coolingenabled",
+                        )
                     )
-                )
-            if self.heating_circuits >= 3:
-                base_probe_registers.extend(
-                    (
-                        "z3opmode",
-                        "z3status",
-                        "z3timer_slots",
-                        "z3coolingtimer_slots",
-                        "hc3coolingenabled",
+                if self.heating_circuits >= 3:
+                    base_probe_registers.extend(
+                        (
+                            "z3opmode",
+                            "z3status",
+                            "z3timer_slots",
+                            "z3coolingtimer_slots",
+                            "hc3coolingenabled",
+                        )
                     )
-                )
-            probe_registers = tuple(base_probe_registers)
-            if (
-                not is_retained
-                and not is_any_err
-                and msg_lower in ("z1holidaytemp", "z1daytemp")
-            ):
-                self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
-            elif is_missing_err and msg_lower in probe_registers:
-                self._missing_controller_registers.add(msg_lower)
-                self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
-            elif not is_any_err:
-                if msg_lower in probe_registers:
-                    self._missing_controller_registers.discard(msg_lower)
-                if msg_lower in (
-                    "holidaytemp",
-                    *probe_registers,
-                ) or (
-                    msg_lower == "holidaystartdate"
-                    and isinstance(parsed, dict)
-                    and "year" in parsed
+                probe_registers = tuple(base_probe_registers)
+                if (
+                    not is_retained
+                    and not is_any_err
+                    and msg_lower in ("z1holidaytemp", "z1daytemp")
                 ):
-                    for c in CONTROLLER_CIRCUITS:
-                        self._state.pop((c, "Z1HolidayTemp"), None)
-                        self._state.pop((c, "z1holidaytemp"), None)
-                        self._state.pop((c, "Z1DayTemp"), None)
-                        self._state.pop((c, "z1daytemp"), None)
-                        self._canonical_names.pop((c, "z1holidaytemp"), None)
-                        self._canonical_names.pop((c, "z1daytemp"), None)
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                    )
+                elif is_missing_err and msg_lower in probe_registers:
+                    self._missing_controller_registers.add(msg_lower)
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                    )
+                elif not is_any_err:
+                    if msg_lower in probe_registers:
+                        self._missing_controller_registers.discard(msg_lower)
+                    if msg_lower in (
+                        "holidaytemp",
+                        *probe_registers,
+                    ) or (
+                        msg_lower == "holidaystartdate"
+                        and isinstance(parsed, dict)
+                        and "year" in parsed
+                    ):
+                        for c in self.controller_circuits:
+                            self._state.pop((c, "Z1HolidayTemp"), None)
+                            self._state.pop((c, "z1holidaytemp"), None)
+                            self._state.pop((c, "Z1DayTemp"), None)
+                            self._state.pop((c, "z1daytemp"), None)
+                            self._canonical_names.pop((c, "z1holidaytemp"), None)
+                            self._canonical_names.pop((c, "z1daytemp"), None)
+                        if not self._missing_controller_registers:
+                            self._async_set_repair_issue(
+                                ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                            )
+            else:
+                vrc700_probes = set(
+                    self._controller_profile.mqtt_missing_register_markers
+                )
+                if self.heating_circuits >= 2:
+                    vrc700_probes.update(
+                        {"z2status", "z2coolingtempdesired", "hc2coolingenabled"}
+                    )
+                if self.heating_circuits >= 3:
+                    vrc700_probes.update(
+                        {"z3status", "z3coolingtempdesired", "hc3coolingenabled"}
+                    )
+                if is_missing_err and msg_lower in vrc700_probes:
+                    self._missing_controller_registers.add(msg_lower)
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                    )
+                elif not is_any_err and msg_lower in vrc700_probes:
+                    self._missing_controller_registers.discard(msg_lower)
                     if not self._missing_controller_registers:
                         self._async_set_repair_issue(
                             ISSUE_OUTDATED_CONTROLLER_CSV, active=False
@@ -3268,7 +3334,7 @@ class SaunierGeniaCoordinator:
         # 3. Clear 'missing_custom_csv' once all required custom CSV circuits report telemetry
         if (
             circuit_key
-            in (*OUTDOOR_CIRCUITS, *CONTROLLER_CIRCUITS, *HYDRAULIC_CIRCUITS)
+            in (*OUTDOOR_CIRCUITS, *self.controller_circuits, *HYDRAULIC_CIRCUITS)
             and self._has_all_required_csv_circuits()
         ):
             self._async_set_repair_issue(ISSUE_MISSING_CUSTOM_CSV, active=False)
@@ -3293,7 +3359,7 @@ class SaunierGeniaCoordinator:
             for m in HMUX0_CUSTOM_SIGNATURE_MESSAGES
         )
         has_controller = any(
-            c in CONTROLLER_CIRCUITS and not self._is_ebusd_err_msg(v)
+            c in self.controller_circuits and not self._is_ebusd_err_msg(v)
             for (c, _), v in self._state.items()
         )
         has_vwzio = any(
@@ -3319,7 +3385,7 @@ class SaunierGeniaCoordinator:
         has_bus_traffic = signal_raw in ("1", "true", "yes", "on") or any(
             (
                 c in OUTDOOR_CIRCUITS
-                or c in CONTROLLER_CIRCUITS
+                or c in self.controller_circuits
                 or c in HYDRAULIC_CIRCUITS
             )
             and not self._is_ebusd_err_msg(v)
@@ -3374,10 +3440,16 @@ class SaunierGeniaCoordinator:
         """Return True if we have received valid non-error data for (circuit, message)."""
         c_key = circuit.lower()
         m_lower = message.lower()
-        canonical = self._canonical_names.get((c_key, m_lower), message)
-        for key in ((c_key, canonical), (c_key, m_lower)):
-            if key in self._state and not self._is_ebusd_err_msg(self._state[key]):
-                return True
+        circuits_to_check = [c_key]
+        if c_key == CIRCUIT_BASS3:
+            resolved = self.resolve_circuit(circuit).lower()
+            if resolved != c_key:
+                circuits_to_check.append(resolved)
+        for check_c in circuits_to_check:
+            canonical = self._canonical_names.get((check_c, m_lower), message)
+            for key in ((check_c, canonical), (check_c, m_lower)):
+                if key in self._state and not self._is_ebusd_err_msg(self._state[key]):
+                    return True
         return False
 
     def get_recent_error(
@@ -3526,7 +3598,9 @@ class SaunierGeniaCoordinator:
         ts = store.get((c_key, m_lower))
         if ts is not None:
             return ts
-        canonical = MESSAGE_ALIASES.get(m_lower)
+        canonical = self._controller_profile.resolve_scoped_alias(
+            c_key, m_lower
+        ) or MESSAGE_ALIASES.get(m_lower)
         if canonical:
             ts = store.get((c_key, canonical.lower()))
             if ts is not None:
@@ -3644,7 +3718,8 @@ class SaunierGeniaCoordinator:
         """Resolve a logical circuit name or alias to the active physical eBUS circuit."""
         circuit_lower = circuit.lower()
         if (
-            circuit_lower in CONTROLLER_CIRCUITS
+            circuit_lower in self.controller_circuits
+            or circuit_lower == CIRCUIT_BASS3
             or circuit_lower in ("15", "controller")
             or circuit_lower.startswith("15.")
         ):
@@ -3825,7 +3900,7 @@ class SaunierGeniaCoordinator:
         message = validate_ebus_identifier("message", message)
         payload = validate_ebus_write_payload(value)
         circuit_lower = circuit.lower()
-        is_controller = circuit_lower in CONTROLLER_CIRCUITS
+        is_controller = circuit_lower in self._controller_state_targets
         is_outdoor = circuit_lower in OUTDOOR_CIRCUITS
         target_circuit = validate_ebus_identifier(
             "circuit", self.resolve_circuit(circuit)
@@ -3838,7 +3913,7 @@ class SaunierGeniaCoordinator:
             # a confirmation read if safe.
             self._async_notify_message_listeners(circuit, message)
             if is_controller:
-                for alt_circuit in CONTROLLER_CIRCUITS:
+                for alt_circuit in self._controller_state_targets:
                     if alt_circuit != circuit_lower:
                         self._async_notify_message_listeners(alt_circuit, message)
             elif is_outdoor:
@@ -3863,7 +3938,7 @@ class SaunierGeniaCoordinator:
         self._apply_optimistic_update(circuit, message, value)
         self._async_notify_message_listeners(circuit, message)
         if is_controller:
-            for alt_circuit in CONTROLLER_CIRCUITS:
+            for alt_circuit in self._controller_state_targets:
                 if alt_circuit != circuit_lower:
                     self._apply_optimistic_update(alt_circuit, message, value)
                     self._async_notify_message_listeners(alt_circuit, message)
@@ -3914,7 +3989,7 @@ class SaunierGeniaCoordinator:
             return
         op_now = (self.get_str(CIRCUIT_BASS3, opmode_msg, "value") or "").lower()
         optimistic_status = "off" if (force_off or op_now == "off") else "auto"
-        for ctrl_circuit in CONTROLLER_CIRCUITS:
+        for ctrl_circuit in self._controller_state_targets:
             self._apply_optimistic_update(ctrl_circuit, status_msg, optimistic_status)
             self._async_notify_message_listeners(ctrl_circuit, status_msg)
         self._schedule_confirmation_get(
@@ -3934,7 +4009,7 @@ class SaunierGeniaCoordinator:
         active_zones = getattr(self, "heating_circuits", 1)
         for zone in range(1, active_zones + 1):
             status_msg = f"Z{zone}Status"
-            for ctrl_circuit in CONTROLLER_CIRCUITS:
+            for ctrl_circuit in self._controller_state_targets:
                 self._apply_optimistic_update(ctrl_circuit, status_msg, "holidayaway")
                 self._async_notify_message_listeners(ctrl_circuit, status_msg)
             self._schedule_confirmation_get(
@@ -3945,7 +4020,7 @@ class SaunierGeniaCoordinator:
                 f"Z{zone}ActualRoomTempDesired",
                 key_circuit=CIRCUIT_BASS3.lower(),
             )
-        for ctrl_circuit in CONTROLLER_CIRCUITS:
+        for ctrl_circuit in self._controller_state_targets:
             self._apply_optimistic_update(ctrl_circuit, "HwcStatus", "holidayaway")
             self._async_notify_message_listeners(ctrl_circuit, "HwcStatus")
         self._schedule_confirmation_get(
@@ -3959,7 +4034,7 @@ class SaunierGeniaCoordinator:
         if hwc_now == expected_status.lower():
             hwc_op = (self.get_str(CIRCUIT_BASS3, "HwcOpMode", "value") or "").lower()
             optimistic_hwc = "off" if hwc_op == "off" else "auto"
-            for ctrl_circuit in CONTROLLER_CIRCUITS:
+            for ctrl_circuit in self._controller_state_targets:
                 self._apply_optimistic_update(ctrl_circuit, "HwcStatus", optimistic_hwc)
                 self._async_notify_message_listeners(ctrl_circuit, "HwcStatus")
         self._schedule_confirmation_get(
@@ -3975,7 +4050,7 @@ class SaunierGeniaCoordinator:
             start_date, end_date, dt_util.now().date()
         )
         optimistic_val = "on" if released else "off"
-        for ctrl_circuit in CONTROLLER_CIRCUITS:
+        for ctrl_circuit in self._controller_state_targets:
             self._apply_optimistic_update(
                 ctrl_circuit, "CoolingReleaseStatus", optimistic_val
             )
@@ -4035,7 +4110,7 @@ class SaunierGeniaCoordinator:
         if not short_day:
             return
         msg_name = f"{prefix}_Slots"
-        for circuit in CONTROLLER_CIRCUITS:
+        for circuit in self._controller_state_targets:
             state_key = (circuit, msg_name)
             existing = dict(self._state.get(state_key, {}))
             existing[short_day] = count
@@ -4049,7 +4124,7 @@ class SaunierGeniaCoordinator:
         if not short_day:
             return
         msg_name = f"{prefix}_Slots"
-        for circuit in CONTROLLER_CIRCUITS:
+        for circuit in self._controller_state_targets:
             state_key = (circuit, msg_name)
             if state_key in self._state:
                 existing = dict(self._state[state_key])
@@ -4332,6 +4407,12 @@ class SaunierGeniaCoordinator:
         """Start background task to hydrate missing messages after retained wait."""
         self._hydration_timer_unsub = None
         self._initial_hydration_started = True
+        base_hydration: list[tuple[str, str]] = [
+            *self._controller_profile.controller_hydration_messages(
+                self.heating_circuits
+            ),
+            *((c, m) for c, m in ESSENTIAL_HYDRATION_MESSAGES if c != CIRCUIT_BASS3),
+        ]
         if self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
             excluded_hmu = HMUX0_EXCLUSIVE_MESSAGES | (
                 frozenset()
@@ -4340,7 +4421,7 @@ class SaunierGeniaCoordinator:
             )
             missing: list[tuple[str, str]] = [
                 (circuit, message)
-                for circuit, message in ESSENTIAL_HYDRATION_MESSAGES
+                for circuit, message in base_hydration
                 if not (circuit in OUTDOOR_CIRCUITS and message in excluded_hmu)
                 and not (
                     circuit in OUTDOOR_CIRCUITS
@@ -4382,7 +4463,7 @@ class SaunierGeniaCoordinator:
         else:
             missing = [
                 (circuit, message)
-                for circuit, message in ESSENTIAL_HYDRATION_MESSAGES
+                for circuit, message in base_hydration
                 if not self.has_message(circuit, message)
             ]
         if self.has_wireless_room_unit and not self.has_message(
@@ -4400,24 +4481,34 @@ class SaunierGeniaCoordinator:
                 if not self.has_message(vr71_circuit, vr71_msg):
                     missing.append((vr71_circuit, vr71_msg))
 
-        for zone_num in range(2, self.heating_circuits + 1):
-            for z_circuit, z_msg in build_zone_hydration_messages(zone_num):
-                if (
-                    not self.has_message(z_circuit, z_msg)
-                    and (z_circuit, z_msg) not in missing
-                ):
-                    missing.append((z_circuit, z_msg))
+        for item in self._controller_profile.timer_hydration_messages(
+            self.heating_circuits
+        ):
+            if item not in missing and not self.has_message(item[0], item[1]):
+                missing.append(item)
 
         for item in self._collect_active_timer_slot_messages(only_if_missing=True):
             if item not in missing:
                 missing.append(item)
 
         for item in self._optional_poll_counts:
-            if item not in missing and not self.has_message(item[0], item[1]):
+            if (
+                item not in missing
+                and not self._is_unsupported_optional_controller_message(
+                    item[0], item[1]
+                )
+                and not self.has_message(item[0], item[1])
+            ):
                 missing.append(item)
 
         for item in self._optional_live_poll_counts:
-            if item not in missing and not self.has_message(item[0], item[1]):
+            if (
+                item not in missing
+                and not self._is_unsupported_optional_controller_message(
+                    item[0], item[1]
+                )
+                and not self.has_message(item[0], item[1])
+            ):
                 missing.append(item)
 
         if not missing:
@@ -4441,6 +4532,8 @@ class SaunierGeniaCoordinator:
         self, *, only_if_missing: bool
     ) -> list[tuple[str, str]]:
         """Build daily weekly-timer slot /get targets from known <prefix>_Slots counts."""
+        if self._controller_profile.is_vrc700:
+            return []
         slot_targets: list[tuple[str, str]] = []
         for prefix in TIMER_CIRCUIT_PREFIXES.values():
             if prefix.startswith("Z2") and self.heating_circuits < 2:
@@ -4677,13 +4770,14 @@ class SaunierGeniaCoordinator:
         else:
             core_messages = list(
                 dict.fromkeys(
-                    [*FALLBACK_FAST_BASS3_MESSAGES, *fallback_energy_messages]
+                    [
+                        *self._controller_profile.controller_fallback_fast_messages(
+                            self.heating_circuits
+                        ),
+                        *fallback_energy_messages,
+                    ]
                 )
             )
-            for zone_num in range(2, self.heating_circuits + 1):
-                for item in build_zone_fallback_fast_messages(zone_num):
-                    if item not in core_messages:
-                        core_messages.append(item)
             if self.has_vr70:
                 core_messages.append((CIRCUIT_VR70, "SensorData"))
             elif self.has_vr71:
@@ -4748,19 +4842,20 @@ class SaunierGeniaCoordinator:
             slow_messages = list(
                 dict.fromkeys(
                     [
-                        *FALLBACK_SLOW_BASS3_MESSAGES,
+                        *self._controller_profile.controller_fallback_slow_messages(
+                            self.heating_circuits
+                        ),
                         *slow_outdoor,
                         *FALLBACK_SLOW_VWZIO_MESSAGES,
+                        *self._controller_profile.timer_hydration_messages(
+                            self.heating_circuits
+                        ),
                         *self._collect_active_timer_slot_messages(
                             only_if_missing=False
                         ),
                     ]
                 )
             )
-            for zone_num in range(2, self.heating_circuits + 1):
-                for item in build_zone_fallback_slow_messages(zone_num):
-                    if item not in slow_messages:
-                        slow_messages.append(item)
             if self.has_vr70:
                 slow_messages.append((CIRCUIT_VR70, "Currenterror"))
             elif self.has_vr71:
@@ -4776,10 +4871,25 @@ class SaunierGeniaCoordinator:
             return
         self._hydration_task = self.hass.async_create_background_task(
             self._async_force_poll_queue(
-                slow_messages, expand_timer_slots=not supplementary_gateway_mode
+                slow_messages,
+                expand_timer_slots=not supplementary_gateway_mode
+                and not self._controller_profile.is_vrc700,
             ),
             name=f"{self.entry.domain}_fallback_slow_poll",
         )
+
+    def _is_unsupported_optional_controller_message(
+        self, circuit: str, message: str
+    ) -> bool:
+        """Return True when an optional controller register is not supported on this controller profile."""
+        if circuit.lower() not in self._controller_state_targets:
+            return False
+        supported = (
+            self._controller_profile.optional_controller_energy_messages
+            | self._controller_profile.optional_controller_slow_messages
+            | self._controller_profile.optional_controller_live_messages
+        )
+        return message not in supported
 
     def _is_unsupported_optional_outdoor_message(
         self, circuit: str, message: str
@@ -4815,6 +4925,7 @@ class SaunierGeniaCoordinator:
             self._initial_hydration_started
             and not self._unloaded
             and not self._is_unsupported_optional_outdoor_message(circuit, message)
+            and not self._is_unsupported_optional_controller_message(circuit, message)
             and not self.has_message(circuit, message)
             and self.is_ebus_operational
         ):
@@ -4856,6 +4967,9 @@ class SaunierGeniaCoordinator:
                 (circuit, message)
                 for circuit, message in self._optional_poll_counts
                 if not self._is_unsupported_optional_outdoor_message(circuit, message)
+                and not self._is_unsupported_optional_controller_message(
+                    circuit, message
+                )
             ],
             OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
         )
@@ -4898,6 +5012,7 @@ class SaunierGeniaCoordinator:
             self._initial_hydration_started
             and not self._unloaded
             and not is_unsupported_hmux0_msg
+            and not self._is_unsupported_optional_controller_message(circuit, message)
             and not self.has_message(circuit, message)
             and self.is_ebus_operational
         ):
@@ -4938,6 +5053,8 @@ class SaunierGeniaCoordinator:
         now = time.time()
         stale_messages: list[tuple[str, str]] = []
         for circuit, message in self._optional_live_poll_counts:
+            if self._is_unsupported_optional_controller_message(circuit, message):
+                continue
             if (
                 circuit in OUTDOOR_CIRCUITS
                 and (
@@ -4969,7 +5086,7 @@ class SaunierGeniaCoordinator:
     def _unsupported_msg_key(circuit: str, message: str) -> tuple[str, str]:
         """Normalize (circuit, message) key for unsupported-register poll suppression."""
         c_low = circuit.lower()
-        if c_low in CONTROLLER_CIRCUITS:
+        if c_low in ALL_CONTROLLER_CIRCUITS:
             c_norm = CIRCUIT_BASS3
         elif c_low in (CIRCUIT_HMU, CIRCUIT_HMU00):
             c_norm = CIRCUIT_HMU
@@ -5221,22 +5338,71 @@ class SaunierGeniaCoordinator:
                     self._missing_controller_registers.discard("vr_71_sensordata1")
 
         if has_ctrl_csv:
-            ctrl_resp = await _tcp_find("Hc3CircuitType")
-            if self._is_missing_element_err(ctrl_resp):
-                self._missing_controller_registers.add("hc3circuittype")
-                self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
-            elif vr71_ok and ctrl_resp is not None and not ctrl_resp.startswith("ERR:"):
-                self._missing_controller_registers.clear()
-                for c in CONTROLLER_CIRCUITS:
-                    self._state.pop((c, "Z1HolidayTemp"), None)
-                    self._state.pop((c, "z1holidaytemp"), None)
-                    self._state.pop((c, "Z1DayTemp"), None)
-                    self._state.pop((c, "z1daytemp"), None)
-                    self._canonical_names.pop((c, "z1holidaytemp"), None)
-                    self._canonical_names.pop((c, "z1daytemp"), None)
-                self._async_set_repair_issue(
-                    ISSUE_OUTDATED_CONTROLLER_CSV, active=False
-                )
+            if not self._controller_profile.is_vrc700:
+                ctrl_resp = await _tcp_find("Hc3CircuitType")
+                if self._is_missing_element_err(ctrl_resp):
+                    self._missing_controller_registers.add("hc3circuittype")
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                    )
+                elif (
+                    vr71_ok
+                    and ctrl_resp is not None
+                    and not ctrl_resp.startswith("ERR:")
+                ):
+                    self._missing_controller_registers.clear()
+                    for c in self.controller_circuits:
+                        self._state.pop((c, "Z1HolidayTemp"), None)
+                        self._state.pop((c, "z1holidaytemp"), None)
+                        self._state.pop((c, "Z1DayTemp"), None)
+                        self._state.pop((c, "z1daytemp"), None)
+                        self._canonical_names.pop((c, "z1holidaytemp"), None)
+                        self._canonical_names.pop((c, "z1daytemp"), None)
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                    )
+            else:
+                vrc700_ctrl_ok = True
+                for req_msg in self._controller_profile.tcp_required_find_messages:
+                    resp = await _tcp_find(req_msg)
+                    if self._is_missing_element_err(resp):
+                        vrc700_ctrl_ok = False
+                        self._missing_controller_registers.add(req_msg.lower())
+                    elif resp is not None and not resp.startswith("ERR:"):
+                        self._missing_controller_registers.discard(req_msg.lower())
+                    else:
+                        vrc700_ctrl_ok = False
+                for (
+                    sig_msg,
+                    expected_hex,
+                ) in self._controller_profile.tcp_required_write_signatures:
+                    defs, missing_sig = await _tcp_find_defs(sig_msg)
+                    marker = f"{sig_msg.lower()}_write_sig"
+                    has_expected_write = any(
+                        parts[0].strip().lower().startswith("w")
+                        and expected_hex.lower() in line.lower()
+                        for line in defs
+                        if len(parts := line.split(",", 3)) >= 4
+                    )
+                    if missing_sig or (defs and not has_expected_write):
+                        vrc700_ctrl_ok = False
+                        self._missing_controller_registers.add(marker)
+                    elif has_expected_write:
+                        self._missing_controller_registers.discard(marker)
+                    else:
+                        vrc700_ctrl_ok = False
+                if not vrc700_ctrl_ok and self._missing_controller_registers:
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                    )
+                elif (
+                    vrc700_ctrl_ok
+                    and vr71_ok
+                    and not self._missing_controller_registers
+                ):
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                    )
         elif check_vr71 and vr71_ok and not self._missing_controller_registers:
             self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
 
@@ -6768,7 +6934,7 @@ class SaunierGeniaCoordinator:
         active_zones = getattr(self, "heating_circuits", 1)
         for zone in range(1, active_zones + 1):
             status_msg = f"Z{zone}Status"
-            for ctrl_circuit in CONTROLLER_CIRCUITS:
+            for ctrl_circuit in self._controller_state_targets:
                 self._apply_optimistic_update(ctrl_circuit, status_msg, "ventilation")
                 self._async_notify_message_listeners(ctrl_circuit, status_msg)
             self._schedule_confirmation_get(
@@ -8030,7 +8196,7 @@ class SaunierGeniaCoordinator:
         if invalidate_cached:
             for key in list(self._state):
                 if (
-                    key[0].lower() in CONTROLLER_CIRCUITS
+                    key[0].lower() in self._controller_state_targets
                     and key[1].lower() == desired_msg_lower
                 ):
                     self._state.pop(key, None)
@@ -8639,40 +8805,80 @@ class SaunierGeniaCoordinator:
         hint_upper = f"{detected_id} {payload_hint}".upper()
         clean_id_upper = detected_id.strip().upper()
 
-        # Detect active controller circuit from address 15 scan
+        # Detect active controller circuit from address 15 scan without ever mutating
+        # the configured ControllerProfile live (cross-family mismatch raises a Repair).
         if addr_lower == "15":
-            controller_matches: tuple[tuple[str, str, str], ...] = (
-                ("CTLV3", CIRCUIT_CTLV3, "Vaillant sensoCOMFORT (CTLV3)"),
-                ("CTLV2", CIRCUIT_CTLV2, "Vaillant sensoCOMFORT (CTLV2)"),
-                ("CTLS3", CIRCUIT_CTLS3, "Saunier Duval MiPro Sense (CTLS3)"),
-                ("CTLS2", CIRCUIT_CTLS2, "Saunier Duval MiPro Sense (CTLS2)"),
-                ("BASV2", CIRCUIT_BASV2, "Vaillant sensoCOMFORT (BASV2)"),
-                ("BASV", CIRCUIT_BASV3, "Vaillant sensoCOMFORT (BASV3)"),
-                ("BASS2", CIRCUIT_BASS2, "Saunier Duval MiPro Sense (BASS2)"),
-                ("BASS", CIRCUIT_BASS3, "Saunier Duval MiPro Sense (BASS3)"),
-                ("72000", CIRCUIT_720, "Vaillant sensoCOMFORT VRC 720 (72000)"),
-            )
-            matched_ctrl: tuple[str, str] | None = None
-            for token, target_circuit, label in controller_matches:
-                if token in hint_upper:
-                    matched_ctrl = (target_circuit, label)
-                    break
-            if matched_ctrl is None and clean_id_upper == "720":
-                matched_ctrl = (
-                    CIRCUIT_720,
-                    "Vaillant sensoCOMFORT VRC 720 (720)",
-                )
+            detected_ctrl_token = clean_id_upper
+            if not detected_ctrl_token:
+                for candidate_tok in (
+                    "70000",
+                    "CTLV3",
+                    "CTLV2",
+                    "CTLS3",
+                    "CTLS2",
+                    "BASV3",
+                    "BASV2",
+                    "BASS3",
+                    "BASS2",
+                    "72000",
+                ):
+                    if candidate_tok in hint_upper:
+                        detected_ctrl_token = candidate_tok
+                        break
+
+            family_match = self._controller_profile.matches_scan_id(detected_ctrl_token)
             controller_circuit_changed = False
-            if matched_ctrl is not None:
-                target_circuit, label = matched_ctrl
-                if self._active_controller_circuit != target_circuit:
-                    _LOGGER.info(
-                        "Detected %s on eBUS address 15; setting controller circuit to %s",
-                        label,
-                        target_circuit,
+            if family_match is False:
+                _LOGGER.warning(
+                    "Detected controller '%s' on eBUS address 15, which does not match configured controller family '%s'. Use Reconfigure to switch controller family.",
+                    detected_ctrl_token,
+                    self._controller_profile.family.value,
+                )
+                self._async_set_repair_issue(
+                    ISSUE_CONTROLLER_FAMILY_MISMATCH,
+                    active=True,
+                    placeholders={
+                        "configured_family": self._controller_profile.family.value,
+                        "detected_id": detected_ctrl_token,
+                    },
+                )
+            else:
+                if family_match is True:
+                    self._async_set_repair_issue(
+                        ISSUE_CONTROLLER_FAMILY_MISMATCH, active=False
                     )
-                    self._active_controller_circuit = target_circuit
-                    controller_circuit_changed = True
+                if not self._controller_profile.is_vrc700:
+                    controller_matches: tuple[tuple[str, str, str], ...] = (
+                        ("CTLV3", CIRCUIT_CTLV3, "Vaillant sensoCOMFORT (CTLV3)"),
+                        ("CTLV2", CIRCUIT_CTLV2, "Vaillant sensoCOMFORT (CTLV2)"),
+                        ("CTLS3", CIRCUIT_CTLS3, "Saunier Duval MiPro Sense (CTLS3)"),
+                        ("CTLS2", CIRCUIT_CTLS2, "Saunier Duval MiPro Sense (CTLS2)"),
+                        ("BASV2", CIRCUIT_BASV2, "Vaillant sensoCOMFORT (BASV2)"),
+                        ("BASV", CIRCUIT_BASV3, "Vaillant sensoCOMFORT (BASV3)"),
+                        ("BASS2", CIRCUIT_BASS2, "Saunier Duval MiPro Sense (BASS2)"),
+                        ("BASS", CIRCUIT_BASS3, "Saunier Duval MiPro Sense (BASS3)"),
+                        ("72000", CIRCUIT_720, "Vaillant sensoCOMFORT VRC 720 (72000)"),
+                    )
+                    matched_ctrl: tuple[str, str] | None = None
+                    for token, target_circuit, label in controller_matches:
+                        if token in hint_upper:
+                            matched_ctrl = (target_circuit, label)
+                            break
+                    if matched_ctrl is None and clean_id_upper == "720":
+                        matched_ctrl = (
+                            CIRCUIT_720,
+                            "Vaillant sensoCOMFORT VRC 720 (720)",
+                        )
+                    if matched_ctrl is not None:
+                        target_circuit, label = matched_ctrl
+                        if self._active_controller_circuit != target_circuit:
+                            _LOGGER.info(
+                                "Detected %s on eBUS address 15; setting controller circuit to %s",
+                                label,
+                                target_circuit,
+                            )
+                            self._active_controller_circuit = target_circuit
+                            controller_circuit_changed = True
         else:
             controller_circuit_changed = False
 
@@ -8879,7 +9085,7 @@ class SaunierGeniaCoordinator:
             ):
                 kwargs["model"] = "Communication Gateway NETX2 (VR 921)"
             elif device_key == DEVICE_CLIMATE_CONTROLLER:
-                ctrl_model = format_climate_controller_model(
+                ctrl_model = self._controller_profile.format_device_model(
                     self._active_controller_circuit,
                     is_vaillant=self.manufacturer == MANUFACTURER_VAILLANT,
                 )

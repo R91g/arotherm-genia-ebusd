@@ -417,6 +417,7 @@ class TestSchemaIntegrity(unittest.TestCase):
             "BI",
             "STR",
             "TTH",
+            "TTM",
             "PIN",
             "HDA",
             "HTI",
@@ -987,6 +988,123 @@ class TestSchemaIntegrity(unittest.TestCase):
             )
             self.assertIn(",StationState,", vwz_content)
             self.assertIn(",b512,0f0613,", vwz_content)
+
+    def test_vrc700_csv_rules_and_upstream_coexistence(self) -> None:
+        """Verify 15.700.csv adheres to VRC 700 bus captures, has zero 720-only entries, and coexists with upstream."""
+        from custom_components.arotherm_genia_ebusd.controller_profiles import (
+            VRC720_ONLY_REGISTERS,
+        )
+
+        csv_path = os.path.join(
+            self.root_dir, "ebusd-configuration", "vaillant", "15.700.csv"
+        )
+        self.assertTrue(os.path.isfile(csv_path), "vaillant/15.700.csv missing")
+        with open(csv_path, "rb") as fp:
+            raw_bytes = fp.read()
+        self.assertNotIn(b"\r\n", raw_bytes, "15.700.csv must use Unix LF")
+
+        text = raw_bytes.decode("utf-8")
+        read_msgs: dict[str, tuple[str, str]] = {}
+        write_msgs: dict[str, tuple[str, str]] = {}
+        all_names: set[str] = set()
+
+        for line_no, raw_line in enumerate(text.splitlines(), start=1):
+            line = raw_line.strip()
+            if not line or line.startswith(("#", "*", "type,")):
+                continue
+            parts = next(iter(csv.reader([line])))
+            cmd_type = parts[0].strip()
+            name = parts[3].strip()
+            pbsb = parts[7].strip().lower()
+            msg_id = parts[8].strip().lower()
+
+            # Zero b555 protocol definitions allowed in 15.700.csv
+            self.assertNotEqual(
+                pbsb, "b555", f"15.700.csv:{line_no} must not contain b555 ({name})"
+            )
+            # Zero VRC 720-only registers allowed
+            self.assertNotIn(
+                name,
+                VRC720_ONLY_REGISTERS,
+                f"15.700.csv:{line_no} contains VRC 720-only register {name}",
+            )
+            # No [SW>=0417] guard on HwcLegionellaDay/Time (confirmed working on SW=0110)
+            if name in ("HwcLegionellaDay", "HwcLegionellaTime"):
+                self.assertFalse(
+                    cmd_type.startswith("["),
+                    f"15.700.csv:{line_no} must not gate {name} with firmware condition",
+                )
+
+            all_names.add(name)
+            if cmd_type.startswith("w"):
+                write_msgs[name] = (pbsb, msg_id)
+            else:
+                read_msgs[name] = (pbsb, msg_id)
+
+        # Verified write instance 0xff fixes (#29 telegram_rama1981.db)
+        self.assertEqual(write_msgs.get("HwcSFMode"), ("b524", "020101ff0d00"))
+        for idx, day in enumerate(
+            (
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday",
+            )
+        ):
+            self.assertEqual(
+                write_msgs.get(f"HwcTimer_{day}"),
+                ("b524", f"0401ff010{idx}"),
+            )
+
+        # Verified VRC 700 additions & upstream coexistence
+        self.assertEqual(read_msgs.get("RoomHumidity"), ("b524", "060009010700"))
+        self.assertEqual(
+            read_msgs.get("SystemOperatingState"), ("b524", "020000004800")
+        )
+        self.assertEqual(read_msgs.get("GatewayLpcSignal"), ("b531", "03"))
+        for required_name in (
+            "Z1DayTemp",
+            "Z2DayTemp",
+            "Z3DayTemp",
+            "ManualCooling",
+            "HolidayStartPeriod",
+            "HolidayEndPeriod",
+            "Z1Status",
+            "Z2Status",
+            "Z3Status",
+            "Z1CoolingTempDesired",
+            "Z2CoolingTempDesired",
+            "Z3CoolingTempDesired",
+            "Z1TimeSlotActive",
+            "Z2TimeSlotActive",
+            "Z3TimeSlotActive",
+            "Z1CoolingTimeSlotActive",
+            "Z2CoolingTimeSlotActive",
+            "Z3CoolingTimeSlotActive",
+            "Hc1CircuitType",
+            "Hc2CircuitType",
+            "Hc3CircuitType",
+            "HwcLegionellaDay",
+            "HwcLegionellaTime",
+            "Z1Timer_Monday",
+            "Z1CoolingTimer_Monday",
+            "CcTimer_Monday",
+            "NoiseReductionTimer_Monday",
+            # Upstream secondary coexistence registers
+            "BankHolidayStartPeriod",
+            "HwcHolidayStartPeriod",
+            "TariffTimer_Monday",
+            "VentilationTimer_Monday",
+            "OpModeVentilation",
+        ):
+            self.assertIn(
+                required_name,
+                all_names,
+                f"15.700.csv missing required register {required_name}",
+            )
 
 
 if __name__ == "__main__":

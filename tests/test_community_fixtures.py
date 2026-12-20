@@ -28,11 +28,15 @@ from custom_components.arotherm_genia_ebusd.const import (
     CALC_CIRCUIT,
     CALC_DELTA_T,
     CALC_THERMAL_POWER,
+    CONF_CONTROLLER_FAMILY,
+    CONF_HEATING_CIRCUITS,
     CONF_INDOOR_MODEL,
     CONF_MANUFACTURER,
+    CONF_MIXER_MODULE,
     CONF_MQTT_PREFIX,
     CONF_OUTDOOR_MODEL,
     CONTROLLER_CIRCUITS,
+    DEFAULT_CONTROLLER_FAMILY,
     DOMAIN,
     MESSAGE_ALIASES,
     OUTDOOR_CIRCUITS,
@@ -94,7 +98,14 @@ class TestCommunityFixtures(unittest.TestCase):
                     CONF_MANUFACTURER: data.get("manufacturer", "Saunier Duval"),
                     CONF_OUTDOOR_MODEL: data.get("outdoor_model", "GeniaAir Max 15"),
                     CONF_INDOOR_MODEL: data.get("indoor_model", "MiPro Sense"),
+                    CONF_CONTROLLER_FAMILY: data.get(
+                        "controller_family", DEFAULT_CONTROLLER_FAMILY
+                    ),
                 }
+                if "heating_circuits" in data:
+                    entry.data[CONF_HEATING_CIRCUITS] = data["heating_circuits"]
+                if "mixer_module" in data:
+                    entry.data[CONF_MIXER_MODULE] = data["mixer_module"]
                 entry.options = {}
 
                 # 3. Create coordinator and hydrate _state
@@ -105,13 +116,15 @@ class TestCommunityFixtures(unittest.TestCase):
                 for circuit, messages in data["values"].items():
                     c_key = circuit.lower()
                     target_circuits = [c_key]
-                    if c_key in CONTROLLER_CIRCUITS:
-                        target_circuits = list(CONTROLLER_CIRCUITS)
+                    if c_key in coord.controller_circuits:
+                        target_circuits = list(coord._controller_state_targets)
                     elif c_key in OUTDOOR_CIRCUITS:
                         target_circuits = list(OUTDOOR_CIRCUITS)
 
                     for msg_name, payload in messages.items():
-                        alias = MESSAGE_ALIASES.get(msg_name.lower())
+                        alias = coord.controller_profile.resolve_scoped_alias(
+                            c_key, msg_name.lower()
+                        ) or MESSAGE_ALIASES.get(msg_name.lower())
                         for circ in target_circuits:
                             coord._canonical_names[(circ, msg_name.lower())] = msg_name
                             coord._state[(circ, msg_name)] = payload
@@ -467,6 +480,127 @@ class TestCommunityFixtures(unittest.TestCase):
         )
         self.assertAlmostEqual(
             SaunierGeniaSensor(coord, scop_hwc_desc).native_value, 3.1
+        )
+
+    def test_rama1981_vrc700_sw0110_vr70_2zone_fixture(self) -> None:
+        """Verify Issue #29 real VRC 700/2 (SW=0110) 2-zone + VR 70 + HMU00 SW=0902 fixture."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            CONF_HAS_MIGO_LINK,
+            CONTROLLER_FAMILY_VRC700,
+            MANUFACTURER_VAILLANT,
+            MIXER_MODULE_VR70,
+        )
+        from custom_components.arotherm_genia_ebusd.ebusd_tcp import (
+            parse_ebusd_info_hardware,
+        )
+
+        fixture_path = os.path.join(
+            self.fixtures_dir, "vaillant_vrc700_sw0110_vr70_2zone.json"
+        )
+        with open(fixture_path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+
+        hw = parse_ebusd_info_hardware(
+            ["signal: acquired", *data["ebusd_info"]], ("127.0.0.1", 8888)
+        )
+        self.assertEqual(hw.controller_family, CONTROLLER_FAMILY_VRC700)
+        self.assertTrue(hw.has_vr70)
+        self.assertTrue(hw.has_migo_link)
+        self.assertEqual(hw.mixer_module, MIXER_MODULE_VR70)
+
+        entry = MagicMock()
+        entry.entry_id = data["entry_id"]
+        entry.data = {
+            CONF_MQTT_PREFIX: "ebusd",
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: data["outdoor_model"],
+            CONF_INDOOR_MODEL: data["indoor_model"],
+            CONF_CONTROLLER_FAMILY: CONTROLLER_FAMILY_VRC700,
+            CONF_HEATING_CIRCUITS: 2,
+            CONF_MIXER_MODULE: MIXER_MODULE_VR70,
+            CONF_HAS_MIGO_LINK: True,
+        }
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+        self.assertTrue(coord.controller_profile.is_vrc700)
+        self.assertEqual(coord.active_controller_circuit, "700")
+        self.assertEqual(coord.resolve_circuit(CIRCUIT_BASS3), "700")
+
+        for msg_name, payload in data["values"]["700"].items():
+            mqtt_msg = MagicMock()
+            mqtt_msg.topic = f"ebusd/700/{msg_name}"
+            mqtt_msg.payload = json.dumps(payload)
+            mqtt_msg.retain = False
+            coord._async_on_mqtt_message(mqtt_msg)
+
+        # Scoped alias 700/RoomHumidity -> Z1RoomHumidity works cleanly
+        self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z1RoomHumidity"), 46.0)
+        self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z1DayTemp"), 22.0)
+        self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z2DayTemp"), 22.0)
+        self.assertEqual(
+            coord.get_str(CIRCUIT_BASS3, "SystemOperatingState"), "heating"
+        )
+        self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z1Status"), "auto")
+        self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z2Status"), "auto")
+
+    def test_tobiaszj_vrc700_sw0615_upstream_csv_fixture(self) -> None:
+        """Verify Issue #10 real VRC 700/6 (SW=0615) 1-zone upstream 15.700.csv fixture."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            CONTROLLER_FAMILY_VRC700,
+            MANUFACTURER_VAILLANT,
+        )
+        from custom_components.arotherm_genia_ebusd.ebusd_tcp import (
+            parse_ebusd_info_hardware,
+        )
+
+        fixture_path = os.path.join(
+            self.fixtures_dir, "vaillant_vrc700_sw0615_hmu00_1zone_upstream_csv.json"
+        )
+        with open(fixture_path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+
+        hw = parse_ebusd_info_hardware(
+            ["signal: acquired", *data["ebusd_info"]], ("127.0.0.1", 8888)
+        )
+        self.assertEqual(hw.controller_family, CONTROLLER_FAMILY_VRC700)
+        self.assertTrue(hw.has_migo_link)
+        self.assertFalse(hw.has_vr70)
+
+        entry = MagicMock()
+        entry.entry_id = data["entry_id"]
+        entry.data = {
+            CONF_MQTT_PREFIX: "ebusd",
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: data["outdoor_model"],
+            CONF_INDOOR_MODEL: data["indoor_model"],
+            CONF_CONTROLLER_FAMILY: CONTROLLER_FAMILY_VRC700,
+            CONF_HEATING_CIRCUITS: 1,
+        }
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+        for msg_name, payload in data["values"]["700"].items():
+            mqtt_msg = MagicMock()
+            mqtt_msg.topic = f"ebusd/700/{msg_name}"
+            mqtt_msg.payload = json.dumps(payload)
+            mqtt_msg.retain = False
+            coord._async_on_mqtt_message(mqtt_msg)
+
+        self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z1DayTemp"), 22.0)
+        self.assertEqual(coord.get_float(CIRCUIT_BASS3, "WaterPressure", "press"), 1.2)
+        self.assertEqual(
+            coord.get_message(CIRCUIT_BASS3, "Z1CoolingTimer_Monday"),
+            {
+                "0": "00:00",
+                "1": "07:00",
+                "2": "21:00",
+                "3": "-:-",
+                "4": "-:-",
+                "5": "-:-",
+            },
         )
 
 

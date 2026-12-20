@@ -22,6 +22,7 @@
         "data": {
           "outdoor_model": "Modelo de unidad exterior (Bomba de Calor)",
           "indoor_model": "Modelo de interfaz / módulo hidráulico interior",
+          "controller_family": "Familia de regulador climático (dirección eBUS 15)",
           "has_wireless_room_unit": "Termostato de ambiente inalámbrico (receptor radio 04.netx3)",
           "has_migo_link": "Pasarela oficial en nube (MiGo Link / myVAILLANT connect en eBUS f1)",
           "heating_circuits": "Circuitos / zonas de calefacción activos",
@@ -55,6 +56,7 @@
         "data": {
           "outdoor_model": "Modelo de unidad exterior (Bomba de Calor)",
           "indoor_model": "Modelo de interfaz / módulo hidráulico interior",
+          "controller_family": "Familia de regulador climático (dirección eBUS 15)",
           "has_wireless_room_unit": "Termostato de ambiente inalámbrico (receptor radio 04.netx3)",
           "has_migo_link": "Pasarela oficial en nube (MiGo Link / myVAILLANT connect en eBUS f1)",
           "heating_circuits": "Circuitos / zonas de calefacción activos",
@@ -146,7 +148,7 @@
     },
     "outdated_controller_csv": {
       "title": "Archivo de mando CSV desactualizado en eBUSd",
-      "description": "Tu instancia de `ebusd` está usando una versión antigua de `vaillant/15.*.csv` (`15.720`, `15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`) o `vaillant/26.vr_71.csv` (faltan mejoras recientes como registros multi-zona `Hc2`/`Hc3` y `Z2`/`Z3`, `26.vr_71.csv` `SensorData1`/`SensorData2` o horarios de 12 franjas). Actualiza `ebusd-configuration/vaillant/*.csv` en tu carpeta de configuración de `ebusd` y recarga/reinicia `ebusd`. Este aviso desaparecerá automáticamente al cargar los archivos actualizados.\n\nComando rápido de instalación/actualización (desde Terminal & SSH o tu host de eBUSd):\n`{install_cmd}`"
+      "description": "Tu instancia de `ebusd` está usando una versión antigua de `vaillant/15.*.csv` (`15.700`, `15.720`, `15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`) o `vaillant/26.vr_71.csv` (faltan mejoras recientes como registros multi-zona `Hc2`/`Hc3` y `Z2`/`Z3`, `26.vr_71.csv` `SensorData1`/`SensorData2` o horarios de 12 franjas). Actualiza `ebusd-configuration/vaillant/*.csv` en tu carpeta de configuración de `ebusd` y recarga/reinicia `ebusd`. Este aviso desaparecerá automáticamente al cargar los archivos actualizados.\n\nComando rápido de instalación/actualización (desde Terminal & SSH o tu host de eBUSd):\n`{install_cmd}`"
     },
     "outdated_vwzio_csv": {
       "title": "Archivo 76.vwzio.csv / 76.vwzio.HW0504.csv / 76.vwz.csv desactualizado en eBUSd",
@@ -154,7 +156,7 @@
     },
     "missing_custom_csv": {
       "title": "Archivos CSV no cargados o escaneo incompleto en eBUSd",
-      "description": "Tu instancia de `ebusd` recibe señal del bus eBUS, pero uno o varios circuitos CSV necesarios (`08.hmux0.csv`/`08.hmu.HW5103.csv`, `15.bass3`/`15.bass2`/`15.basv3`/`15.basv2`/`15.ctlv2`/`15.ctlv3`/`15.ctls2`/`15.ctls3.csv` o `76.vwzio.csv`/`76.vwzio.HW0504.csv`/`76.vwz.csv`) no se han cargado correctamente o han sufrido un timeout durante el escaneo inicial (`scan config ERR: read timeout`). Verifica que `broadcast.csv` y `vaillant/*.csv` de `ebusd-configuration/` estén en tu carpeta `--configpath` y reinicia `ebusd`. Este aviso desaparecerá automáticamente en cuanto los tres circuitos reporten telemetría.\n\nComando rápido de instalación/actualización (ejecutar desde Terminal & SSH o tu host de eBUSd):\n`{install_cmd}`"
+      "description": "Tu instancia de `ebusd` recibe señal del bus eBUS, pero uno o varios circuitos CSV necesarios (`08.hmux0.csv`/`08.hmu.HW5103.csv`, `15.700`/`15.bass3`/`15.bass2`/`15.basv3`/`15.basv2`/`15.ctlv2`/`15.ctlv3`/`15.ctls2`/`15.ctls3.csv` o `76.vwzio.csv`/`76.vwzio.HW0504.csv`/`76.vwz.csv`) no se han cargado correctamente o han sufrido un timeout durante el escaneo inicial (`scan config ERR: read timeout`). Verifica que `broadcast.csv` y `vaillant/*.csv` de `ebusd-configuration/` estén en tu carpeta `--configpath` y reinicia `ebusd`. Este aviso desaparecerá automáticamente en cuanto los tres circuitos reporten telemetría.\n\nComando rápido de instalación/actualización (ejecutar desde Terminal & SSH o tu host de eBUSd):\n`{install_cmd}`"
     },
     "no_ebusd_mqtt_traffic": {
       "title": "No se recibe tráfico MQTT en el prefijo {mqtt_prefix}",
@@ -171,6 +173,10 @@
     "ebusd_external_sweep": {
       "title": "Detectado barrido externo en eBUSd ({source})",
       "description": "Se ha detectado un barrido de sondeo externo (`{source}`) consultando registros `r;u` que esta integración no utiliza ({registers}). En el Add-on eBUSd de Home Assistant (LukasGrebe/ha-addons), esto ocurre cuando está activado **\"Seed HA MQTT integration config (only needed once)\"** (`seed_mqtt_cfg: true`), que inyecta `mqtt-hassio.cfg` con `filter-seen = 5` y barre todo el bus periódicamente; también puede deberse a un cliente o script externo enviando `/get` por MQTT. Además de saturar el bus, sondear definiciones no pasivas en CSV antiguos puede provocar acciones no deseadas en los módulos hidráulicos. Por favor: (1) Desactiva **Seed HA MQTT integration config** (`seed_mqtt_cfg: false`) en **Ajustes → Complementos → eBUSd → Configuración**, (2) Mantén `--mqttjson` en `commandline_options` y detén cualquier poller externo, y (3) Reinicia eBUSd. Este aviso desaparecerá automáticamente cuando cesen los barridos."
+    },
+    "controller_family_mismatch": {
+      "title": "Familia de regulador climático no coincidente ({detected_id})",
+      "description": "La integración está configurada para la familia de regulador `{configured_family}`, pero la dirección eBUS `15` ha reportado el ID de hardware `{detected_id}`. La integración nunca cambia de familia automáticamente para proteger tus entidades y el tráfico del bus. Abre **Ajustes → Dispositivos y servicios → aroTHERM & GeniaAir (eBUS) → Reconfigurar** y selecciona la familia de regulador correcta."
     }
   },
   "entity": {
@@ -1951,6 +1957,18 @@
         "none": "Ninguno",
         "vr_70": "VR 70 / FM3 / RED-3 (hasta 2 circuitos, 52.vr_70)",
         "vr_71": "VR 71 / FM5 / RED-5 (hasta 3 circuitos, 26.vr_71)"
+      }
+    },
+    "controller_family_vaillant": {
+      "options": {
+        "vrc720": "sensoCOMFORT VRC 720 (720 / BASV / CTLV)",
+        "vrc700": "multiMATIC VRC 700 (70000 / 15.700)"
+      }
+    },
+    "controller_family_saunier": {
+      "options": {
+        "vrc720": "MiPro Sense (BASS / CTLS / 720)",
+        "vrc700": "MiPro (VRC 700 / 70000 / 15.700)"
       }
     }
   }

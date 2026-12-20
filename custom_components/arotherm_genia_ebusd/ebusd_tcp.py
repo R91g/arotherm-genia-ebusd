@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .const import (
+    CONTROLLER_FAMILY_VRC700,
+    CONTROLLER_FAMILY_VRC720,
     DEFAULT_EBUSD_TCP_PORT,
     MANUFACTURER_SAUNIER_DUVAL,
     MANUFACTURER_VAILLANT,
@@ -438,6 +440,7 @@ class EbusdBusHardware:
     mixer_module: str | None = None
     heating_circuits: int | None = None
     manufacturer: str | None = None
+    controller_family: str | None = None
 
 
 def parse_ebusd_info_hardware(
@@ -512,11 +515,27 @@ def parse_ebusd_info_hardware(
         mixer_module = MIXER_MODULE_NONE
 
     manufacturer: str | None = None
-    ctrl_id = scanned_devices.get("15", ("", ""))[0]
+    controller_family: str | None = None
+    ctrl_id, ctrl_csv = scanned_devices.get("15", ("", ""))
     if ctrl_id in ("BASS3", "BASS2", "CTLS2", "CTLS3"):
         manufacturer = MANUFACTURER_SAUNIER_DUVAL
+        controller_family = CONTROLLER_FAMILY_VRC720
     elif ctrl_id in ("BASV3", "BASV2", "CTLV2", "CTLV3", "72000", "720"):
         manufacturer = MANUFACTURER_VAILLANT
+        controller_family = CONTROLLER_FAMILY_VRC720
+    elif ctrl_id.startswith("700") or "15.700" in ctrl_csv:
+        controller_family = CONTROLLER_FAMILY_VRC700
+    elif any(
+        marker in ctrl_csv
+        for marker in (
+            "15.720",
+            "15.bass",
+            "15.basv",
+            "15.ctls",
+            "15.ctlv",
+        )
+    ):
+        controller_family = CONTROLLER_FAMILY_VRC720
 
     return EbusdBusHardware(
         endpoint=endpoint,
@@ -526,6 +545,7 @@ def parse_ebusd_info_hardware(
         has_vr71=has_vr71,
         mixer_module=mixer_module,
         manufacturer=manufacturer,
+        controller_family=controller_family,
     )
 
 
@@ -642,7 +662,10 @@ async def async_probe_ebusd_bus_hardware(
             if is_ebusd:
                 detected = parse_ebusd_info_hardware(lines, (cand_host, cand_port))
                 detected_circuits: int | None = None
-                if detected.manufacturer is not None:
+                if (
+                    detected.manufacturer is not None
+                    or detected.controller_family is not None
+                ):
                     detected_circuits = await _async_probe_active_heating_circuits(
                         reader, writer, timeout
                     )
@@ -656,12 +679,14 @@ async def async_probe_ebusd_bus_hardware(
                         mixer_module=detected.mixer_module,
                         heating_circuits=detected_circuits,
                         manufacturer=detected.manufacturer,
+                        controller_family=detected.controller_family,
                     )
                 _LOGGER.info(
-                    "Auto-detected eBUSd hardware at %s:%s (manufacturer=%s, gateway=%s, wireless=%s, mixer=%s, circuits=%s)",
+                    "Auto-detected eBUSd hardware at %s:%s (manufacturer=%s, controller=%s, gateway=%s, wireless=%s, mixer=%s, circuits=%s)",
                     cand_host,
                     cand_port,
                     detected.manufacturer,
+                    detected.controller_family,
                     detected.has_migo_link,
                     detected.has_wireless_room_unit,
                     detected.mixer_module,

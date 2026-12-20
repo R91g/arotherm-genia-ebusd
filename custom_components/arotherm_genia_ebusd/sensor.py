@@ -232,7 +232,14 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
         elif description.key == "hmu_current_error":
             subs.extend([(c, "Currenterror") for c in OUTDOOR_CIRCUITS])
         elif description.key == "controller_current_error":
-            subs.extend([(c, "Currenterror") for c in CONTROLLER_CIRCUITS])
+            subs.extend(
+                [
+                    (c, "Currenterror")
+                    for c in getattr(
+                        coordinator, "controller_circuits", CONTROLLER_CIRCUITS
+                    )
+                ]
+            )
         elif description.key == "energy_thermal_hc":
             subs.extend(
                 [
@@ -321,16 +328,29 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
         await super().async_added_to_hass()
         desc = self.entity_description
         if desc.circuit == CIRCUIT_BASS3:
-            if (
-                desc.message in OPTIONAL_CONTROLLER_ENERGY_MESSAGES
-                or desc.message in OPTIONAL_CONTROLLER_SLOW_MESSAGES
-            ):
+            profile = getattr(self.coordinator, "controller_profile", None)
+            energy_msgs = (
+                profile.optional_controller_energy_messages
+                if profile is not None
+                else OPTIONAL_CONTROLLER_ENERGY_MESSAGES
+            )
+            slow_msgs = (
+                profile.optional_controller_slow_messages
+                if profile is not None
+                else OPTIONAL_CONTROLLER_SLOW_MESSAGES
+            )
+            live_msgs = (
+                profile.optional_controller_live_messages
+                if profile is not None
+                else OPTIONAL_CONTROLLER_LIVE_MESSAGES
+            )
+            if desc.message in energy_msgs or desc.message in slow_msgs:
                 self.async_on_remove(
                     self.coordinator.async_register_optional_poll(
                         desc.circuit, desc.message
                     )
                 )
-            elif desc.message in OPTIONAL_CONTROLLER_LIVE_MESSAGES:
+            elif desc.message in live_msgs:
                 self.async_on_remove(
                     self.coordinator.async_register_optional_live_poll(
                         desc.circuit, desc.message

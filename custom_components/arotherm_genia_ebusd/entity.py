@@ -19,8 +19,8 @@ from .const import (
     INDOOR_MODEL_SPECS,
     MANUFACTURER_VAILLANT,
     OUTDOOR_MODEL_SPECS,
-    format_climate_controller_model,
 )
+from .controller_profiles import get_controller_profile_from_data
 from .coordinator import SaunierGeniaCoordinator
 
 
@@ -103,13 +103,12 @@ def build_device_info(
         )
 
     if device_key == DEVICE_CLIMATE_CONTROLLER:
-        controller_name = (
-            "sensoCOMFORT (Climate Controller)"
-            if is_vaillant
-            else "MiPro Sense (Climate Controller)"
-        )
+        profile = getattr(coordinator, "controller_profile", None)
+        if profile is None:
+            profile = get_controller_profile_from_data(coordinator.entry.data)
+        controller_name = profile.format_device_name(is_vaillant=is_vaillant)
         active_circuit = getattr(coordinator, "active_controller_circuit", None)
-        controller_model = format_climate_controller_model(
+        controller_model = profile.format_device_model(
             active_circuit, is_vaillant=is_vaillant
         )
         info_kwargs: dict[str, Any] = {

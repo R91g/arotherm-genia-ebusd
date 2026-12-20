@@ -799,7 +799,14 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
         elif description.key == "active_fault":
             subs.extend([(c, "Currenterror") for c in OUTDOOR_CIRCUITS])
             subs.extend([(c, "HMUStatusCode") for c in OUTDOOR_CIRCUITS])
-            subs.extend([(c, "Currenterror") for c in CONTROLLER_CIRCUITS])
+            subs.extend(
+                [
+                    (c, "Currenterror")
+                    for c in getattr(
+                        coordinator, "controller_circuits", CONTROLLER_CIRCUITS
+                    )
+                ]
+            )
             subs.append((CIRCUIT_VWZIO, "Currenterror"))
             subs.append((CIRCUIT_VR70, "Currenterror"))
             subs.append((CIRCUIT_VR71, "Currenterror"))
@@ -810,7 +817,14 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
             subs.extend([(c, "Currenterror") for c in OUTDOOR_CIRCUITS])
             subs.extend([(c, "HMUStatusCode") for c in OUTDOOR_CIRCUITS])
             subs.extend([(c, "FlowPressure") for c in OUTDOOR_CIRCUITS])
-            subs.extend([(c, "Currenterror") for c in CONTROLLER_CIRCUITS])
+            subs.extend(
+                [
+                    (c, "Currenterror")
+                    for c in getattr(
+                        coordinator, "controller_circuits", CONTROLLER_CIRCUITS
+                    )
+                ]
+            )
             subs.append((CIRCUIT_VWZIO, "Currenterror"))
             subs.append((CIRCUIT_VR70, "Currenterror"))
             subs.append((CIRCUIT_VR71, "Currenterror"))

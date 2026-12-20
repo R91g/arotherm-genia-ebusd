@@ -179,6 +179,15 @@ DEFAULT_INDOOR_MODEL_SAUNIER = "HPIM 7 230V"
 DEFAULT_INDOOR_MODEL_VAILLANT = "VWZ MEH 97/7"
 DEFAULT_INDOOR_MODEL = DEFAULT_INDOOR_MODEL_SAUNIER
 
+CONF_CONTROLLER_FAMILY = "controller_family"
+CONTROLLER_FAMILY_VRC720 = "vrc720"
+CONTROLLER_FAMILY_VRC700 = "vrc700"
+CONTROLLER_FAMILIES: list[str] = [
+    CONTROLLER_FAMILY_VRC720,
+    CONTROLLER_FAMILY_VRC700,
+]
+DEFAULT_CONTROLLER_FAMILY = CONTROLLER_FAMILY_VRC720
+
 INDOOR_MODELS_SAUNIER: list[str] = [
     "HPIM 7 230V",
     "GeniaSet FEW/FIW 200-7",
@@ -267,6 +276,14 @@ def resolve_mixer_module(data: Mapping[str, Any]) -> str:
     return MIXER_MODULE_NONE
 
 
+def resolve_controller_family(data: Mapping[str, Any]) -> str:
+    """Resolve configured controller family ('vrc720' or 'vrc700') with backwards-compatible default."""
+    raw = data.get(CONF_CONTROLLER_FAMILY)
+    if isinstance(raw, str) and raw in CONTROLLER_FAMILIES:
+        return raw
+    return DEFAULT_CONTROLLER_FAMILY
+
+
 def resolve_heating_circuits(data: Mapping[str, Any]) -> int:
     """Resolve configured number of active heating circuits (1..3)."""
     raw = data.get(CONF_HEATING_CIRCUITS, DEFAULT_HEATING_CIRCUITS)
@@ -322,6 +339,7 @@ CIRCUIT_HMUX0 = "hmux0"
 CIRCUIT_HMU = "hmu"
 CIRCUIT_HMU00 = "hmu00"
 OUTDOOR_CIRCUITS: tuple[str, ...] = (CIRCUIT_HMUX0, CIRCUIT_HMU, CIRCUIT_HMU00)
+CIRCUIT_700 = "700"
 CIRCUIT_720 = "720"
 CIRCUIT_BASS2 = "bass2"
 CIRCUIT_BASS3 = "bass3"
@@ -342,6 +360,8 @@ CONTROLLER_CIRCUITS: tuple[str, ...] = (
     CIRCUIT_CTLS3,
     CIRCUIT_720,
 )
+VRC700_CONTROLLER_CIRCUITS: tuple[str, ...] = (CIRCUIT_700,)
+ALL_CONTROLLER_CIRCUITS: tuple[str, ...] = (*CONTROLLER_CIRCUITS, CIRCUIT_700)
 # Controllers whose b5 55 schedule firmware enforces 10-minute time increments
 TEN_MINUTE_STEP_CONTROLLER_CIRCUITS: frozenset[str] = frozenset(
     {CIRCUIT_720, CIRCUIT_CTLV2, CIRCUIT_CTLS2, CIRCUIT_BASS2, CIRCUIT_BASV2}
@@ -899,6 +919,8 @@ def format_climate_controller_model(
     active_circuit: str | None, *, is_vaillant: bool
 ) -> str:
     """Return the Device Registry model label for the detected climate controller circuit."""
+    if active_circuit == CIRCUIT_700:
+        return "multiMATIC VRC 700 (70000)" if is_vaillant else "MiPro (70000)"
     if active_circuit == CIRCUIT_720:
         return "sensoCOMFORT VRC 720 (72000)"
     if active_circuit in (CIRCUIT_CTLV2, CIRCUIT_CTLV3):
@@ -1440,6 +1462,7 @@ ISSUE_NO_EBUSD_MQTT_TRAFFIC = "no_ebusd_mqtt_traffic"
 ISSUE_MQTTJSON_NOT_ENABLED = "mqttjson_not_enabled"
 ISSUE_EBUSD_SLOW_POLLING_SEED = "ebusd_slow_polling_seed"
 ISSUE_EBUSD_EXTERNAL_SWEEP = "ebusd_external_sweep"
+ISSUE_CONTROLLER_FAMILY_MISMATCH = "controller_family_mismatch"
 
 SLOW_POLLING_WARNING_THRESHOLD_SECONDS: float = (
     300.0  # 5 minutes without r1 power updates
