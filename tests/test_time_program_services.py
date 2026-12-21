@@ -1368,6 +1368,19 @@ class TestTimeProgramServices(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(len(written), 1)
 
+        # 5) Stale cache 'off' + live read timeout (unconfirmed) -> treated as null, allowed
+        written.clear()
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg("ebusd/bass3/Hc1CoolingEnabled", {"value": {"value": "off"}})
+        )
+        live_enabled = None
+        timeout_res = await registered[SERVICE_WRITE_TIME_PROGRAM]["handler"](call)
+        self.assertEqual(
+            timeout_res["days"]["monday"],
+            [{"start": "12:00", "end": "18:00", "temperature": 23.0}],
+        )
+        self.assertEqual(len(written), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
