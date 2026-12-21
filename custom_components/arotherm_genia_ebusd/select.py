@@ -8,6 +8,7 @@ from homeassistant.components.select import SelectEntity, SelectEntityDescriptio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
@@ -17,6 +18,7 @@ from .const import (
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
@@ -199,6 +201,20 @@ class SaunierGeniaSelect(SaunierGeniaEntity, SelectEntity):
             unique_id_suffix=unique_id_suffix,
         )
         self.entity_description = description
+        profile = get_coordinator_profile(coordinator)
+        options_override = profile.select_options_override(description.key)
+        if options_override is not None:
+            self._attr_options = options_override
+
+    def _effective_options(self) -> list[str]:
+        """Return active options list, preferring profile-specific _attr_options."""
+        attr_opts = getattr(self, "_attr_options", None)
+        if attr_opts is not None:
+            return list(attr_opts)
+        desc_opts = self.entity_description.options
+        if desc_opts is not None:
+            return list(desc_opts)
+        return list(getattr(self, "options", []))
 
     @property
     def current_option(self) -> str | None:
@@ -211,7 +227,7 @@ class SaunierGeniaSelect(SaunierGeniaEntity, SelectEntity):
         if val is None:
             return None
         val_lower = val.lower()
-        options = self.entity_description.options or getattr(self, "options", [])
+        options = self._effective_options()
         if options and val_lower in options:
             return val_lower
         if (
@@ -232,6 +248,11 @@ class SaunierGeniaSelect(SaunierGeniaEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Write the selected option to eBUSd."""
+        options = self._effective_options()
+        if options and option not in options:
+            raise HomeAssistantError(
+                f"Option '{option}' is not supported for {self.entity_description.key} on this controller."
+            )
         write_val = option
         if (
             self.entity_description.options_map

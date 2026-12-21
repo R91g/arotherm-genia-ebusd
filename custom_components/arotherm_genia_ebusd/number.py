@@ -784,12 +784,44 @@ class SaunierGeniaNumber(SaunierGeniaEntity, NumberEntity):
                     )
                 return
 
-        await async_write_parameter_or_raise(
-            self.coordinator,
-            self.entity_description.circuit,
-            msg_name,
-            payload_val,
+        veto_temp_zone: int | None = (
+            int(msg_name[1])
+            if msg_name
+            in (
+                "Z1QuickVetoTemp",
+                "Z2QuickVetoTemp",
+                "Z3QuickVetoTemp",
+            )
+            else None
         )
+        prev_ha_temp: float | None = None
+        if veto_temp_zone is not None and hasattr(
+            self.coordinator, "set_ha_quick_veto_target_temp_for_write"
+        ):
+            prev_ha_temp = self.coordinator.set_ha_quick_veto_target_temp_for_write(
+                veto_temp_zone, float(payload_val)
+            )
+        try:
+            await async_write_parameter_or_raise(
+                self.coordinator,
+                self.entity_description.circuit,
+                msg_name,
+                payload_val,
+            )
+        except Exception:
+            if veto_temp_zone is not None and hasattr(
+                self.coordinator, "restore_ha_quick_veto_target_temp"
+            ):
+                self.coordinator.restore_ha_quick_veto_target_temp(
+                    veto_temp_zone, prev_ha_temp
+                )
+            raise
+        if veto_temp_zone is not None and hasattr(
+            self.coordinator, "async_persist_ha_quick_veto_target_temp"
+        ):
+            await self.coordinator.async_persist_ha_quick_veto_target_temp(
+                veto_temp_zone, float(payload_val)
+            )
         if veto_dur_zone is not None:
             hv_active = (
                 await self.coordinator.async_confirm_heating_veto_active()

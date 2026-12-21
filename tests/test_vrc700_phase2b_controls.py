@@ -21,6 +21,9 @@ from homeassistant.util import dt as dt_util
 from custom_components.arotherm_genia_ebusd import (
     climate,
     number,
+    select,
+    sensor,
+    sensor_descriptions,
     switch,
     water_heater,
 )
@@ -28,6 +31,7 @@ from custom_components.arotherm_genia_ebusd import (
     datetime as dt_plat,
 )
 from custom_components.arotherm_genia_ebusd.const import (
+    CIRCUIT_BASS3,
     CONF_CONTROLLER_FAMILY,
     CONF_HAS_MIGO_LINK,
     CONF_HEATING_CIRCUITS,
@@ -36,8 +40,10 @@ from custom_components.arotherm_genia_ebusd.const import (
     CONF_MQTT_PREFIX,
     CONF_OUTDOOR_MODEL,
     CONTROLLER_FAMILY_VRC700,
+    CONTROLLER_FAMILY_VRC720,
     MANUFACTURER_VAILLANT,
     PRESET_AWAY,
+    PRESET_BOOST,
     PRESET_COMFORT,
     PRESET_MANUAL,
     PRESET_VENTILATION,
@@ -578,6 +584,486 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
                     ("ebusd/700/Z1DayTemp/set", "22.0"),
                 ],
             )
+
+    async def test_p1_cooling_quick_veto_set_temperature_updates_active_veto_on_vrc700(
+        self,
+    ) -> None:
+        """P1 regression: COOL + PRESET_BOOST temperature change on VRC 700 updates cooling veto state."""
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        coord = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord._last_telemetry_time = 1000000000.0
+        _push_700(coord, "Z1OpMode", {"value": "off"})
+        _push_700(coord, "Z1OpModeCooling", {"value": "auto"})
+        _push_700(coord, "CoolingReleaseStatus", {"value": "on"})
+        _push_700(coord, "Z1CoolingTemp", {"value": 24.0})
+        _push_700(coord, "Z1CoolingTempDesired", {"value": 24.0})
+
+        entity = climate.SaunierGeniaZone1Climate(coord)
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+        entity._async_refresh_derived_state()
+        self.assertEqual(entity._saved_cooling_target, 24.0)
+
+        published: list[tuple[str, str]] = []
+
+        async def _fake_pub(_hass: Any, topic: str, payload: str, **_kw: Any) -> None:
+            published.append((topic, payload))
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_fake_pub,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.climate.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                return_value=MagicMock(),
+            ),
+            patch.object(coord, "_async_save_cooling_veto_state", new=AsyncMock()),
+        ):
+            await entity.async_set_preset_mode(PRESET_BOOST)
+            self.assertEqual(entity.preset_mode, PRESET_BOOST)
+            self.assertEqual(entity.native_target_temperature, 22.0)
+
+            published.clear()
+            await entity.async_set_temperature(**{ATTR_TEMPERATURE: 20.5})
+            self.assertEqual(
+                published,
+                [("ebusd/700/Z1CoolingTemp/set", "20.5")],
+            )
+            self.assertEqual(coord.get_cooling_quick_veto_target_temp(1), 20.5)
+            self.assertEqual(entity.native_target_temperature, 20.5)
+            self.assertEqual(entity._saved_cooling_target, 24.0)
+
+    async def test_p1_heating_boost_set_temperature_preserves_and_persists_early_cancel(
+        self,
+    ) -> None:
+        """P1 regression: HEAT + PRESET_BOOST temp edit updates/persists ha_target_temp before MQTT echo."""
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        coord = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord._last_telemetry_time = 1000000000.0
+        _push_700(coord, "Z1OpMode", {"value": "auto"})
+        _push_700(coord, "Z1SFMode", {"value": "auto"})
+        _push_700(coord, "Z1ActualRoomTempDesired", {"value": 20.0})
+
+        entity = climate.SaunierGeniaZone1Climate(coord)
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+
+        saved_payloads: list[dict[str, Any]] = []
+
+        async def _capture_save(_store: Any, data: dict[str, Any], _label: str) -> None:
+            saved_payloads.append(dict(data))
+
+        async def _echo_pub(_hass: Any, topic: str, payload: str, **_kw: Any) -> None:
+            if topic == "ebusd/700/Z1QuickVetoTemp/set":
+                # Simulate live MQTT echo arriving before async_write_parameter returns
+                _push_700(coord, "Z1QuickVetoTemp", {"value": float(payload)})
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_echo_pub,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.climate.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                return_value=MagicMock(),
+            ),
+            patch.object(coord, "_async_save_store", side_effect=_capture_save),
+        ):
+            await coord.async_set_quick_veto(temperature=22.0, duration=2.0)
+            self.assertTrue(coord._get_hv_ha_early_cancel(1))
+            self.assertEqual(coord._get_hv_ha_target_temp(1), 22.0)
+            saved_payloads.clear()
+
+            await entity.async_set_temperature(**{ATTR_TEMPERATURE: 23.5})
+            self.assertTrue(coord._get_hv_ha_early_cancel(1))
+            self.assertEqual(coord._get_hv_ha_target_temp(1), 23.5)
+            self.assertTrue(
+                any(
+                    p.get("ha_early_cancel") is True and p.get("ha_target_temp") == 23.5
+                    for p in saved_payloads
+                )
+            )
+
+            # Rollback expected target temp if write fails
+            with (
+                patch.object(
+                    coord,
+                    "async_write_parameter",
+                    new=AsyncMock(side_effect=HomeAssistantError("bus error")),
+                ),
+                self.assertRaises(HomeAssistantError),
+            ):
+                await entity.async_set_temperature(**{ATTR_TEMPERATURE: 25.0})
+            self.assertTrue(coord._get_hv_ha_early_cancel(1))
+            self.assertEqual(coord._get_hv_ha_target_temp(1), 23.5)
+
+    async def test_p2_cooling_manual_shows_cooling_temp_and_comfort_refreshes_desired(
+        self,
+    ) -> None:
+        """P2 regression: COOL + PRESET_MANUAL reads Z{n}CoolingTemp first; COOL + COMFORT schedules desired GET."""
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        coord = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord._last_telemetry_time = 1000000000.0
+        _push_700(coord, "Z1OpMode", {"value": "off"})
+        _push_700(coord, "Z1OpModeCooling", {"value": "day"})
+        _push_700(coord, "CoolingReleaseStatus", {"value": "on"})
+        _push_700(coord, "Z1CoolingTemp", {"value": 24.0})
+        _push_700(coord, "Z1CoolingTempDesired", {"value": 24.0})
+
+        entity = climate.SaunierGeniaZone1Climate(coord)
+        entity.hass = hass
+        entity.async_write_ha_state = MagicMock()
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch.object(coord, "_schedule_confirmation_get") as sched_get,
+        ):
+            # In COOL + PRESET_MANUAL, optimistic Z1CoolingTemp=22.5 must not snap back to stale Z1CoolingTempDesired=24.0
+            await entity.async_set_temperature(**{ATTR_TEMPERATURE: 22.5})
+            self.assertEqual(entity.native_target_temperature, 22.5)
+
+            # In COOL + PRESET_COMFORT, setting Z1CoolingTemp schedules a confirmation GET for Z1CoolingTempDesired
+            _push_700(coord, "Z1OpModeCooling", {"value": "auto"})
+            sched_get.reset_mock()
+            await entity.async_set_temperature(**{ATTR_TEMPERATURE: 21.5})
+            sched_get.assert_any_call(
+                CIRCUIT_BASS3,
+                "Z1CoolingTempDesired",
+                key_circuit=CIRCUIT_BASS3.lower(),
+            )
+
+    async def test_p2_expired_offline_early_cancel_veto_restore_and_defer(self) -> None:
+        """P2 regression: expired persisted early-cancel veto cancels safely, restores off, and defers when offline."""
+        expired_ts = (dt_util.utcnow() - timedelta(minutes=10)).timestamp()
+
+        # Case A: Offline on restart -> defers; once operational with matching SFMode=veto & temp -> cancels + restores off
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        coord = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        # Offline initially (no telemetry timestamp)
+        coord._last_telemetry_time = None
+
+        published: list[tuple[str, str]] = []
+
+        async def _fake_pub(_hass: Any, topic: str, payload: str, **_kw: Any) -> None:
+            published.append((topic, payload))
+
+        persisted = {
+            "pre_opmode": "off",
+            "end_timestamp": expired_ts,
+            "ha_early_cancel": True,
+            "ha_target_temp": 22.0,
+        }
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_fake_pub,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch.object(
+                coord, "_async_load_store", new=AsyncMock(return_value=persisted)
+            ),
+            patch.object(coord, "_async_clear_store", new=AsyncMock()) as clear_mock,
+        ):
+            await coord._async_restore_persisted_heating_veto(zone=1)
+            self.assertEqual(published, [])
+            self.assertTrue(coord._get_hv_pending_restore(1))
+            self.assertTrue(coord._get_hv_ha_early_cancel(1))
+            clear_mock.assert_not_awaited()
+
+            # Bus comes online with Z1SFMode=veto and matching Z1QuickVetoTemp=22.0
+            coord._last_telemetry_time = 1000000000.0
+            _push_700(coord, "Z1SFMode", {"value": "veto"})
+            _push_700(coord, "Z1QuickVetoTemp", {"value": 22.0})
+            await coord._async_execute_pending_heating_veto_restore(zone=1)
+            self.assertEqual(
+                published,
+                [
+                    ("ebusd/700/Z1SFMode/set", "auto"),
+                    ("ebusd/700/Z1OpMode/set", "off"),
+                ],
+            )
+            self.assertFalse(coord._get_hv_pending_restore(1))
+            self.assertFalse(coord._get_hv_ha_early_cancel(1))
+            clear_mock.assert_awaited()
+
+        # Case B: Online on restart with pre_opmode='auto' and matching temp -> cancels SFMode=auto only
+        published.clear()
+        coord_b = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord_b._last_telemetry_time = 1000000000.0
+        _push_700(coord_b, "Z1SFMode", {"value": "veto"})
+        _push_700(coord_b, "Z1QuickVetoTemp", {"value": 22.0})
+        persisted_auto = {
+            "pre_opmode": "auto",
+            "end_timestamp": expired_ts,
+            "ha_early_cancel": True,
+            "ha_target_temp": 22.0,
+        }
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_fake_pub,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch.object(
+                coord_b, "_async_load_store", new=AsyncMock(return_value=persisted_auto)
+            ),
+            patch.object(coord_b, "_async_clear_store", new=AsyncMock()) as clear_b,
+        ):
+            await coord_b._async_restore_persisted_heating_veto(zone=1)
+            self.assertEqual(published, [("ebusd/700/Z1SFMode/set", "auto")])
+            clear_b.assert_awaited()
+
+        # Case C: Replaced externally (Z1QuickVetoTemp=24.5 != 22.0) -> must NOT cancel
+        published.clear()
+        coord_c = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord_c._last_telemetry_time = 1000000000.0
+        _push_700(coord_c, "Z1SFMode", {"value": "veto"})
+        _push_700(coord_c, "Z1QuickVetoTemp", {"value": 24.5})
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_fake_pub,
+            ),
+            patch.object(
+                coord_c, "_async_load_store", new=AsyncMock(return_value=persisted_auto)
+            ),
+            patch.object(coord_c, "_async_clear_store", new=AsyncMock()) as clear_c,
+        ):
+            await coord_c._async_restore_persisted_heating_veto(zone=1)
+            self.assertEqual(published, [])
+            self.assertFalse(coord_c._get_hv_ha_early_cancel(1))
+            clear_c.assert_awaited()
+
+        # Case D: Hardware veto already ended (SFMode=auto) while offline with pre_opmode='off' -> restores off only
+        published.clear()
+        coord_d = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord_d._last_telemetry_time = 1000000000.0
+        _push_700(coord_d, "Z1SFMode", {"value": "auto"})
+        _push_700(coord_d, "Z1Status", {"value": "auto"})
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_fake_pub,
+            ),
+            patch.object(
+                coord_d, "_async_load_store", new=AsyncMock(return_value=persisted)
+            ),
+            patch.object(coord_d, "_async_clear_store", new=AsyncMock()) as clear_d,
+        ):
+            await coord_d._async_restore_persisted_heating_veto(zone=1)
+            self.assertEqual(published, [("ebusd/700/Z1OpMode/set", "off")])
+            clear_d.assert_awaited()
+
+    async def test_p2_external_quick_veto_temp_disarm_clears_end_time_timer_and_store(
+        self,
+    ) -> None:
+        """P2 regression: external QuickVetoTemp change disarms early cancel, clears end_time/timer, and persists."""
+        scheduled_coros: list[Any] = []
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(
+            side_effect=lambda coro: scheduled_coros.append(coro)
+        )
+        coord = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord._last_telemetry_time = 1000000000.0
+        _push_700(coord, "Z1OpMode", {"value": "auto"})
+        _push_700(coord, "Z1SFMode", {"value": "auto"})
+
+        timer_unsub = MagicMock()
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                return_value=timer_unsub,
+            ),
+            patch.object(coord, "_async_save_store", new=AsyncMock()),
+            patch.object(coord, "_async_clear_store", new=AsyncMock()) as clear_mock,
+        ):
+            await coord.async_set_quick_veto(temperature=22.0, duration=2.0)
+            self.assertTrue(coord._get_hv_ha_early_cancel(1))
+            self.assertIsNotNone(coord._get_hv_end_time(1))
+            scheduled_coros.clear()
+
+            # External wall controller changes QuickVetoTemp to 24.5 °C
+            _push_700(coord, "Z1QuickVetoTemp", {"value": 24.5})
+            self.assertFalse(coord._get_hv_ha_early_cancel(1))
+            self.assertIsNone(coord._get_hv_end_time(1))
+            timer_unsub.assert_called_once()
+            self.assertIsNone(coord.get_quick_veto_remaining_minutes())
+            # Execute the scheduled persistence task -> clears persisted early-cancel store
+            self.assertTrue(len(scheduled_coros) >= 1)
+            for coro in scheduled_coros:
+                await coro
+            clear_mock.assert_awaited()
+
+    async def test_p2_select_op_mode_cooling_options_by_profile(self) -> None:
+        """P2 regression: select.z{1..3}_op_mode_cooling omits 'night' on VRC 700 and keeps it on VRC 720."""
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        sel_by_key = {d.key: d for d in select.SELECT_DESCRIPTIONS}
+
+        coord_700 = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=3))
+        for zone in (1, 2, 3):
+            ent = select.SaunierGeniaSelect(
+                coord_700, sel_by_key[f"z{zone}_op_mode_cooling"]
+            )
+            self.assertEqual(ent._effective_options(), ["off", "auto", "day"])
+            _push_700(coord_700, f"Z{zone}OpModeCooling", {"value": "night"})
+            self.assertIsNone(ent.current_option)
+            _push_700(coord_700, f"Z{zone}OpModeCooling", {"value": "day"})
+            self.assertEqual(ent.current_option, "day")
+            with self.assertRaises(HomeAssistantError):
+                await ent.async_select_option("night")
+
+        entry_720 = _make_vrc700_entry(zones=1)
+        entry_720.data[CONF_CONTROLLER_FAMILY] = CONTROLLER_FAMILY_VRC720
+        coord_720 = SaunierGeniaCoordinator(hass, entry_720)
+        ent_720 = select.SaunierGeniaSelect(coord_720, sel_by_key["z1_op_mode_cooling"])
+        self.assertEqual(ent_720._effective_options(), ["off", "auto", "day", "night"])
+
+    async def test_p3_holiday_window_blocks_quick_veto_without_z1status(self) -> None:
+        """P3 regression: active VRC 700 Holiday period blocks heating and cooling Quick Veto even without Z1Status=holidayaway."""
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        coord = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord._last_telemetry_time = 1000000000.0
+        today = dt_util.now().date()
+        _push_700(coord, "Z1Status", {"value": "auto"})
+        _push_700(
+            coord,
+            "HolidayStartPeriod",
+            {"value": (today - timedelta(days=1)).strftime("%d.%m.%Y")},
+        )
+        _push_700(
+            coord,
+            "HolidayEndPeriod",
+            {"value": (today + timedelta(days=3)).strftime("%d.%m.%Y")},
+        )
+
+        with self.assertRaises(HomeAssistantError):
+            await coord.async_set_quick_veto(temperature=22.0)
+        with self.assertRaises(HomeAssistantError):
+            await coord.async_set_cooling_quick_veto(temperature=21.0)
+
+    async def test_p3_number_quick_veto_temp_updates_and_persists_ha_early_cancel(
+        self,
+    ) -> None:
+        """P3 regression: adjusting number.z1_quick_veto_temp in HA preserves and persists early cancel."""
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        coord = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord._last_telemetry_time = 1000000000.0
+        _push_700(coord, "Z1OpMode", {"value": "auto"})
+        _push_700(coord, "Z1SFMode", {"value": "auto"})
+
+        saved_payloads: list[dict[str, Any]] = []
+
+        async def _capture_save(_store: Any, data: dict[str, Any], _label: str) -> None:
+            saved_payloads.append(dict(data))
+
+        async def _echo_pub(_hass: Any, topic: str, payload: str, **_kw: Any) -> None:
+            if topic == "ebusd/700/Z1QuickVetoTemp/set":
+                _push_700(coord, "Z1QuickVetoTemp", {"value": float(payload)})
+
+        n_by_key = {d.key: d for d in number.NUMBER_DESCRIPTIONS}
+        qv_num = number.SaunierGeniaNumber(coord, n_by_key["z1_quick_veto_temp"])
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_echo_pub,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                return_value=MagicMock(),
+            ),
+            patch.object(coord, "_async_save_store", side_effect=_capture_save),
+        ):
+            await coord.async_set_quick_veto(temperature=22.0, duration=2.0)
+            saved_payloads.clear()
+
+            await qv_num.async_set_native_value(23.0)
+            self.assertTrue(coord._get_hv_ha_early_cancel(1))
+            self.assertEqual(coord._get_hv_ha_target_temp(1), 23.0)
+            self.assertTrue(
+                any(
+                    p.get("ha_early_cancel") is True and p.get("ha_target_temp") == 23.0
+                    for p in saved_payloads
+                )
+            )
+
+    def test_p3_quick_veto_remaining_sensor_subscriptions_follow_profile(self) -> None:
+        """P3 regression: quick_veto_remaining sensors subscribe to Z{n}CoolingTemp on VRC 700, Z{n}CoolingManualTemp on VRC 720."""
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        s_by_key = {d.key: d for d in sensor_descriptions.SENSOR_DESCRIPTIONS}
+
+        coord_700 = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=2))
+        s1_700 = sensor.SaunierGeniaSensor(
+            coord_700, s_by_key["quick_veto_remaining_time"]
+        )
+        s2_700 = sensor.SaunierGeniaSensor(
+            coord_700, s_by_key["z2_quick_veto_remaining_time"]
+        )
+        self.assertIn((CIRCUIT_BASS3, "Z1CoolingTemp"), s1_700._subscriptions)
+        self.assertNotIn((CIRCUIT_BASS3, "Z1CoolingManualTemp"), s1_700._subscriptions)
+        self.assertNotIn((CIRCUIT_BASS3, "Z1QuickVetoDuration"), s1_700._subscriptions)
+        self.assertIn((CIRCUIT_BASS3, "Z2CoolingTemp"), s2_700._subscriptions)
+        self.assertNotIn((CIRCUIT_BASS3, "Z2CoolingManualTemp"), s2_700._subscriptions)
+        self.assertNotIn((CIRCUIT_BASS3, "Z2QuickVetoDuration"), s2_700._subscriptions)
+
+        entry_720 = _make_vrc700_entry(zones=2)
+        entry_720.data[CONF_CONTROLLER_FAMILY] = CONTROLLER_FAMILY_VRC720
+        coord_720 = SaunierGeniaCoordinator(hass, entry_720)
+        s1_720 = sensor.SaunierGeniaSensor(
+            coord_720, s_by_key["quick_veto_remaining_time"]
+        )
+        self.assertIn((CIRCUIT_BASS3, "Z1CoolingManualTemp"), s1_720._subscriptions)
+        self.assertIn((CIRCUIT_BASS3, "Z1QuickVetoDuration"), s1_720._subscriptions)
 
 
 if __name__ == "__main__":

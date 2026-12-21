@@ -129,34 +129,30 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             subs.append((CIRCUIT_BASS3, "Z2OpMode"))
         elif description.key == "z3_actual_room_temp_desired":
             subs.append((CIRCUIT_BASS3, "Z3OpMode"))
-        elif description.key == "z2_quick_veto_remaining_time":
+        elif description.key in (
+            "z2_quick_veto_remaining_time",
+            "z3_quick_veto_remaining_time",
+        ):
+            zone_num = 2 if description.key.startswith("z2_") else 3
+            z_prefix = f"Z{zone_num}"
             subs.extend(
                 [
-                    (CALC_CIRCUIT, "Z2QuickVetoRemaining"),
-                    (CIRCUIT_BASS3, "Z2SFMode"),
-                    (CIRCUIT_BASS3, "Z2Status"),
-                    (CIRCUIT_BASS3, "Z2QuickVetoDuration"),
-                    (CIRCUIT_BASS3, "Z2QuickVetoTemp"),
-                    (CIRCUIT_BASS3, "Z2QuickVetoEndDate"),
-                    (CIRCUIT_BASS3, "Z2CoolingTempDesired"),
-                    (CIRCUIT_BASS3, "Z2CoolingManualTemp"),
-                    (CIRCUIT_BASS3, "Z2OpModeCooling"),
+                    (CALC_CIRCUIT, f"{z_prefix}QuickVetoRemaining"),
+                    (CIRCUIT_BASS3, f"{z_prefix}SFMode"),
+                    (CIRCUIT_BASS3, f"{z_prefix}Status"),
+                    (CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp"),
+                    (CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired"),
+                    (CIRCUIT_BASS3, profile.cooling_manual_temp_message(zone_num)),
+                    (CIRCUIT_BASS3, f"{z_prefix}OpModeCooling"),
                 ]
             )
-        elif description.key == "z3_quick_veto_remaining_time":
-            subs.extend(
-                [
-                    (CALC_CIRCUIT, "Z3QuickVetoRemaining"),
-                    (CIRCUIT_BASS3, "Z3SFMode"),
-                    (CIRCUIT_BASS3, "Z3Status"),
-                    (CIRCUIT_BASS3, "Z3QuickVetoDuration"),
-                    (CIRCUIT_BASS3, "Z3QuickVetoTemp"),
-                    (CIRCUIT_BASS3, "Z3QuickVetoEndDate"),
-                    (CIRCUIT_BASS3, "Z3CoolingTempDesired"),
-                    (CIRCUIT_BASS3, "Z3CoolingManualTemp"),
-                    (CIRCUIT_BASS3, "Z3OpModeCooling"),
-                ]
-            )
+            if profile.has_quick_veto_duration_register:
+                subs.extend(
+                    [
+                        (CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration"),
+                        (CIRCUIT_BASS3, f"{z_prefix}QuickVetoEndDate"),
+                    ]
+                )
         elif description.key == "holiday_duration_remaining":
             subs.extend(
                 [
@@ -228,15 +224,20 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             subs.extend(
                 [
                     (CIRCUIT_BASS3, "Z1SFMode"),
-                    (CIRCUIT_BASS3, "Z1QuickVetoDuration"),
                     (CIRCUIT_BASS3, "Z1QuickVetoTemp"),
-                    (CIRCUIT_BASS3, "Z1QuickVetoEndTime"),
-                    (CIRCUIT_BASS3, "Z1QuickVetoEndDate"),
                     (CIRCUIT_BASS3, "Z1CoolingTempDesired"),
-                    (CIRCUIT_BASS3, "Z1CoolingManualTemp"),
+                    (CIRCUIT_BASS3, profile.cooling_manual_temp_message(1)),
                     (CIRCUIT_BASS3, "Z1OpModeCooling"),
                 ]
             )
+            if profile.has_quick_veto_duration_register:
+                subs.extend(
+                    [
+                        (CIRCUIT_BASS3, "Z1QuickVetoDuration"),
+                        (CIRCUIT_BASS3, "Z1QuickVetoEndTime"),
+                        (CIRCUIT_BASS3, "Z1QuickVetoEndDate"),
+                    ]
+                )
         elif description.key == "ventilation_remaining_time":
             subs.extend(
                 [

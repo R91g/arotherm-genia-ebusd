@@ -1123,10 +1123,39 @@ class SaunierGeniaCoordinator:
     def _set_hv_ha_target_temp(self, zone: int, val: float | None) -> None:
         self._hv_ha_target_temp[zone] = val
 
+    def set_ha_quick_veto_target_temp_for_write(
+        self, zone: int, temp_val: float
+    ) -> float | None:
+        """Pre-update expected HA early-cancel target temp before writing Z{n}QuickVetoTemp."""
+        if not self._get_hv_ha_early_cancel(zone):
+            return None
+        prev = self._get_hv_ha_target_temp(zone)
+        self._set_hv_ha_target_temp(zone, round(float(temp_val), 1))
+        return prev
+
+    def restore_ha_quick_veto_target_temp(
+        self, zone: int, prev_temp: float | None
+    ) -> None:
+        """Restore previous HA early-cancel target temp after a failed write."""
+        if self._get_hv_ha_early_cancel(zone) and prev_temp is not None:
+            self._set_hv_ha_target_temp(zone, prev_temp)
+
+    async def async_persist_ha_quick_veto_target_temp(
+        self, zone: int, temp_val: float
+    ) -> None:
+        """Update and persist HA early-cancel target temp after a successful write."""
+        if self._get_hv_ha_early_cancel(zone):
+            self._set_hv_ha_target_temp(zone, round(float(temp_val), 1))
+            await self._async_save_heating_veto_state(zone=zone)
+
     def update_ha_quick_veto_target_temp(self, zone: int, temp_val: float) -> None:
         """Keep HA early-cancel target temperature aligned when HA updates an active boost."""
         if self._get_hv_ha_early_cancel(zone):
             self._set_hv_ha_target_temp(zone, round(float(temp_val), 1))
+            if hasattr(self, "hass") and self.hass is not None:
+                self.hass.async_create_task(
+                    self._async_save_heating_veto_state(zone=zone)
+                )
 
     def _get_last_sfmode_sync_time(self, zone: int) -> float:
         return (
@@ -1279,6 +1308,8 @@ class SaunierGeniaCoordinator:
         self._set_hv_pre_opmode(zone, None)
         self._set_hv_last_duration(zone, None)
         self._set_hv_started_mono(zone, 0.0)
+        self._set_hv_ha_early_cancel(zone, False)
+        self._set_hv_ha_target_temp(zone, None)
         label = "heating quick veto" if zone == 1 else f"heating quick veto zone {zone}"
         await self._async_clear_store(self._get_hv_store(zone), label)
         self._notify_zone_veto_remaining(zone)
@@ -2593,6 +2624,17 @@ class SaunierGeniaCoordinator:
                         )
                         self._set_hv_ha_early_cancel(msg_zone, False)
                         self._set_hv_ha_target_temp(msg_zone, None)
+                        hv_unsub = self._get_hv_unsub(msg_zone)
+                        if hv_unsub is not None:
+                            hv_unsub()
+                            self._set_hv_unsub(msg_zone, None)
+                        self._set_hv_end_time(msg_zone, None)
+                        self._set_hv_last_duration(msg_zone, None)
+                        self._set_hv_pending_restore(msg_zone, False)
+                        self.hass.async_create_task(
+                            self._async_save_heating_veto_state(zone=msg_zone)
+                        )
+                        self._notify_zone_veto_remaining(msg_zone)
             elif msg_zone_suffix in ("quickvetoendtime", "quickvetoenddate"):
                 sf_now = (
                     self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
@@ -7149,6 +7191,29 @@ class SaunierGeniaCoordinator:
         # confirming the veto was not replaced by a subsequent external veto.
         if self._get_hv_ha_early_cancel(zone):
             expected_temp = self._get_hv_ha_target_temp(zone)
+            if not self.is_ebus_operational:
+                self._set_hv_end_time(zone, None)
+                self._set_hv_pending_restore(zone, True)
+                self.hass.async_create_task(
+                    self._async_save_store(
+                        self._get_hv_store(zone),
+                        {
+                            "pre_opmode": pre_opmode or "auto",
+                            "end_timestamp": 0.0,
+                            "end_time": _DEFERRED_RESTORE_END_ISO,
+                            "ha_early_cancel": True,
+                            **(
+                                {"ha_target_temp": expected_temp}
+                                if expected_temp is not None
+                                else {}
+                            ),
+                        },
+                        store_label,
+                    )
+                )
+                self._notify_zone_veto_remaining(zone)
+                return
+
             self._set_hv_ha_early_cancel(zone, False)
             self._set_hv_ha_target_temp(zone, None)
             sf_now = (
@@ -7162,11 +7227,7 @@ class SaunierGeniaCoordinator:
                 and live_temp is not None
                 and abs(live_temp - expected_temp) >= 0.2
             )
-            if (
-                sf_now == "veto"
-                and not replaced_externally
-                and self.is_ebus_operational
-            ):
+            if sf_now == "veto" and not replaced_externally:
                 restore_off = pre_opmode == "off"
 
                 async def _early_cancel_task() -> None:
@@ -7623,6 +7684,19 @@ class SaunierGeniaCoordinator:
             1, temperature=temperature, duration=duration
         )
 
+    def _is_holiday_active_for_zone(self, zone: int) -> bool:
+        """Return True if Holiday / Away mode is active on the zone or date window."""
+        z_status = (
+            self.get_str(CIRCUIT_BASS3, f"Z{zone}Status", "value") or ""
+        ).lower()
+        if z_status == "holidayaway":
+            return True
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
+        if not profile.has_holiday_time_registers:
+            _, is_active, _ = self._compute_holiday_remaining()
+            return is_active
+        return False
+
     async def _async_execute_zone_quick_veto(
         self,
         zone: int,
@@ -7636,10 +7710,7 @@ class SaunierGeniaCoordinator:
             )
 
         z_prefix = f"Z{zone}"
-        z_status = (
-            self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or ""
-        ).lower()
-        if z_status == "holidayaway":
+        if self._is_holiday_active_for_zone(zone):
             raise HomeAssistantError(
                 "Cannot activate quick veto while Holiday / Away mode is active."
             )
@@ -7981,10 +8052,7 @@ class SaunierGeniaCoordinator:
             )
 
         z_prefix = f"Z{zone}"
-        z_status = (
-            self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or ""
-        ).lower()
-        if z_status == "holidayaway":
+        if self._is_holiday_active_for_zone(zone):
             raise HomeAssistantError(
                 "Cannot activate cooling quick veto while Holiday / Away mode is active."
             )
@@ -8785,6 +8853,11 @@ class SaunierGeniaCoordinator:
             self._notify_zone_veto_remaining(zone)
         else:
             self._set_hv_end_time(zone, None)
+            if ha_early_cancel:
+                self._set_hv_ha_early_cancel(zone, True)
+                self._set_hv_ha_target_temp(zone, ha_target_temp)
+                await self._async_handle_expired_ha_early_cancel(zone)
+                return
             if pre_opmode != "off":
                 self._set_hv_pre_opmode(zone, None)
                 await self._async_clear_store(store, label)
@@ -8818,11 +8891,163 @@ class SaunierGeniaCoordinator:
                     zone,
                 )
 
+    async def _async_handle_expired_ha_early_cancel(self, zone: int) -> None:
+        """Handle an HA early-cancel veto whose deadline expired while offline or restarting.
+
+        Cancels ONLY if Z{zone}SFMode is still 'veto' AND Z{zone}QuickVetoTemp matches
+        the expected HA target temperature, restoring Z{zone}OpMode='off' when
+        pre_opmode == 'off', and deferring until eBUS is operational and telemetry is known.
+        """
+        z_prefix = f"Z{zone}"
+        store = self._get_hv_store(zone)
+        store_label = (
+            "heating quick veto" if zone == 1 else f"heating quick veto zone {zone}"
+        )
+        pre_opmode = self._get_hv_pre_opmode(zone)
+        expected_temp = self._get_hv_ha_target_temp(zone)
+
+        if not self.is_ebus_operational:
+            self._set_hv_pending_restore(zone, True)
+            _LOGGER.info(
+                "Persisted HA early-cancel quick veto (zone %s) expired while eBUS offline; "
+                "deferring verification and cancellation until eBUS is operational",
+                zone,
+            )
+            return
+
+        sf_mode = (
+            (self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or "")
+            .strip()
+            .lower()
+        )
+        z_status = (
+            (self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or "")
+            .strip()
+            .lower()
+        )
+        live_temp = self.get_float(CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", "value")
+
+        need_sf = not sf_mode or sf_mode.startswith("err:")
+        need_temp = sf_mode == "veto" and live_temp is None
+        if need_sf or need_temp:
+            now_mono = time.monotonic()
+            if (now_mono - self._get_last_sfmode_sync_time(zone)) >= 30.0:
+                self._set_last_sfmode_sync_time(zone, now_mono)
+                try:
+                    if need_sf:
+                        await self.async_request_get(CIRCUIT_BASS3, f"{z_prefix}SFMode")
+                    await self.async_request_get(
+                        CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp"
+                    )
+                except HomeAssistantError as err:
+                    _LOGGER.debug(
+                        "Failed to query %sSFMode/QuickVetoTemp before deferred early cancel: %s",
+                        z_prefix,
+                        err,
+                    )
+                    self._set_hv_pending_restore(zone, True)
+                    return
+                sf_mode = (
+                    (self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or "")
+                    .strip()
+                    .lower()
+                )
+                z_status = (
+                    (self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or "")
+                    .strip()
+                    .lower()
+                )
+                live_temp = self.get_float(
+                    CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", "value"
+                )
+
+        if not sf_mode or sf_mode.startswith("err:"):
+            self._set_hv_pending_restore(zone, True)
+            _LOGGER.debug(
+                "Deferred early-cancel veto (zone %s) waiting for %sSFMode confirmation",
+                zone,
+                z_prefix,
+            )
+            return
+
+        if sf_mode == "veto":
+            if live_temp is None:
+                self._set_hv_pending_restore(zone, True)
+                _LOGGER.debug(
+                    "Deferred early-cancel veto (zone %s) waiting for %sQuickVetoTemp confirmation",
+                    zone,
+                    z_prefix,
+                )
+                return
+            if expected_temp is None or abs(live_temp - expected_temp) >= 0.2:
+                _LOGGER.info(
+                    "Skipping expired HA early-cancel quick veto (zone %s): %sQuickVetoTemp=%s "
+                    "does not match expected %s (external veto)",
+                    zone,
+                    z_prefix,
+                    live_temp,
+                    expected_temp,
+                )
+                self._set_hv_pending_restore(zone, False)
+                self._set_hv_ha_early_cancel(zone, False)
+                self._set_hv_ha_target_temp(zone, None)
+                self._set_hv_end_time(zone, None)
+                self._set_hv_last_duration(zone, None)
+                await self._async_clear_store(store, store_label)
+                self._notify_zone_veto_remaining(zone)
+                return
+
+            restore_off = pre_opmode == "off"
+            self._set_hv_pending_restore(zone, False)
+            try:
+                await self._async_execute_cancel_zone_quick_veto(
+                    zone, restore_opmode=restore_off
+                )
+            except HomeAssistantError as err:
+                if not self._get_hv_pending_restore(zone):
+                    self._set_hv_pending_restore(zone, True)
+                    self._set_hv_ha_early_cancel(zone, True)
+                    self._set_hv_ha_target_temp(zone, expected_temp)
+                _LOGGER.debug(
+                    "Deferred HA early-cancel quick veto (zone %s) failed; will retry on next telemetry: %s",
+                    zone,
+                    err,
+                )
+            return
+
+        # Hardware veto already ended while offline
+        self._set_hv_ha_early_cancel(zone, False)
+        self._set_hv_ha_target_temp(zone, None)
+        if pre_opmode == "off" and z_status != "veto":
+            try:
+                await self._async_finish_heating_veto_off_restore(
+                    "persisted HA early-cancel veto already finished while offline",
+                    zone=zone,
+                )
+            except HomeAssistantError as err:
+                _LOGGER.debug(
+                    "Deferred heating veto 'off' restore (zone %s) failed; will retry on next telemetry: %s",
+                    zone,
+                    err,
+                )
+        elif pre_opmode == "off":
+            self._set_hv_pending_restore(zone, True)
+        else:
+            self._set_hv_pending_restore(zone, False)
+            self._set_hv_pre_opmode(zone, None)
+            self._set_hv_last_duration(zone, None)
+            self._set_hv_started_mono(zone, 0.0)
+            await self._async_clear_store(store, store_label)
+            self._notify_zone_veto_remaining(zone)
+
     async def _async_execute_pending_heating_veto_restore(
         self, *, zone: int = 1
     ) -> None:
-        """Execute deferred restoration for a persisted heating veto from 'off'."""
+        """Execute deferred restoration for a persisted heating veto from 'off' or early cancel."""
         if not self._get_hv_pending_restore(zone) or not self.is_ebus_operational:
+            return
+        if self._get_hv_ha_early_cancel(zone):
+            await self._async_handle_expired_ha_early_cancel(zone)
             return
         z_prefix = f"Z{zone}"
         sf_mode = (

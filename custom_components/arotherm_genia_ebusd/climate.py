@@ -515,6 +515,17 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
         profile = get_coordinator_profile(self.coordinator)
         if self._is_cooling_active():
+            if (
+                current_preset == PRESET_MANUAL
+                and not profile.has_cooling_manual_temp_register
+            ):
+                manual_c = self.coordinator.get_float(
+                    CIRCUIT_BASS3,
+                    profile.cooling_manual_temp_message(self._zone),
+                    "value",
+                )
+                if manual_c is not None and 10.0 <= manual_c <= 30.0:
+                    return round(manual_c, 1)
             val = self.coordinator.get_float(
                 CIRCUIT_BASS3, f"{self._z}CoolingTempDesired", "value"
             )
@@ -1166,6 +1177,17 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
         profile = get_coordinator_profile(self.coordinator)
         if self._is_cooling_active():
+            if self._is_cooling_veto_active_for_zone():
+                if self._zone == 1:
+                    await self.coordinator.async_update_cooling_quick_veto_temperature(
+                        temp_val
+                    )
+                else:
+                    await self.coordinator.async_update_cooling_quick_veto_temperature(
+                        temp_val, zone=self._zone
+                    )
+                return
+
             if not profile.has_cooling_manual_temp_register:
                 # Single cooling setpoint register (VRC 700 Z{n}CoolingTemp) for both Auto and Day
                 await async_write_parameter_or_raise(
@@ -1175,16 +1197,13 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                     temp_val,
                 )
                 self._saved_cooling_target = temp_val
-                return
-
-            if self._is_cooling_veto_active_for_zone():
-                if self._zone == 1:
-                    await self.coordinator.async_update_cooling_quick_veto_temperature(
-                        temp_val
-                    )
-                else:
-                    await self.coordinator.async_update_cooling_quick_veto_temperature(
-                        temp_val, zone=self._zone
+                if self.preset_mode == PRESET_COMFORT and hasattr(
+                    self.coordinator, "_schedule_confirmation_get"
+                ):
+                    self.coordinator._schedule_confirmation_get(
+                        CIRCUIT_BASS3,
+                        f"{self._z}CoolingTempDesired",
+                        key_circuit=CIRCUIT_BASS3.lower(),
                     )
                 return
 
@@ -1222,9 +1241,25 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             return
 
         if self.preset_mode == PRESET_BOOST:
-            await async_write_parameter_or_raise(
-                self.coordinator, CIRCUIT_BASS3, f"{self._z}QuickVetoTemp", temp_val
-            )
+            prev_ha_temp: float | None = None
+            if not profile.has_quick_veto_duration_register and hasattr(
+                self.coordinator, "set_ha_quick_veto_target_temp_for_write"
+            ):
+                prev_ha_temp = self.coordinator.set_ha_quick_veto_target_temp_for_write(
+                    self._zone, temp_val
+                )
+            try:
+                await async_write_parameter_or_raise(
+                    self.coordinator, CIRCUIT_BASS3, f"{self._z}QuickVetoTemp", temp_val
+                )
+            except Exception:
+                if not profile.has_quick_veto_duration_register and hasattr(
+                    self.coordinator, "restore_ha_quick_veto_target_temp"
+                ):
+                    self.coordinator.restore_ha_quick_veto_target_temp(
+                        self._zone, prev_ha_temp
+                    )
+                raise
             if profile.has_quick_veto_duration_register:
                 duration = self.coordinator.get_float(
                     CIRCUIT_BASS3, f"{self._z}QuickVetoDuration", "value"
@@ -1238,7 +1273,11 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                         3.0,
                     )
             else:
-                if hasattr(self.coordinator, "update_ha_quick_veto_target_temp"):
+                if hasattr(self.coordinator, "async_persist_ha_quick_veto_target_temp"):
+                    await self.coordinator.async_persist_ha_quick_veto_target_temp(
+                        self._zone, temp_val
+                    )
+                elif hasattr(self.coordinator, "update_ha_quick_veto_target_temp"):
                     self.coordinator.update_ha_quick_veto_target_temp(
                         self._zone, temp_val
                     )

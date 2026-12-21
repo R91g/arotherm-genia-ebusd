@@ -339,6 +339,7 @@ class ControllerProfile:
     z1_day_temp_is_legacy_probe: bool
     night_temp_max_value: float
     dew_point_offset_min_value: float
+    cooling_op_mode_options: tuple[str, ...]
     exclusive_unique_id_suffixes: frozenset[str]
     inactive_profile_unique_id_suffixes: frozenset[str]
     blocked_write_message_prefixes: tuple[str, ...]
@@ -402,6 +403,16 @@ class ControllerProfile:
         ):
             return (self.dew_point_offset_min_value, None)
         return (None, None)
+
+    def select_options_override(self, key: str) -> list[str] | None:
+        """Return optional profile-specific select options list for a select key."""
+        if key in (
+            "z1_op_mode_cooling",
+            "z2_op_mode_cooling",
+            "z3_op_mode_cooling",
+        ):
+            return list(self.cooling_op_mode_options)
+        return None
 
     def get_write_block_reason(self, message: str) -> str | None:
         """Return a reason string if writes to `message` are blocked on this profile, else None."""
@@ -550,6 +561,7 @@ VRC720_PROFILE = ControllerProfile(
     z1_day_temp_is_legacy_probe=True,
     night_temp_max_value=25.0,
     dew_point_offset_min_value=-5.0,
+    cooling_op_mode_options=("off", "auto", "day", "night"),
     exclusive_unique_id_suffixes=VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
     inactive_profile_unique_id_suffixes=VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
     blocked_write_message_prefixes=(),
@@ -602,6 +614,7 @@ VRC700_PROFILE = ControllerProfile(
     z1_day_temp_is_legacy_probe=False,
     night_temp_max_value=30.0,
     dew_point_offset_min_value=-10.0,
+    cooling_op_mode_options=("off", "auto", "day"),
     exclusive_unique_id_suffixes=VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
     inactive_profile_unique_id_suffixes=VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
     blocked_write_message_prefixes=(
