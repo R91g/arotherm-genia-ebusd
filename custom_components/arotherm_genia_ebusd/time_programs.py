@@ -521,11 +521,14 @@ async def async_read_program_enabled(
     spec: TimeProgramSpec,
     *,
     refresh: bool = True,
+    fallback_to_cache: bool = True,
 ) -> bool | None:
     """Read the boolean enable register for a gated time program (True/False/None).
 
     When ``refresh`` is True and the eBUS is operational, actively queries the
     controller so stale cache entries in either direction are updated.
+    When ``fallback_to_cache`` is False (used by the write guard), a timed-out
+    or unconfirmed live read returns None rather than falling back to cached state.
     """
     if spec.enabled_register is None:
         return None
@@ -543,6 +546,8 @@ async def async_read_program_enabled(
         fetched = await _async_force_read_controller_message(coordinator, reg_name)
         if fetched is not None:
             return _parse_enabled_state(fetched)
+        if not fallback_to_cache:
+            return None
 
         target_circuit = coordinator.resolve_circuit(CIRCUIT_BASS3)
         recent_err = coordinator.get_recent_error(
@@ -554,18 +559,20 @@ async def async_read_program_enabled(
         ):
             return None
 
-    return cached_val
+    return cached_val if fallback_to_cache else None
 
 
 async def async_ensure_program_enabled_for_write(
     coordinator: SaunierGeniaCoordinator,
     spec: TimeProgramSpec,
 ) -> None:
-    """Block writing slots when a gated program's enable register is confirmed off."""
+    """Block writing slots only when a live read confirms the enable register is off."""
     if spec.enabled_register is None:
         return
 
-    enabled = await async_read_program_enabled(coordinator, spec, refresh=True)
+    enabled = await async_read_program_enabled(
+        coordinator, spec, refresh=True, fallback_to_cache=False
+    )
     if enabled is False:
         raise HomeAssistantError(
             f"Cooling is disabled for circuit {spec.min_zone} "

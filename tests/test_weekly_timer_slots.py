@@ -1675,6 +1675,19 @@ class TestSetWeeklyTimerCoolingGuard(unittest.IsolatedAsyncioTestCase):
             CIRCUIT_BASS3, "CoolingTimer_Monday", "1;12;0;18;0;23.0"
         )
 
+        # 4) Stale cache 'off' + live read timeout (unconfirmed) -> treated as null, write allowed
+        coord.async_write_parameter.reset_mock()
+        coord._async_on_mqtt_message(
+            self._make_mqtt_msg(
+                "ebusd/bass3/Hc1CoolingEnabled", {"value": {"value": "off"}}
+            )
+        )
+        live_regs["Hc1CoolingEnabled"] = None
+        await services[SERVICE_SET_WEEKLY_TIMER](set_call)
+        coord.async_write_parameter.assert_awaited_once_with(
+            CIRCUIT_BASS3, "CoolingTimer_Monday", "1;12;0;18;0;23.0"
+        )
+
     async def test_set_weekly_timer_cooling_delete_and_clear_allowed_when_off(
         self,
     ) -> None:
