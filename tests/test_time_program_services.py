@@ -213,6 +213,7 @@ class TestTimeProgramServices(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res["circuit"], "bass3")
         self.assertIs(res["temperature"], True)
         self.assertEqual(res["max_slots"], 12)
+        self.assertNotIn("enabled", res)
         self.assertNotIn("incomplete", res)
         self.assertEqual(
             res["days"]["monday"],
@@ -1060,6 +1061,312 @@ class TestTimeProgramServices(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             time_programs.resolve_time_program_spec("CirculationTimer").max_slots, 3
         )
+
+    async def test_read_cooling_enabled_true_false_null_and_non_cooling_omits_enabled(
+        self,
+    ) -> None:
+        """read_time_program reports enabled=True/False/None on cooling and omits it elsewhere."""
+        hass, coord, registered = _make_hass_and_coordinator()
+        _async_register_services(hass)
+
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg(
+                "ebusd/bass3/CoolingTimer_Slots",
+                {
+                    "mon": {"value": 0},
+                    "tue": {"value": 0},
+                    "wed": {"value": 0},
+                    "thu": {"value": 0},
+                    "fri": {"value": 0},
+                    "sat": {"value": 0},
+                    "sun": {"value": 0},
+                },
+            )
+        )
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg(
+                "ebusd/bass3/SilentTimer_Slots",
+                {
+                    "mon": {"value": 0},
+                    "tue": {"value": 0},
+                    "wed": {"value": 0},
+                    "thu": {"value": 0},
+                    "fri": {"value": 0},
+                    "sat": {"value": 0},
+                    "sun": {"value": 0},
+                },
+            )
+        )
+
+        # Non-cooling program must not include 'enabled'
+        silent_call = MagicMock()
+        silent_call.data = {"program": "SilentTimer"}
+        silent_res = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](silent_call)
+        self.assertNotIn("enabled", silent_res)
+
+        # 1) Live reply 'on' -> enabled=True
+        live_payload: dict[str, Any] | str | None = {"value": {"value": "on"}}
+
+        async def _fake_get(_circuit: str, msg_name: str) -> None:
+            if msg_name == "Hc1CoolingEnabled" and live_payload is not None:
+                coord._async_on_mqtt_message(
+                    _make_mqtt_msg("ebusd/bass3/Hc1CoolingEnabled", live_payload)
+                )
+
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)
+        cool_call = MagicMock()
+        cool_call.data = {"program": "CoolingTimer"}
+
+        res_on = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](cool_call)
+        self.assertIs(res_on["enabled"], True)
+
+        # 2) Live reply 'off' -> enabled=False
+        live_payload = {"value": {"value": "off"}}
+        res_off = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](cool_call)
+        self.assertIs(res_off["enabled"], False)
+
+        # 3) Live reply ERR: element not found -> enabled=None (even though cache had 'off')
+        live_payload = "ERR: element not found"
+        res_err = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](cool_call)
+        self.assertIn("enabled", res_err)
+        self.assertIsNone(res_err["enabled"])
+
+        # 4) Empty cache + timeout -> enabled=None
+        coord._state.pop(("bass3", "Hc1CoolingEnabled"), None)
+        live_payload = None
+        res_timeout = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](cool_call)
+        self.assertIn("enabled", res_timeout)
+        self.assertIsNone(res_timeout["enabled"])
+
+    async def test_read_cooling_enabled_refreshes_stale_cache_both_directions_and_offline(
+        self,
+    ) -> None:
+        """read_time_program refreshes stale Hc1CoolingEnabled in both directions and falls back offline."""
+        hass, coord, registered = _make_hass_and_coordinator()
+        _async_register_services(hass)
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg(
+                "ebusd/bass3/CoolingTimer_Slots",
+                {
+                    "mon": {"value": 0},
+                    "tue": {"value": 0},
+                    "wed": {"value": 0},
+                    "thu": {"value": 0},
+                    "fri": {"value": 0},
+                    "sat": {"value": 0},
+                    "sun": {"value": 0},
+                },
+            )
+        )
+
+        # Stale cache 'off', live bus replies 'on'
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg("ebusd/bass3/Hc1CoolingEnabled", {"value": {"value": "off"}})
+        )
+        live_val = "on"
+
+        async def _fake_get(_circuit: str, msg_name: str) -> None:
+            if msg_name == "Hc1CoolingEnabled":
+                coord._async_on_mqtt_message(
+                    _make_mqtt_msg(
+                        "ebusd/bass3/Hc1CoolingEnabled", {"value": {"value": live_val}}
+                    )
+                )
+
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)
+        call = MagicMock()
+        call.data = {"program": "CoolingTimer"}
+        res1 = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](call)
+        self.assertIs(res1["enabled"], True)
+
+        # Stale cache 'on', live bus replies 'off'
+        live_val = "off"
+        res2 = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](call)
+        self.assertIs(res2["enabled"], False)
+
+        # Offline bus skips refresh and returns cached value
+        coord.async_request_get.reset_mock()
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg(f"ebusd/{CIRCUIT_GLOBAL}/signal", "false")
+        )
+        res3 = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](call)
+        self.assertIs(res3["enabled"], False)
+        coord.async_request_get.assert_not_called()
+
+    async def test_read_and_write_cooling_enabled_multizone_z1_z2_z3(self) -> None:
+        """CoolingTimer/Z2CoolingTimer/Z3CoolingTimer map to Hc1/Hc2/Hc3CoolingEnabled."""
+        hass, coord, registered = _make_hass_and_coordinator()
+        coord.entry.data["heating_circuits"] = 3
+        coord.entry.data["mixer_module"] = "vr71"
+        _async_register_services(hass)
+
+        empty_slots = {
+            "mon": {"value": 0},
+            "tue": {"value": 0},
+            "wed": {"value": 0},
+            "thu": {"value": 0},
+            "fri": {"value": 0},
+            "sat": {"value": 0},
+            "sun": {"value": 0},
+        }
+        for prefix in ("CoolingTimer", "Z2CoolingTimer", "Z3CoolingTimer"):
+            coord._async_on_mqtt_message(
+                _make_mqtt_msg(f"ebusd/bass3/{prefix}_Slots", empty_slots)
+            )
+
+        reg_states = {
+            "Hc1CoolingEnabled": "on",
+            "Hc2CoolingEnabled": "off",
+            "Hc3CoolingEnabled": "off",
+        }
+
+        async def _fake_get(_circuit: str, msg_name: str) -> None:
+            if msg_name in reg_states:
+                coord._async_on_mqtt_message(
+                    _make_mqtt_msg(
+                        f"ebusd/bass3/{msg_name}",
+                        {"value": {"value": reg_states[msg_name]}},
+                    )
+                )
+
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)
+        coord.async_write_parameter = AsyncMock(return_value=True)
+
+        for program, expected_enabled in (
+            ("CoolingTimer", True),
+            ("Z2CoolingTimer", False),
+            ("Z3CoolingTimer", False),
+        ):
+            r_call = MagicMock()
+            r_call.data = {"program": program}
+            res = await registered[SERVICE_READ_TIME_PROGRAM]["handler"](r_call)
+            self.assertIs(res["enabled"], expected_enabled)
+
+        # Writing Z2CoolingTimer and Z3CoolingTimer fails fast naming circuit & Hc{n}CoolingEnabled
+        for program, circuit_num, reg in (
+            ("Z2CoolingTimer", 2, "Hc2CoolingEnabled"),
+            ("Z3CoolingTimer", 3, "Hc3CoolingEnabled"),
+        ):
+            w_call = MagicMock()
+            w_call.data = {
+                "program": program,
+                "days": ["monday"],
+                "slots": [{"start": "12:00", "end": "18:00", "temperature": 22.0}],
+            }
+            with self.assertRaises(HomeAssistantError) as ctx:
+                await registered[SERVICE_WRITE_TIME_PROGRAM]["handler"](w_call)
+            self.assertIn(f"circuit {circuit_num}", str(ctx.exception))
+            self.assertIn(reg, str(ctx.exception))
+            self.assertIn(program, str(ctx.exception))
+
+        coord.async_write_parameter.assert_not_called()
+
+    async def test_write_cooling_timer_guard_stale_cache_null_and_clear(self) -> None:
+        """write_time_program forces live check, handles stale cache both ways, allows null & clear."""
+        hass, coord, registered = _make_hass_and_coordinator()
+        _async_register_services(hass)
+
+        written: list[tuple[str, str, str]] = []
+        live_enabled: dict[str, Any] | str | None = {"value": {"value": "off"}}
+        bus_counts: dict[str, int] = {
+            "mon": 0,
+            "tue": 0,
+            "wed": 0,
+            "thu": 0,
+            "fri": 0,
+            "sat": 0,
+            "sun": 0,
+        }
+        bus_slots: dict[str, dict[str, Any]] = {}
+
+        async def _fake_write(circuit: str, msg_name: str, payload: str) -> bool:
+            written.append((circuit, msg_name, payload))
+            parts = payload.split(";")
+            total = int(parts[0])
+            bus_counts["mon"] = total
+            if total > 0:
+                bus_slots[msg_name] = {
+                    "from_hour": {"value": int(parts[1])},
+                    "from_min": {"value": int(parts[2])},
+                    "to_hour": {"value": int(parts[3])},
+                    "to_min": {"value": int(parts[4])},
+                    "cooling_temp": {"value": float(parts[5])},
+                }
+            return True
+
+        async def _fake_get(_circuit: str, msg_name: str) -> None:
+            if msg_name == "Hc1CoolingEnabled":
+                if live_enabled is not None:
+                    coord._async_on_mqtt_message(
+                        _make_mqtt_msg("ebusd/bass3/Hc1CoolingEnabled", live_enabled)
+                    )
+            elif msg_name == "CoolingTimer_Slots":
+                coord._async_on_mqtt_message(
+                    _make_mqtt_msg(
+                        "ebusd/bass3/CoolingTimer_Slots",
+                        {k: {"value": v} for k, v in bus_counts.items()},
+                    )
+                )
+            elif msg_name in bus_slots:
+                coord._async_on_mqtt_message(
+                    _make_mqtt_msg(f"ebusd/bass3/{msg_name}", bus_slots[msg_name])
+                )
+
+        coord.async_write_parameter = AsyncMock(side_effect=_fake_write)
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)
+
+        slot_payload = {
+            "program": "CoolingTimer",
+            "days": ["monday"],
+            "slots": [{"start": "12:00", "end": "18:00", "temperature": 23.0}],
+        }
+
+        # 1) Stale cache 'on', live bus 'off' -> blocked before any write
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg("ebusd/bass3/Hc1CoolingEnabled", {"value": {"value": "on"}})
+        )
+        live_enabled = {"value": {"value": "off"}}
+        call = MagicMock()
+        call.data = slot_payload
+        with self.assertRaises(HomeAssistantError) as ctx:
+            await registered[SERVICE_WRITE_TIME_PROGRAM]["handler"](call)
+        self.assertIn("Hc1CoolingEnabled", str(ctx.exception))
+        self.assertEqual(written, [])
+
+        # 2) Clear (slots: []) while Hc1CoolingEnabled is 'off' -> ALWAYS allowed
+        clear_call = MagicMock()
+        clear_call.data = {
+            "program": "CoolingTimer",
+            "days": ["monday"],
+            "slots": [],
+        }
+        clear_res = await registered[SERVICE_WRITE_TIME_PROGRAM]["handler"](clear_call)
+        self.assertEqual(clear_res["days"], {"monday": []})
+        self.assertEqual(len(written), 1)
+        self.assertEqual(written[0][1], "CoolingTimer_Monday")
+
+        # 3) Stale cache 'off', live bus 'on' -> allowed
+        written.clear()
+        coord._async_on_mqtt_message(
+            _make_mqtt_msg("ebusd/bass3/Hc1CoolingEnabled", {"value": {"value": "off"}})
+        )
+        live_enabled = {"value": {"value": "on"}}
+        ok_res = await registered[SERVICE_WRITE_TIME_PROGRAM]["handler"](call)
+        self.assertEqual(
+            ok_res["days"]["monday"],
+            [{"start": "12:00", "end": "18:00", "temperature": 23.0}],
+        )
+        self.assertEqual(len(written), 1)
+
+        # 4) Unknown / ERR: element not found (null) -> allowed
+        written.clear()
+        live_enabled = "ERR: element not found"
+        null_res = await registered[SERVICE_WRITE_TIME_PROGRAM]["handler"](call)
+        self.assertEqual(
+            null_res["days"]["monday"],
+            [{"start": "12:00", "end": "18:00", "temperature": 23.0}],
+        )
+        self.assertEqual(len(written), 1)
 
 
 if __name__ == "__main__":

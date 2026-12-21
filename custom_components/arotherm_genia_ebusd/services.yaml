@@ -594,7 +594,8 @@ read_time_program:
     Reads the full 7-day weekly schedule for a controller time program
     (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer, or SilentTimer),
     hydrating missing slots from the eBUS when needed and returning structured JSON
-    compatible with schedule UI cards (e.g. ebusd-time-program).
+    compatible with schedule UI cards (e.g. ebusd-time-program). For cooling programs,
+    also includes the circuit's cooling enabled state (`enabled`: true, false, or null).
   fields:
     program:
       name: Time Program
@@ -635,7 +636,8 @@ write_time_program:
   description: >
     Replaces all daily time slots (0 to 12 slots for Heating/Cooling/Silent, 0 to 3 for DHW/Circulation,
     in HH:MM format) for one or more weekdays of a controller time program, then reads back from the eBUS
-    to verify what the controller actually stored.
+    to verify what the controller actually stored. Rejects non-empty cooling writes when the circuit's
+    cooling switch (Hc1/2/3CoolingEnabled) is confirmed off.
   fields:
     program:
       name: Time Program

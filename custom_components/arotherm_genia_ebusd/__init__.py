@@ -85,8 +85,10 @@ from .entity import build_device_info
 from .time_programs import (
     READ_TIME_PROGRAM_SCHEMA,
     WRITE_TIME_PROGRAM_SCHEMA,
+    async_ensure_program_enabled_for_write,
     async_handle_read_time_program,
     async_handle_write_time_program,
+    resolve_time_program_spec,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -1171,9 +1173,14 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 target_days = [day_selection]
 
             required_zone = _TIMER_CIRCUIT_REQUIRED_ZONE.get(circuit_type)
-            for _entry_id, coordinator in _select_target_coordinators(
+            target_coordinators = _select_target_coordinators(
                 coordinators, entry_id=call.data.get("entry_id")
-            ):
+            )
+            program_spec = resolve_time_program_spec(prefix)
+
+            # Preflight all target instances before writing anything so a multi-instance
+            # call never leaves earlier instances partially updated.
+            for _entry_id, coordinator in target_coordinators:
                 if required_zone is not None:
                     _assert_coordinator_has_zone(coordinator, required_zone)
                 if not coordinator.is_ebus_operational:
@@ -1191,7 +1198,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
                         f"controller '{controller_circuit}' only supports 10-minute schedule steps "
                         "(e.g. :00, :10, :20, :30, :40, :50)."
                     )
+                if action == "set":
+                    await async_ensure_program_enabled_for_write(
+                        coordinator, program_spec
+                    )
 
+            for _entry_id, coordinator in target_coordinators:
                 async with coordinator.timer_write_lock:
                     default_temp = _get_default_circuit_temp(coordinator, circuit_type)
                     target_temp = (

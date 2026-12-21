@@ -1526,5 +1526,252 @@ class TestWeeklyTimerSlots(unittest.TestCase):
         self.assertIn((CIRCUIT_BASS3, "Z1Timer_Monday_Slot5"), missing)
 
 
+class TestSetWeeklyTimerCoolingGuard(unittest.IsolatedAsyncioTestCase):
+    """Tests for cooling enabled guard and multi-instance preflight in set_weekly_timer."""
+
+    def setUp(self) -> None:
+        from custom_components.arotherm_genia_ebusd import time_programs
+
+        self._patches = [
+            patch.object(time_programs, "BUS_READ_TIMEOUT_SECONDS", 0.15),
+            patch("asyncio.sleep", new=AsyncMock()),
+        ]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self) -> None:
+        for p in reversed(self._patches):
+            p.stop()
+
+    @staticmethod
+    def _make_mqtt_msg(topic: str, payload: dict[str, Any] | str) -> MagicMock:
+        msg = MagicMock()
+        msg.topic = topic
+        msg.payload = json.dumps(payload) if isinstance(payload, dict) else payload
+        msg.retain = False
+        msg.qos = 0
+        return msg
+
+    def _make_coord(
+        self,
+        hass: MagicMock,
+        *,
+        entry_id: str = "entry_1",
+        prefix: str = "ebusd",
+        zones: int = 1,
+    ) -> SaunierGeniaCoordinator:
+        entry = MagicMock()
+        entry.entry_id = entry_id
+        entry.domain = DOMAIN
+        entry.data = {
+            "mqtt_prefix": prefix,
+            "manufacturer": "Saunier Duval",
+            "heating_circuits": zones,
+        }
+        if zones > 1:
+            entry.data["mixer_module"] = "vr71"
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._active_controller_circuit = "bass3"
+        coord._async_on_mqtt_message(
+            self._make_mqtt_msg(
+                f"{prefix}/bass3/Z1OpMode", {"value": {"value": "auto"}}
+            )
+        )
+        coord.async_write_parameter = AsyncMock(return_value=True)
+        return coord
+
+    def _make_hass_with_services(
+        self,
+    ) -> tuple[MagicMock, dict[str, Any]]:
+        hass = MagicMock()
+        services: dict[str, Any] = {}
+        hass.services.has_service.side_effect = lambda _d, s: s in services
+        hass.services.async_register.side_effect = (
+            lambda _d, s, h, schema=None, *args, **kwargs: services.update({s: h})
+        )
+        hass.data = {DOMAIN: {}}
+        return hass, services
+
+    async def test_set_weekly_timer_cooling_set_guard_z1_z2_z3_and_stale_cache(
+        self,
+    ) -> None:
+        """action=set blocks confirmed off (Z1/Z2/Z3), refreshes stale cache both ways, allows on/null."""
+        hass, services = self._make_hass_with_services()
+        coord = self._make_coord(hass, zones=3)
+        hass.data[DOMAIN]["entry_1"] = coord
+        _async_register_services(hass)
+
+        for prefix in ("CoolingTimer", "Z2CoolingTimer", "Z3CoolingTimer"):
+            coord._state[(CIRCUIT_BASS3, f"{prefix}_Slots")] = {"mon": 0}
+
+        live_regs: dict[str, dict[str, Any] | str | None] = {
+            "Hc1CoolingEnabled": {"value": {"value": "off"}},
+            "Hc2CoolingEnabled": {"value": {"value": "off"}},
+            "Hc3CoolingEnabled": {"value": {"value": "off"}},
+        }
+
+        async def _fake_get(_circuit: str, msg_name: str) -> None:
+            payload = live_regs.get(msg_name)
+            if payload is not None:
+                coord._async_on_mqtt_message(
+                    self._make_mqtt_msg(f"ebusd/bass3/{msg_name}", payload)
+                )
+
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)
+
+        # 1) Stale cache 'on', live 'off' on Z1/Z2/Z3 -> all blocked with zero writes
+        for circuit_type, zone, reg in (
+            ("cooling", 1, "Hc1CoolingEnabled"),
+            ("cooling_z2", 2, "Hc2CoolingEnabled"),
+            ("cooling_z3", 3, "Hc3CoolingEnabled"),
+        ):
+            coord._async_on_mqtt_message(
+                self._make_mqtt_msg(f"ebusd/bass3/{reg}", {"value": {"value": "on"}})
+            )
+            call = MagicMock()
+            call.data = {
+                "circuit_type": circuit_type,
+                "day": "Monday",
+                "action": "set",
+                "slot": 1,
+                "start_time": "12:00",
+                "end_time": "18:00",
+                "temp": 23.0,
+            }
+            with self.assertRaises(HomeAssistantError) as ctx:
+                await services[SERVICE_SET_WEEKLY_TIMER](call)
+            self.assertIn(f"circuit {zone}", str(ctx.exception))
+            self.assertIn(reg, str(ctx.exception))
+        coord.async_write_parameter.assert_not_called()
+
+        # 2) Stale cache 'off', live 'on' -> write succeeds
+        coord._async_on_mqtt_message(
+            self._make_mqtt_msg(
+                "ebusd/bass3/Hc1CoolingEnabled", {"value": {"value": "off"}}
+            )
+        )
+        live_regs["Hc1CoolingEnabled"] = {"value": {"value": "on"}}
+        set_call = MagicMock()
+        set_call.data = {
+            "circuit_type": "cooling",
+            "day": "Monday",
+            "action": "set",
+            "slot": 1,
+            "start_time": "12:00",
+            "end_time": "18:00",
+            "temp": 23.0,
+        }
+        await services[SERVICE_SET_WEEKLY_TIMER](set_call)
+        coord.async_write_parameter.assert_awaited_once_with(
+            CIRCUIT_BASS3, "CoolingTimer_Monday", "1;12;0;18;0;23.0"
+        )
+
+        # 3) Unknown / ERR: element not found (null) -> write allowed
+        coord.async_write_parameter.reset_mock()
+        live_regs["Hc1CoolingEnabled"] = "ERR: element not found"
+        await services[SERVICE_SET_WEEKLY_TIMER](set_call)
+        coord.async_write_parameter.assert_awaited_once_with(
+            CIRCUIT_BASS3, "CoolingTimer_Monday", "1;12;0;18;0;23.0"
+        )
+
+    async def test_set_weekly_timer_cooling_delete_and_clear_allowed_when_off(
+        self,
+    ) -> None:
+        """action=delete and action=clear on cooling are allowed even when cooling is off."""
+        hass, services = self._make_hass_with_services()
+        coord = self._make_coord(hass)
+        hass.data[DOMAIN]["entry_1"] = coord
+        _async_register_services(hass)
+
+        coord._async_on_mqtt_message(
+            self._make_mqtt_msg(
+                "ebusd/bass3/Hc1CoolingEnabled", {"value": {"value": "off"}}
+            )
+        )
+        coord._state[(CIRCUIT_BASS3, "CoolingTimer_Slots")] = {"mon": 1}
+        coord._state[(CIRCUIT_BASS3, "CoolingTimer_Monday")] = _slot(12, 0, 18, 0)
+        coord.async_request_get = AsyncMock()
+
+        delete_call = MagicMock()
+        delete_call.data = {
+            "circuit_type": "cooling",
+            "day": "Monday",
+            "action": "delete",
+            "slot": 1,
+        }
+        await services[SERVICE_SET_WEEKLY_TIMER](delete_call)
+        coord.async_write_parameter.assert_awaited_once()
+        self.assertEqual(
+            coord.async_write_parameter.call_args.args[1], "CoolingTimer_Monday"
+        )
+
+        coord.async_write_parameter.reset_mock()
+        clear_call = MagicMock()
+        clear_call.data = {
+            "circuit_type": "cooling",
+            "day": "Monday",
+            "action": "clear",
+        }
+        await services[SERVICE_SET_WEEKLY_TIMER](clear_call)
+        coord.async_write_parameter.assert_awaited_once()
+        self.assertEqual(
+            coord.async_write_parameter.call_args.args[1], "CoolingTimer_Monday"
+        )
+        # Neither delete nor clear needed to query Hc1CoolingEnabled
+        coord.async_request_get.assert_not_called()
+
+    async def test_set_weekly_timer_cooling_multi_instance_preflight_no_partial_write(
+        self,
+    ) -> None:
+        """Multi-instance set_weekly_timer preflights all instances before any write occurs."""
+        hass, services = self._make_hass_with_services()
+        coord1 = self._make_coord(hass, entry_id="entry_1", prefix="ebusd1")
+        coord2 = self._make_coord(hass, entry_id="entry_2", prefix="ebusd2")
+        hass.data[DOMAIN]["entry_1"] = coord1
+        hass.data[DOMAIN]["entry_2"] = coord2
+        _async_register_services(hass)
+
+        coord1._state[(CIRCUIT_BASS3, "CoolingTimer_Slots")] = {"mon": 0}
+        coord2._state[(CIRCUIT_BASS3, "CoolingTimer_Slots")] = {"mon": 0}
+
+        async def _get_1(_circuit: str, msg_name: str) -> None:
+            if msg_name == "Hc1CoolingEnabled":
+                coord1._async_on_mqtt_message(
+                    self._make_mqtt_msg(
+                        "ebusd1/bass3/Hc1CoolingEnabled", {"value": {"value": "on"}}
+                    )
+                )
+
+        async def _get_2(_circuit: str, msg_name: str) -> None:
+            if msg_name == "Hc1CoolingEnabled":
+                coord2._async_on_mqtt_message(
+                    self._make_mqtt_msg(
+                        "ebusd2/bass3/Hc1CoolingEnabled", {"value": {"value": "off"}}
+                    )
+                )
+
+        coord1.async_request_get = AsyncMock(side_effect=_get_1)
+        coord2.async_request_get = AsyncMock(side_effect=_get_2)
+
+        call = MagicMock()
+        call.data = {
+            "circuit_type": "cooling",
+            "day": "Monday",
+            "action": "set",
+            "slot": 1,
+            "start_time": "12:00",
+            "end_time": "18:00",
+            "temp": 23.0,
+        }
+        with self.assertRaises(HomeAssistantError) as ctx:
+            await services[SERVICE_SET_WEEKLY_TIMER](call)
+        self.assertIn("Hc1CoolingEnabled", str(ctx.exception))
+
+        # Preflight failed on coord2 before writing to coord1 -> zero writes on both
+        coord1.async_write_parameter.assert_not_called()
+        coord2.async_write_parameter.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

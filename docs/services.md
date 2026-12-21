@@ -35,6 +35,9 @@ The integration registers sixteen custom actions under the `arotherm_genia_ebusd
 
 Modifies or clears native `b5 55` weekly time programs inside the `sensoCOMFORT` / `MiPro Sense` controller (`15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`), synchronizing active slot counts and keeping automatic bus pacing across multi-day writes.
 
+> [!NOTE]
+> For cooling schedules (`cooling`, `cooling_z2`, `cooling_z3`), `action: set` checks the corresponding circuit cooling switch (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, `Hc3CoolingEnabled`) on every target instance before writing and fails fast if cooling is confirmed off (the controller does not store cooling schedules while disabled). `action: delete` and `action: clear` are always allowed.
+
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
 | `circuit_type` | Yes | `heating`, `dhw`, `cooling`, `circulation`, `silent` | Target schedule: heating (`Z1Timer`), DHW (`HwcTimer`), cooling (`CoolingTimer`), circulation (`CirculationTimer`) or silent mode (`SilentTimer`). |
@@ -300,11 +303,13 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 
 ## 15. `arotherm_genia_ebusd.read_time_program`
 
-Reads the complete 7-day weekly schedule for a controller time program (`SupportsResponse.ONLY`), including `max_slots` (`12` for `Z1Timer`/`CoolingTimer`/`SilentTimer`, `3` for `HwcTimer`/`CirculationTimer`), using cached telemetry and actively hydrating any missing slots from the eBUS when needed.
+Reads the complete 7-day weekly schedule for a controller time program (`SupportsResponse.ONLY`), including `max_slots` (`12` for `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`, `3` for `HwcTimer`/`CirculationTimer`), using cached telemetry and actively hydrating any missing slots from the eBUS when needed.
+
+For cooling programs (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), the response also includes an `enabled` boolean field (`true`, `false`, or `null` when unknown) reflecting the live state of `Hc1CoolingEnabled`, `Hc2CoolingEnabled`, or `Hc3CoolingEnabled` (refreshed from the bus while operational). Non-cooling programs omit `enabled`.
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
-| `program` | Yes | `Z1Timer`, `HwcTimer`, `CoolingTimer`, `CirculationTimer`, `SilentTimer` *(short aliases `z1`, `hwc`, `cooling`, `cc`, `silent` also accepted)* | Controller time program to read. Unsupported programs (e.g. `Z2Timer`) raise `"not available on this controller"`. |
+| `program` | Yes | `Z1Timer`, `Z2Timer`, `Z3Timer`, `HwcTimer`, `CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`, `CirculationTimer`, `SilentTimer` *(short aliases `z1`, `z2`, `z3`, `hwc`, `cooling`, `z2_cooling`, `z3_cooling`, `cc`, `silent` also accepted)* | Controller time program to read. Unsupported programs (e.g. `Z2Timer` on a 1-zone setup) raise `"not available on this controller"`. |
 | `entry_id` | No | Config entry ID | Optional config entry selector when multiple integration instances are configured. |
 
 **Example:**
@@ -318,11 +323,14 @@ data:
 
 ## 16. `arotherm_genia_ebusd.write_time_program`
 
-Replaces all daily time slots (`0` to `12` slots for `Z1Timer`/`CoolingTimer`/`SilentTimer`; `0` to `3` slots for `HwcTimer`/`CirculationTimer` in `HH:MM` format, `24:00` for end-of-day midnight) for one or more weekdays of a controller time program (`SupportsResponse.ONLY`), then actively reads `<program>_Slots` and every written slot back from the eBUS to verify what the controller actually stored.
+Replaces all daily time slots (`0` to `12` slots for `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`; `0` to `3` slots for `HwcTimer`/`CirculationTimer` in `HH:MM` format, `24:00` for end-of-day midnight) for one or more weekdays of a controller time program (`SupportsResponse.ONLY`), then actively reads `<program>_Slots` and every written slot back from the eBUS to verify what the controller actually stored.
+
+> [!NOTE]
+> For cooling programs (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), before writing non-empty `slots`, the action refreshes `Hc1CoolingEnabled` / `Hc2CoolingEnabled` / `Hc3CoolingEnabled` from the controller and raises a clear error if cooling is confirmed disabled (the controller ignores cooling schedule writes while cooling is off). Passing `slots: []` to clear a day is always allowed, and writes proceed if the register state is unknown (`null`).
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
-| `program` | Yes | `Z1Timer`, `HwcTimer`, `CoolingTimer`, `CirculationTimer`, `SilentTimer` | Controller time program to write. |
+| `program` | Yes | `Z1Timer`, `Z2Timer`, `Z3Timer`, `HwcTimer`, `CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`, `CirculationTimer`, `SilentTimer` | Controller time program to write. |
 | `days` | Yes | List of lowercase English weekdays (`monday`..`sunday`) | Days to overwrite. |
 | `slots` | Yes | List of `0`–`12` (`Z1Timer`/`CoolingTimer`/`SilentTimer`) or `0`–`3` (`HwcTimer`/`CirculationTimer`) `{start, end, temperature?}` objects | Pass `[]` to clear the day (`0` active slots). For `HwcTimer`, all slots share the single global DHW setpoint (`HwcTempDesired`); omitting `temperature` sends `-` (`0xFFFF`) so `HwcTempDesired` is left untouched. |
 | `entry_id` | No | Config entry ID | Optional config entry selector when multiple integration instances are configured. |
