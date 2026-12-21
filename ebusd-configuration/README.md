@@ -55,7 +55,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
 curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sudo sh -s -- -d /etc/ebusd/en
 ```
 
-Pass `--main` to fetch unreleased fixes from `main`, `--version v1.5.0` for a specific tag, `--reload` to reload `ebusd` live over TCP, `--dry-run` to preview changes, or `--help` for all options.
+Pass `--main` to fetch unreleased fixes from `main`, `--version v1.5.1` for a specific tag, `--reload` to reload `ebusd` live over TCP, `--dry-run` to preview changes, or `--help` for all options.
 
 ### 1. Home Assistant eBUSd Add-on (`b4d7ad18_ebusd`)
 

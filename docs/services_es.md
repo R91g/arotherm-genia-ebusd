@@ -326,7 +326,7 @@ data:
 Reemplaza todas las franjas diarias (de `0` a `12` franjas en `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer` y de `0` a `3` en `HwcTimer`/`CirculationTimer`, en formato `HH:MM`, `"24:00"` para medianoche) para uno o varios días de un programa horario (`SupportsResponse.ONLY`) y relee activamente `<program>_Slots` y cada franja escrita desde el bus eBUS para confirmar lo que almacenó realmente el regulador.
 
 > [!NOTE]
-> En los programas de refrigeración (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), antes de escribir una lista no vacía de `slots`, la acción refresca `Hc1CoolingEnabled` / `Hc2CoolingEnabled` / `Hc3CoolingEnabled` desde el regulador y devuelve un error claro si se confirma que la refrigeración está desactivada (el regulador descarta el horario mientras está apagada). Vaciar el día con `slots: []` sigue permitido siempre, y la escritura continúa si el estado del registro es desconocido (`null`).
+> En los programas de refrigeración (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), antes de escribir una lista no vacía de `slots`, la acción fuerza una lectura en vivo de `Hc1CoolingEnabled` / `Hc2CoolingEnabled` / `Hc3CoolingEnabled` desde el regulador y devuelve un error claro si se confirma que la refrigeración está desactivada (el regulador descarta el horario mientras está apagada). Vaciar el día con `slots: []` sigue permitido siempre, y la escritura continúa si la comprobación devuelve `true`, `null` o expira por timeout sin confirmar `off`.
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |

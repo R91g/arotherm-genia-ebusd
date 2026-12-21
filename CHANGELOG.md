@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.1] - 2026-12-21
+
+> [!NOTE]
+> **CSV note for `v1.5.1`:** No `.csv` files changed since `v1.5.0`. If you already deployed the `v1.5.0` CSVs, no CSV update is needed. Otherwise, run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.1/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.1 --reload
+> ```
+
+### Added
+- **Cooling Enabled State in `read_time_program` (closes #35):**
+  - Added generic `enabled_register` support on `TimeProgramSpec` for cooling schedules (`CoolingTimer` → `Hc1CoolingEnabled`, `Z2CoolingTimer` → `Hc2CoolingEnabled`, `Z3CoolingTimer` → `Hc3CoolingEnabled`).
+  - `arotherm_genia_ebusd.read_time_program` now refreshes `Hc{n}CoolingEnabled` while the eBUS is operational (falling back to cache when offline/on timeout) and includes `"enabled": true | false | null` in responses for cooling programs so schedule cards such as `citoki/ebusd-time-program` can warn users before editing. Non-cooling programs omit `enabled`.
+
+### Fixed
+- **Fail-Fast Guard for Cooling Schedule Writes While Cooling Is Off (closes #35):**
+  - `arotherm_genia_ebusd.write_time_program` now forces a live read of `Hc{n}CoolingEnabled` before writing non-empty cooling slots and raises a clear `HomeAssistantError` (naming the circuit and register) instead of failing later with a read-back verification mismatch when cooling is confirmed disabled. Clearing a day (`slots: []`) is always allowed, and writes proceed when the live read returns `true`, `null`, or times out without confirming `off`.
+  - `arotherm_genia_ebusd.set_weekly_timer` reuses the same guard for `action: set` on cooling circuits (`cooling`, `cooling_z2`, `cooling_z3`) with full multi-instance preflight across all target instances before any write occurs, preventing partial updates while keeping `action: delete` and `action: clear` allowed.
+
+---
+
 ## [1.5.0] - 2026-12-17
 
 > [!IMPORTANT]

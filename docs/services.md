@@ -326,7 +326,7 @@ data:
 Replaces all daily time slots (`0` to `12` slots for `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`; `0` to `3` slots for `HwcTimer`/`CirculationTimer` in `HH:MM` format, `24:00` for end-of-day midnight) for one or more weekdays of a controller time program (`SupportsResponse.ONLY`), then actively reads `<program>_Slots` and every written slot back from the eBUS to verify what the controller actually stored.
 
 > [!NOTE]
-> For cooling programs (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), before writing non-empty `slots`, the action refreshes `Hc1CoolingEnabled` / `Hc2CoolingEnabled` / `Hc3CoolingEnabled` from the controller and raises a clear error if cooling is confirmed disabled (the controller ignores cooling schedule writes while cooling is off). Passing `slots: []` to clear a day is always allowed, and writes proceed if the register state is unknown (`null`).
+> For cooling programs (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), before writing non-empty `slots`, the action forces a live read of `Hc1CoolingEnabled` / `Hc2CoolingEnabled` / `Hc3CoolingEnabled` from the controller and raises a clear error if cooling is confirmed disabled (the controller ignores cooling schedule writes while cooling is off). Passing `slots: []` to clear a day is always allowed, and writes proceed if the live check returns `true`, `null`, or times out without confirming `off`.
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
