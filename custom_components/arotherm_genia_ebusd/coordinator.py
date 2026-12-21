@@ -200,6 +200,9 @@ from .thermodynamics import (
 
 _LOGGER = logging.getLogger(__name__)
 _DEFERRED_RESTORE_END_ISO = datetime.fromtimestamp(0.0, tz=UTC).isoformat()
+_EARLY_CANCEL_LIVE_FRESHNESS_SECONDS = 30.0
+_EARLY_CANCEL_MAX_RETRIES = 6
+_EARLY_CANCEL_RETRY_DELAY_SECONDS = 30.0
 
 _HMU_SW902_MESSAGES: frozenset[str] = frozenset(
     {"FlowPressure", "CompressorHc", "CompressorHwc", "CompressorCool"}
@@ -541,6 +544,12 @@ class SaunierGeniaCoordinator:
         self._z_last_heating_veto_duration: dict[int, float | None] = {2: None, 3: None}
         self._hv_ha_early_cancel: dict[int, bool] = {1: False, 2: False, 3: False}
         self._hv_ha_target_temp: dict[int, float | None] = {1: None, 2: None, 3: None}
+        self._hv_ha_early_cancel_attempts: dict[int, int] = {1: 0, 2: 0, 3: 0}
+        self._hv_ha_early_cancel_running: dict[int, bool] = {
+            1: False,
+            2: False,
+            3: False,
+        }
         self._z_last_sfmode_sync_time: dict[int, float] = {2: -30.0, 3: -30.0}
         self._z_heating_veto_stores: dict[int, Store[dict[str, Any]]] = {
             z: Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_heating_veto_z{z}")
@@ -1123,6 +1132,12 @@ class SaunierGeniaCoordinator:
     def _set_hv_ha_target_temp(self, zone: int, val: float | None) -> None:
         self._hv_ha_target_temp[zone] = val
 
+    def _get_hv_ha_early_cancel_attempts(self, zone: int) -> int:
+        return int(self._hv_ha_early_cancel_attempts.get(zone, 0))
+
+    def _set_hv_ha_early_cancel_attempts(self, zone: int, val: int) -> None:
+        self._hv_ha_early_cancel_attempts[zone] = max(0, int(val))
+
     def set_ha_quick_veto_target_temp_for_write(
         self, zone: int, temp_val: float
     ) -> float | None:
@@ -1310,6 +1325,7 @@ class SaunierGeniaCoordinator:
         self._set_hv_started_mono(zone, 0.0)
         self._set_hv_ha_early_cancel(zone, False)
         self._set_hv_ha_target_temp(zone, None)
+        self._set_hv_ha_early_cancel_attempts(zone, 0)
         label = "heating quick veto" if zone == 1 else f"heating quick veto zone {zone}"
         await self._async_clear_store(self._get_hv_store(zone), label)
         self._notify_zone_veto_remaining(zone)
@@ -2624,10 +2640,15 @@ class SaunierGeniaCoordinator:
                         )
                         self._set_hv_ha_early_cancel(msg_zone, False)
                         self._set_hv_ha_target_temp(msg_zone, None)
+                        self._set_hv_ha_early_cancel_attempts(msg_zone, 0)
                         hv_unsub = self._get_hv_unsub(msg_zone)
                         if hv_unsub is not None:
                             hv_unsub()
                             self._set_hv_unsub(msg_zone, None)
+                        restore_unsub = self._get_hv_restore_unsub(msg_zone)
+                        if restore_unsub is not None:
+                            restore_unsub()
+                            self._set_hv_restore_unsub(msg_zone, None)
                         self._set_hv_end_time(msg_zone, None)
                         self._set_hv_last_duration(msg_zone, None)
                         self._set_hv_pending_restore(msg_zone, False)
@@ -7187,63 +7208,17 @@ class SaunierGeniaCoordinator:
         pre_opmode = self._get_hv_pre_opmode(zone)
 
         # Fixed-duration hardware controllers (e.g. VRC 700, 6.0 h): if HA started a
-        # shorter duration (< 6.0 h), actively cancel with Z<n>SFMode=auto only after
-        # confirming the veto was not replaced by a subsequent external veto.
+        # shorter duration (< 6.0 h), route through the unified live-verified early
+        # cancellation path (shared with restart/offline recovery and bounded retries).
         if self._get_hv_ha_early_cancel(zone):
-            expected_temp = self._get_hv_ha_target_temp(zone)
-            if not self.is_ebus_operational:
-                self._set_hv_end_time(zone, None)
-                self._set_hv_pending_restore(zone, True)
-                self.hass.async_create_task(
-                    self._async_save_store(
-                        self._get_hv_store(zone),
-                        {
-                            "pre_opmode": pre_opmode or "auto",
-                            "end_timestamp": 0.0,
-                            "end_time": _DEFERRED_RESTORE_END_ISO,
-                            "ha_early_cancel": True,
-                            **(
-                                {"ha_target_temp": expected_temp}
-                                if expected_temp is not None
-                                else {}
-                            ),
-                        },
-                        store_label,
-                    )
-                )
-                self._notify_zone_veto_remaining(zone)
-                return
-
-            self._set_hv_ha_early_cancel(zone, False)
-            self._set_hv_ha_target_temp(zone, None)
-            sf_now = (
-                self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
-            ).lower()
-            live_temp = self.get_float(
-                CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", "value"
+            self._set_hv_end_time(zone, None)
+            self._set_hv_pending_restore(zone, True)
+            self._set_hv_ha_early_cancel_attempts(zone, 0)
+            self._notify_zone_veto_remaining(zone)
+            self.hass.async_create_task(
+                self._async_handle_expired_ha_early_cancel(zone)
             )
-            replaced_externally = (
-                expected_temp is not None
-                and live_temp is not None
-                and abs(live_temp - expected_temp) >= 0.2
-            )
-            if sf_now == "veto" and not replaced_externally:
-                restore_off = pre_opmode == "off"
-
-                async def _early_cancel_task() -> None:
-                    try:
-                        await self._async_execute_cancel_zone_quick_veto(
-                            zone, restore_opmode=restore_off
-                        )
-                    except HomeAssistantError as err:
-                        _LOGGER.debug(
-                            "Early software cancellation of heating quick veto (zone %s) failed: %s",
-                            zone,
-                            err,
-                        )
-
-                self.hass.async_create_task(_early_cancel_task())
-                return
+            return
 
         if pre_opmode != "off":
             if self._get_hv_end_time(zone) is not None or pre_opmode is not None:
@@ -7816,6 +7791,7 @@ class SaunierGeniaCoordinator:
             use_early_cancel = profile.supports_early_software_veto_cancel(dur_val)
             self._set_hv_ha_early_cancel(zone, use_early_cancel)
             self._set_hv_ha_target_temp(zone, target_temp if use_early_cancel else None)
+            self._set_hv_ha_early_cancel_attempts(zone, 0)
             self._set_hv_end_time(zone, self._utc_deadline(timedelta(hours=dur_val)))
             if zone == 1:
                 self._arm_heating_veto_timer(dur_val * 3600.0)
@@ -7942,6 +7918,7 @@ class SaunierGeniaCoordinator:
         self._set_hv_started_mono(zone, 0.0)
         self._set_hv_ha_early_cancel(zone, False)
         self._set_hv_ha_target_temp(zone, None)
+        self._set_hv_ha_early_cancel_attempts(zone, 0)
 
         self._optimistically_clear_zone_status(zone, "veto", force_off=restored_off)
 
@@ -8856,6 +8833,8 @@ class SaunierGeniaCoordinator:
             if ha_early_cancel:
                 self._set_hv_ha_early_cancel(zone, True)
                 self._set_hv_ha_target_temp(zone, ha_target_temp)
+                self._set_hv_ha_early_cancel_attempts(zone, 0)
+                self._set_hv_pending_restore(zone, True)
                 await self._async_handle_expired_ha_early_cancel(zone)
                 return
             if pre_opmode != "off":
@@ -8891,154 +8870,310 @@ class SaunierGeniaCoordinator:
                     zone,
                 )
 
-    async def _async_handle_expired_ha_early_cancel(self, zone: int) -> None:
-        """Handle an HA early-cancel veto whose deadline expired while offline or restarting.
-
-        Cancels ONLY if Z{zone}SFMode is still 'veto' AND Z{zone}QuickVetoTemp matches
-        the expected HA target temperature, restoring Z{zone}OpMode='off' when
-        pre_opmode == 'off', and deferring until eBUS is operational and telemetry is known.
-        """
-        z_prefix = f"Z{zone}"
+    async def _async_save_expired_ha_early_cancel_state(
+        self,
+        zone: int,
+        *,
+        pre_opmode: str | None,
+        expected_temp: float | None,
+    ) -> None:
+        """Persist expired HA early-cancel intent so restarts preserve it."""
         store = self._get_hv_store(zone)
         store_label = (
             "heating quick veto" if zone == 1 else f"heating quick veto zone {zone}"
         )
-        pre_opmode = self._get_hv_pre_opmode(zone)
-        expected_temp = self._get_hv_ha_target_temp(zone)
+        payload: dict[str, Any] = {
+            "pre_opmode": pre_opmode or "auto",
+            "end_timestamp": 0.0,
+            "end_time": _DEFERRED_RESTORE_END_ISO,
+            "ha_early_cancel": True,
+        }
+        if expected_temp is not None:
+            payload["ha_target_temp"] = expected_temp
+        await self._async_save_store(store, payload, store_label)
 
-        if not self.is_ebus_operational:
-            self._set_hv_pending_restore(zone, True)
-            _LOGGER.info(
-                "Persisted HA early-cancel quick veto (zone %s) expired while eBUS offline; "
-                "deferring verification and cancellation until eBUS is operational",
+    async def _async_schedule_bounded_early_cancel_retry(
+        self,
+        zone: int,
+        *,
+        pre_opmode: str | None,
+        expected_temp: float | None,
+        reason: str,
+    ) -> None:
+        """Preserve HA early-cancel intent and schedule a bounded retry, or disarm after max attempts."""
+        store = self._get_hv_store(zone)
+        store_label = (
+            "heating quick veto" if zone == 1 else f"heating quick veto zone {zone}"
+        )
+        attempts = self._get_hv_ha_early_cancel_attempts(zone) + 1
+        self._set_hv_ha_early_cancel_attempts(zone, attempts)
+
+        restore_unsub = self._get_hv_restore_unsub(zone)
+        if restore_unsub is not None:
+            restore_unsub()
+            self._set_hv_restore_unsub(zone, None)
+
+        if attempts > _EARLY_CANCEL_MAX_RETRIES:
+            _LOGGER.warning(
+                "Giving up HA early software cancellation of quick veto (zone %s) after %d attempts (%s); "
+                "leaving native hardware veto duration untouched",
                 zone,
+                _EARLY_CANCEL_MAX_RETRIES,
+                reason,
             )
+            self._set_hv_ha_early_cancel(zone, False)
+            self._set_hv_ha_target_temp(zone, None)
+            self._set_hv_ha_early_cancel_attempts(zone, 0)
+            self._set_hv_pending_restore(zone, False)
+            if pre_opmode != "off":
+                self._set_hv_pre_opmode(zone, None)
+                self._set_hv_last_duration(zone, None)
+                self._set_hv_started_mono(zone, 0.0)
+                await self._async_clear_store(store, store_label)
+            else:
+                await self._async_save_store(
+                    store,
+                    {
+                        "pre_opmode": "off",
+                        "end_timestamp": 0.0,
+                        "end_time": _DEFERRED_RESTORE_END_ISO,
+                    },
+                    store_label,
+                )
+            self._notify_zone_veto_remaining(zone)
             return
 
-        sf_mode = (
-            (self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or "")
-            .strip()
-            .lower()
+        self._set_hv_ha_early_cancel(zone, True)
+        self._set_hv_ha_target_temp(zone, expected_temp)
+        self._set_hv_pending_restore(zone, True)
+        await self._async_save_expired_ha_early_cancel_state(
+            zone, pre_opmode=pre_opmode, expected_temp=expected_temp
         )
-        z_status = (
-            (self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or "")
-            .strip()
-            .lower()
+        _LOGGER.debug(
+            "Deferring HA early-cancel quick veto (zone %s, attempt %d/%d, %s); retrying in %.0fs",
+            zone,
+            attempts,
+            _EARLY_CANCEL_MAX_RETRIES,
+            reason,
+            _EARLY_CANCEL_RETRY_DELAY_SECONDS,
         )
-        live_temp = self.get_float(CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", "value")
 
-        need_sf = not sf_mode or sf_mode.startswith("err:")
-        need_temp = sf_mode == "veto" and live_temp is None
-        if need_sf or need_temp:
-            now_mono = time.monotonic()
-            if (now_mono - self._get_last_sfmode_sync_time(zone)) >= 30.0:
-                self._set_last_sfmode_sync_time(zone, now_mono)
-                try:
-                    if need_sf:
-                        await self.async_request_get(CIRCUIT_BASS3, f"{z_prefix}SFMode")
-                    await self.async_request_get(
-                        CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp"
-                    )
-                except HomeAssistantError as err:
-                    _LOGGER.debug(
-                        "Failed to query %sSFMode/QuickVetoTemp before deferred early cancel: %s",
-                        z_prefix,
-                        err,
-                    )
-                    self._set_hv_pending_restore(zone, True)
-                    return
-                sf_mode = (
-                    (self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or "")
-                    .strip()
-                    .lower()
-                )
-                z_status = (
-                    (self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or "")
-                    .strip()
-                    .lower()
-                )
-                live_temp = self.get_float(
-                    CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", "value"
-                )
+        @callback
+        def _on_retry(_now: datetime, tz: int = zone) -> None:
+            self._set_hv_restore_unsub(tz, None)
+            self.hass.async_create_task(self._async_handle_expired_ha_early_cancel(tz))
 
-        if not sf_mode or sf_mode.startswith("err:"):
-            self._set_hv_pending_restore(zone, True)
-            _LOGGER.debug(
-                "Deferred early-cancel veto (zone %s) waiting for %sSFMode confirmation",
-                zone,
-                z_prefix,
-            )
+        self._set_hv_restore_unsub(
+            zone,
+            async_call_later(
+                self.hass,
+                _EARLY_CANCEL_RETRY_DELAY_SECONDS,
+                _on_retry,
+            ),
+        )
+
+    async def _async_handle_expired_ha_early_cancel(self, zone: int) -> None:
+        """Unified live-verified path for expired HA early-cancel quick vetos.
+
+        Used by live timeout expiration, restart recovery, bus reconnection, and bounded
+        retries. Confirms fresh live (non-retained) Z{zone}SFMode and Z{zone}QuickVetoTemp
+        before cancelling, preserves intent with bounded retries on missing/retained telemetry
+        or write failures, defers without burning attempts while eBUS is offline, and restores
+        Z{zone}OpMode='off' when pre_opmode == 'off'.
+        """
+        if self._hv_ha_early_cancel_running.get(zone, False):
+            return
+        if not self._get_hv_ha_early_cancel(zone):
             return
 
-        if sf_mode == "veto":
-            if live_temp is None:
-                self._set_hv_pending_restore(zone, True)
-                _LOGGER.debug(
-                    "Deferred early-cancel veto (zone %s) waiting for %sQuickVetoTemp confirmation",
-                    zone,
-                    z_prefix,
-                )
-                return
-            if expected_temp is None or abs(live_temp - expected_temp) >= 0.2:
-                _LOGGER.info(
-                    "Skipping expired HA early-cancel quick veto (zone %s): %sQuickVetoTemp=%s "
-                    "does not match expected %s (external veto)",
-                    zone,
-                    z_prefix,
-                    live_temp,
-                    expected_temp,
-                )
+        self._hv_ha_early_cancel_running[zone] = True
+        try:
+            z_prefix = f"Z{zone}"
+            store = self._get_hv_store(zone)
+            store_label = (
+                "heating quick veto" if zone == 1 else f"heating quick veto zone {zone}"
+            )
+            pre_opmode = self._get_hv_pre_opmode(zone)
+            expected_temp = self._get_hv_ha_target_temp(zone)
+
+            if expected_temp is None:
                 self._set_hv_pending_restore(zone, False)
                 self._set_hv_ha_early_cancel(zone, False)
                 self._set_hv_ha_target_temp(zone, None)
-                self._set_hv_end_time(zone, None)
-                self._set_hv_last_duration(zone, None)
+                self._set_hv_ha_early_cancel_attempts(zone, 0)
                 await self._async_clear_store(store, store_label)
                 self._notify_zone_veto_remaining(zone)
                 return
 
-            restore_off = pre_opmode == "off"
-            self._set_hv_pending_restore(zone, False)
-            try:
-                await self._async_execute_cancel_zone_quick_veto(
-                    zone, restore_opmode=restore_off
+            if not self.is_ebus_operational:
+                self._set_hv_pending_restore(zone, True)
+                await self._async_save_expired_ha_early_cancel_state(
+                    zone, pre_opmode=pre_opmode, expected_temp=expected_temp
                 )
-            except HomeAssistantError as err:
-                if not self._get_hv_pending_restore(zone):
-                    self._set_hv_pending_restore(zone, True)
-                    self._set_hv_ha_early_cancel(zone, True)
-                    self._set_hv_ha_target_temp(zone, expected_temp)
-                _LOGGER.debug(
-                    "Deferred HA early-cancel quick veto (zone %s) failed; will retry on next telemetry: %s",
+                _LOGGER.info(
+                    "HA early-cancel quick veto (zone %s) expired while eBUS offline; "
+                    "preserving intent until eBUS is operational",
                     zone,
-                    err,
                 )
-            return
+                return
 
-        # Hardware veto already ended while offline
-        self._set_hv_ha_early_cancel(zone, False)
-        self._set_hv_ha_target_temp(zone, None)
-        if pre_opmode == "off" and z_status != "veto":
-            try:
-                await self._async_finish_heating_veto_off_restore(
-                    "persisted HA early-cancel veto already finished while offline",
-                    zone=zone,
+            sf_msg = f"{z_prefix}SFMode"
+            temp_msg = f"{z_prefix}QuickVetoTemp"
+
+            def _read_live_state() -> tuple[str, bool, float | None, bool, str]:
+                now_ts = time.time()
+                sf_val = (
+                    (self.get_str(CIRCUIT_BASS3, sf_msg, "value") or "").strip().lower()
                 )
-            except HomeAssistantError as err:
-                _LOGGER.debug(
-                    "Deferred heating veto 'off' restore (zone %s) failed; will retry on next telemetry: %s",
+                z_st = (
+                    (self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or "")
+                    .strip()
+                    .lower()
+                )
+                temp_val = self.get_float(CIRCUIT_BASS3, temp_msg, "value")
+                sf_live_ts = self.get_live_message_timestamp(CIRCUIT_BASS3, sf_msg)
+                temp_live_ts = self.get_live_message_timestamp(CIRCUIT_BASS3, temp_msg)
+                sf_live_ok = (
+                    sf_live_ts is not None
+                    and (now_ts - sf_live_ts) <= _EARLY_CANCEL_LIVE_FRESHNESS_SECONDS
+                    and bool(sf_val)
+                    and not sf_val.startswith("err:")
+                )
+                temp_live_ok = (
+                    temp_live_ts is not None
+                    and (now_ts - temp_live_ts) <= _EARLY_CANCEL_LIVE_FRESHNESS_SECONDS
+                    and temp_val is not None
+                )
+                return sf_val, sf_live_ok, temp_val, temp_live_ok, z_st
+
+            sf_mode, sf_fresh, live_temp, temp_fresh, z_status = _read_live_state()
+
+            # Actively probe live SFMode / QuickVetoTemp if missing, stale, or retained-only
+            if not sf_fresh or (sf_mode == "veto" and not temp_fresh):
+                try:
+                    if not sf_fresh:
+                        await self.async_request_get(CIRCUIT_BASS3, sf_msg)
+                    if not temp_fresh:
+                        await self.async_request_get(CIRCUIT_BASS3, temp_msg)
+                except HomeAssistantError as err:
+                    await self._async_schedule_bounded_early_cancel_retry(
+                        zone,
+                        pre_opmode=pre_opmode,
+                        expected_temp=expected_temp,
+                        reason=f"live probe error: {err}",
+                    )
+                    return
+
+                for _ in range(10):
+                    sf_mode, sf_fresh, live_temp, temp_fresh, z_status = (
+                        _read_live_state()
+                    )
+                    if sf_fresh and (sf_mode != "veto" or temp_fresh):
+                        break
+                    await asyncio.sleep(0.1)
+                else:
+                    sf_mode, sf_fresh, live_temp, temp_fresh, z_status = (
+                        _read_live_state()
+                    )
+
+            # Re-check whether an external MQTT update disarmed early cancel while awaiting
+            if not self._get_hv_ha_early_cancel(zone):
+                return
+
+            if not sf_fresh:
+                await self._async_schedule_bounded_early_cancel_retry(
                     zone,
-                    err,
+                    pre_opmode=pre_opmode,
+                    expected_temp=expected_temp,
+                    reason=f"missing or retained {sf_msg}",
                 )
-        elif pre_opmode == "off":
-            self._set_hv_pending_restore(zone, True)
-        else:
-            self._set_hv_pending_restore(zone, False)
-            self._set_hv_pre_opmode(zone, None)
-            self._set_hv_last_duration(zone, None)
-            self._set_hv_started_mono(zone, 0.0)
-            await self._async_clear_store(store, store_label)
-            self._notify_zone_veto_remaining(zone)
+                return
+
+            if sf_mode == "veto":
+                if not temp_fresh or live_temp is None:
+                    await self._async_schedule_bounded_early_cancel_retry(
+                        zone,
+                        pre_opmode=pre_opmode,
+                        expected_temp=expected_temp,
+                        reason=f"missing or retained {temp_msg}",
+                    )
+                    return
+
+                if abs(live_temp - expected_temp) >= 0.2:
+                    _LOGGER.info(
+                        "Skipping expired HA early-cancel quick veto (zone %s): live %s=%.1f°C "
+                        "does not match expected %.1f°C (external veto)",
+                        zone,
+                        temp_msg,
+                        live_temp,
+                        expected_temp,
+                    )
+                    restore_unsub = self._get_hv_restore_unsub(zone)
+                    if restore_unsub is not None:
+                        restore_unsub()
+                        self._set_hv_restore_unsub(zone, None)
+                    self._set_hv_pending_restore(zone, False)
+                    self._set_hv_ha_early_cancel(zone, False)
+                    self._set_hv_ha_target_temp(zone, None)
+                    self._set_hv_ha_early_cancel_attempts(zone, 0)
+                    self._set_hv_end_time(zone, None)
+                    self._set_hv_last_duration(zone, None)
+                    await self._async_clear_store(store, store_label)
+                    self._notify_zone_veto_remaining(zone)
+                    return
+
+                restore_off = pre_opmode == "off"
+                self._set_hv_pending_restore(zone, False)
+                try:
+                    await self._async_execute_cancel_zone_quick_veto(
+                        zone, restore_opmode=restore_off
+                    )
+                except HomeAssistantError as err:
+                    if self._get_hv_pending_restore(zone):
+                        # SFMode=auto succeeded; only OpMode='off' restore failed and is now queued
+                        self._set_hv_ha_early_cancel(zone, False)
+                        self._set_hv_ha_target_temp(zone, None)
+                        self._set_hv_ha_early_cancel_attempts(zone, 0)
+                    else:
+                        await self._async_schedule_bounded_early_cancel_retry(
+                            zone,
+                            pre_opmode=pre_opmode,
+                            expected_temp=expected_temp,
+                            reason=f"cancel write failed: {err}",
+                        )
+                return
+
+            # Live SFMode confirms hardware veto already ended
+            restore_unsub = self._get_hv_restore_unsub(zone)
+            if restore_unsub is not None:
+                restore_unsub()
+                self._set_hv_restore_unsub(zone, None)
+            self._set_hv_ha_early_cancel(zone, False)
+            self._set_hv_ha_target_temp(zone, None)
+            self._set_hv_ha_early_cancel_attempts(zone, 0)
+            if pre_opmode == "off" and z_status != "veto":
+                try:
+                    await self._async_finish_heating_veto_off_restore(
+                        "persisted HA early-cancel veto already finished",
+                        zone=zone,
+                    )
+                except HomeAssistantError as err:
+                    _LOGGER.debug(
+                        "Deferred heating veto 'off' restore (zone %s) failed; will retry on next telemetry: %s",
+                        zone,
+                        err,
+                    )
+            elif pre_opmode == "off":
+                self._set_hv_pending_restore(zone, True)
+            else:
+                self._set_hv_pending_restore(zone, False)
+                self._set_hv_pre_opmode(zone, None)
+                self._set_hv_last_duration(zone, None)
+                self._set_hv_started_mono(zone, 0.0)
+                await self._async_clear_store(store, store_label)
+                self._notify_zone_veto_remaining(zone)
+        finally:
+            self._hv_ha_early_cancel_running[zone] = False
 
     async def _async_execute_pending_heating_veto_restore(
         self, *, zone: int = 1

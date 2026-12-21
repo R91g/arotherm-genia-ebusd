@@ -23,6 +23,7 @@ from .const import (
     MAX_SLOTS_BY_TIMER_PREFIX,
     WEEKDAYS_LIST,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator
 from .entity import SaunierGeniaEntity
 
@@ -190,6 +191,9 @@ async def async_setup_entry(
 ) -> None:
     """Set up read-only weekly schedule calendar entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    profile = get_coordinator_profile(coordinator)
+    if not profile.has_weekly_schedule_backend:
+        return
     active_zones = getattr(coordinator, "heating_circuits", 1)
     calendars_enabled = bool(
         entry.options.get(

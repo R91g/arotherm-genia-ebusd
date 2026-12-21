@@ -713,6 +713,11 @@ async def async_handle_read_time_program(
     """Handle arotherm_genia_ebusd.read_time_program service call."""
     spec = resolve_time_program_spec(program)
     coordinator = _resolve_coordinator(hass, entry_id)
+    schedule_block_reason = get_coordinator_profile(
+        coordinator
+    ).get_schedule_service_block_reason(spec.circuit_type, is_write=False)
+    if schedule_block_reason is not None:
+        raise HomeAssistantError(schedule_block_reason)
     if spec.min_zone > getattr(coordinator, "heating_circuits", 1):
         raise HomeAssistantError(
             f"Program '{spec.program}' is not available on this controller."
@@ -808,7 +813,7 @@ async def async_handle_write_time_program(
     coordinator = _resolve_coordinator(hass, entry_id)
     timer_block_reason = get_coordinator_profile(
         coordinator
-    ).get_timer_write_block_reason(spec.circuit_type)
+    ).get_schedule_service_block_reason(spec.circuit_type, is_write=True)
     if timer_block_reason is not None:
         raise HomeAssistantError(timer_block_reason)
     if spec.min_zone > getattr(coordinator, "heating_circuits", 1):

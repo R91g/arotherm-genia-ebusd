@@ -77,17 +77,24 @@ async def async_setup_entry(
         entities.append(SaunierGeniaSensor(coordinator, description))
 
     # Weekly schedule summary entities (aggregates the 7 daily time slots into weekly timetable sensors)
-    for translation_key, timer_prefix in WEEKLY_SCHEDULE_SENSORS:
-        entities.append(
-            SaunierGeniaWeeklyScheduleSensor(coordinator, translation_key, timer_prefix)
-        )
-    for translation_key, timer_prefix, min_zone in SECONDARY_WEEKLY_SCHEDULE_SENSORS:
-        if min_zone <= active_zones:
+    if profile.has_weekly_schedule_backend:
+        for translation_key, timer_prefix in WEEKLY_SCHEDULE_SENSORS:
             entities.append(
                 SaunierGeniaWeeklyScheduleSensor(
                     coordinator, translation_key, timer_prefix
                 )
             )
+        for (
+            translation_key,
+            timer_prefix,
+            min_zone,
+        ) in SECONDARY_WEEKLY_SCHEDULE_SENSORS:
+            if min_zone <= active_zones:
+                entities.append(
+                    SaunierGeniaWeeklyScheduleSensor(
+                        coordinator, translation_key, timer_prefix
+                    )
+                )
 
     async_add_entities(entities)
 

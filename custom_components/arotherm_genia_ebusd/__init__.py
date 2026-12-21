@@ -77,6 +77,7 @@ from .const import (
 )
 from .controller_profiles import (
     VRC700_DAY_TEMP_UNIQUE_ID_SUFFIXES,
+    WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES,
     ControllerProfile,
     get_controller_profile_from_data,
     get_coordinator_profile,
@@ -489,6 +490,16 @@ def _async_sync_profile_entities(
     entry_prefix = f"{entry.entry_id}_".lower()
     active_exclusive = profile.exclusive_unique_id_suffixes
     inactive_exclusive = profile.inactive_profile_unique_id_suffixes
+    raw_options = getattr(entry, "options", None)
+    options_map = raw_options if isinstance(raw_options, Mapping) else {}
+    calendars_enabled = bool(
+        options_map.get(
+            CONF_ENABLE_SCHEDULE_CALENDARS, DEFAULT_ENABLE_SCHEDULE_CALENDARS
+        )
+    )
+    default_enabled_calendar_suffixes = {
+        sfx.lstrip("_").lower() for sfx in DEFAULT_ENABLED_CALENDAR_SUFFIXES
+    }
 
     updates: list[tuple[er.RegistryEntry, er.RegistryEntryDisabler | None]] = []
     for reg_entry in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):
@@ -504,6 +515,10 @@ def _async_sync_profile_entities(
             suffix in active_exclusive
             and disabled_by == er.RegistryEntryDisabler.INTEGRATION
         ):
+            if suffix in WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES and (
+                not calendars_enabled or suffix not in default_enabled_calendar_suffixes
+            ):
+                continue
             updates.append((reg_entry, None))
 
     if updates:
@@ -742,7 +757,11 @@ def _async_sync_schedule_calendar_entities(
     hass: HomeAssistant, entry: ConfigEntry, reload_on_change: bool = True
 ) -> bool:
     """Enable or disable weekly schedule calendar entities based on enable_schedule_calendars."""
-    is_calendars_enabled = bool(
+    raw_data = getattr(entry, "data", None)
+    profile = get_controller_profile_from_data(
+        raw_data if isinstance(raw_data, Mapping) else {}
+    )
+    is_calendars_enabled = profile.has_weekly_schedule_backend and bool(
         entry.options.get(
             CONF_ENABLE_SCHEDULE_CALENDARS, DEFAULT_ENABLE_SCHEDULE_CALENDARS
         )
@@ -1254,7 +1273,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
             for _entry_id, coordinator in target_coordinators:
                 timer_block_reason = get_coordinator_profile(
                     coordinator
-                ).get_timer_write_block_reason(circuit_type)
+                ).get_schedule_service_block_reason(circuit_type, is_write=True)
                 if timer_block_reason is not None:
                     raise HomeAssistantError(timer_block_reason)
                 if required_zone is not None:

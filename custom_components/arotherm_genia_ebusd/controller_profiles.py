@@ -276,22 +276,56 @@ def _build_vrc700_timer_messages(heating_circuits: int) -> list[tuple[str, str]]
     ]
 
 
+# Weekly schedule entities (calendars + weekly summary sensors) gated off on VRC 700
+# until the b5 24 schedule backend lands in Phase 3 (v1.6.0-beta.2).
+WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
+    {
+        "calendar_z1timer",
+        "calendar_hwctimer",
+        "calendar_coolingtimer",
+        "calendar_circulationtimer",
+        "calendar_silenttimer",
+        "calendar_z2timer",
+        "calendar_z2coolingtimer",
+        "calendar_z3timer",
+        "calendar_z3coolingtimer",
+    }
+)
+
+WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
+    {
+        "bass3_z1timer_weekly_schedule",
+        "bass3_hwctimer_weekly_schedule",
+        "bass3_coolingtimer_weekly_schedule",
+        "bass3_circulationtimer_weekly_schedule",
+        "bass3_silenttimer_weekly_schedule",
+        "bass3_z2timer_weekly_schedule",
+        "bass3_z2coolingtimer_weekly_schedule",
+        "bass3_z3timer_weekly_schedule",
+        "bass3_z3coolingtimer_weekly_schedule",
+    }
+)
+
 # Entity unique_id suffixes (lowercase, without entry_id prefix) exclusive to each family.
 # Used by _async_sync_profile_entities for reversible 720 <-> 700 reconfiguration.
-VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
-    {
-        "switch_bass3_ventilation_boost",
-        "switch_bass3_coolinglock1_season",
-        "datetime_bass3_cooling_start",
-        "datetime_bass3_cooling_end",
-        "calculated_ventilationboostremaining_value",
-        "bass3_z2roomhumidity_value",
-        "bass3_z3roomhumidity_value",
-        *(f"binary_bass3_z{z}heatingstate_value" for z in (1, 2, 3)),
-        *(f"number_bass3_z{z}manualtemp_value" for z in (1, 2, 3)),
-        *(f"number_bass3_z{z}coolingmanualtemp_value" for z in (1, 2, 3)),
-        *(f"number_bass3_z{z}quickvetoduration_value" for z in (1, 2, 3)),
-    }
+VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = (
+    frozenset(
+        {
+            "switch_bass3_ventilation_boost",
+            "switch_bass3_coolinglock1_season",
+            "datetime_bass3_cooling_start",
+            "datetime_bass3_cooling_end",
+            "calculated_ventilationboostremaining_value",
+            "bass3_z2roomhumidity_value",
+            "bass3_z3roomhumidity_value",
+            *(f"binary_bass3_z{z}heatingstate_value" for z in (1, 2, 3)),
+            *(f"number_bass3_z{z}manualtemp_value" for z in (1, 2, 3)),
+            *(f"number_bass3_z{z}coolingmanualtemp_value" for z in (1, 2, 3)),
+            *(f"number_bass3_z{z}quickvetoduration_value" for z in (1, 2, 3)),
+        }
+    )
+    | WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES
+    | WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES
 )
 
 VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
@@ -315,6 +349,7 @@ class ControllerProfile:
     controller_circuits: tuple[str, ...]
     scan_id_prefixes: tuple[str, ...]
     schedule_protocol: str
+    has_weekly_schedule_backend: bool
     supports_per_slot_temperature: bool
     max_heating_timer_slots: int
     default_quick_veto_duration_hours: float
@@ -434,6 +469,23 @@ class ControllerProfile:
             )
         return None
 
+    def get_schedule_service_block_reason(
+        self, circuit_type: str | None = None, *, is_write: bool = False
+    ) -> str | None:
+        """Return a reason string if weekly schedule services are blocked on this profile."""
+        if is_write and circuit_type is not None:
+            specific = self.get_timer_write_block_reason(circuit_type)
+            if specific is not None:
+                return specific
+        if not self.has_weekly_schedule_backend:
+            action = "writing" if is_write else "reading"
+            return (
+                f"Weekly time program {action} is not yet supported on {self.family.value} "
+                "(the b5 24 schedule backend is planned for v1.6.0-beta.2). "
+                "Use read_parameter or dump_mqtt_values for diagnostic bus telemetry."
+            )
+        return None
+
     def controller_hydration_messages(
         self, heating_circuits: int = 1
     ) -> list[tuple[str, str]]:
@@ -537,6 +589,7 @@ VRC720_PROFILE = ControllerProfile(
     controller_circuits=CONTROLLER_CIRCUITS,
     scan_id_prefixes=("BASS", "BASV", "CTLS", "CTLV", "720"),
     schedule_protocol="b555",
+    has_weekly_schedule_backend=True,
     supports_per_slot_temperature=True,
     max_heating_timer_slots=12,
     default_quick_veto_duration_hours=DEFAULT_QUICK_VETO_DURATION,
@@ -590,6 +643,7 @@ VRC700_PROFILE = ControllerProfile(
     controller_circuits=VRC700_CONTROLLER_CIRCUITS,
     scan_id_prefixes=("700",),
     schedule_protocol="b524",
+    has_weekly_schedule_backend=False,
     supports_per_slot_temperature=False,
     max_heating_timer_slots=3,
     default_quick_veto_duration_hours=6.0,

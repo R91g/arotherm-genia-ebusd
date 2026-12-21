@@ -21,6 +21,7 @@ from custom_components.arotherm_genia_ebusd import (
     _async_cleanup_deprecated_entities,
     _async_register_services,
     _async_sync_profile_entities,
+    _async_sync_schedule_calendar_entities,
     binary_sensor,
     button,
     calendar,
@@ -350,6 +351,26 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
             f"{entry_id}_number_bass3_z1manualtemp_value",
             disabled_by=None,
         )
+        e_720_cal_z1 = _make_reg_entry(
+            "calendar.z1_schedule",
+            f"{entry_id}_calendar_z1timer",
+            disabled_by=None,
+        )
+        e_720_cal_circ_default_off = _make_reg_entry(
+            "calendar.circ_schedule",
+            f"{entry_id}_calendar_circulationtimer",
+            disabled_by=er_mod.RegistryEntryDisabler.INTEGRATION,
+        )
+        e_720_cal_hwc_user = _make_reg_entry(
+            "calendar.hwc_schedule",
+            f"{entry_id}_calendar_hwctimer",
+            disabled_by=er_mod.RegistryEntryDisabler.USER,
+        )
+        e_720_weekly_sensor = _make_reg_entry(
+            "sensor.z1_weekly_schedule",
+            f"{entry_id}_bass3_z1timer_weekly_schedule",
+            disabled_by=None,
+        )
         e_700_day = _make_reg_entry(
             "number.z1_day",
             f"{entry_id}_number_700_z1daytemp_value",
@@ -370,6 +391,10 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
             e_720_vent,
             e_720_cool_sw,
             e_720_manual,
+            e_720_cal_z1,
+            e_720_cal_circ_default_off,
+            e_720_cal_hwc_user,
+            e_720_weekly_sensor,
             e_700_day,
             e_700_manual_cool_user,
             e_shared,
@@ -393,12 +418,29 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
             changed = _async_sync_profile_entities(hass, entry_700, VRC700_PROFILE)
             self.assertTrue(changed)
 
-            # 720-exclusive enabled -> INTEGRATION-disabled
+            # 720-exclusive enabled -> INTEGRATION-disabled (including weekly calendars & sensors until beta.2)
             self.assertEqual(
                 e_720_vent.disabled_by, er_mod.RegistryEntryDisabler.INTEGRATION
             )
             self.assertEqual(
                 e_720_manual.disabled_by, er_mod.RegistryEntryDisabler.INTEGRATION
+            )
+            self.assertEqual(
+                e_720_cal_z1.disabled_by, er_mod.RegistryEntryDisabler.INTEGRATION
+            )
+            self.assertEqual(
+                e_720_weekly_sensor.disabled_by,
+                er_mod.RegistryEntryDisabler.INTEGRATION,
+            )
+            # _async_sync_schedule_calendar_entities must NOT re-enable calendars on VRC 700
+            _async_sync_schedule_calendar_entities(
+                hass, entry_700, reload_on_change=False
+            )
+            self.assertEqual(
+                e_720_cal_z1.disabled_by, er_mod.RegistryEntryDisabler.INTEGRATION
+            )
+            self.assertEqual(
+                e_720_cal_hwc_user.disabled_by, er_mod.RegistryEntryDisabler.USER
             )
             # 720-exclusive USER-disabled -> untouched (still USER!)
             self.assertEqual(
@@ -423,6 +465,17 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
 
             # 720-exclusive previously INTEGRATION-disabled -> re-enabled
             self.assertIsNone(e_720_vent.disabled_by)
+            self.assertIsNone(e_720_cal_z1.disabled_by)
+            self.assertIsNone(e_720_weekly_sensor.disabled_by)
+            # Default-disabled calendar (circulation) remains INTEGRATION-disabled on 720
+            self.assertEqual(
+                e_720_cal_circ_default_off.disabled_by,
+                er_mod.RegistryEntryDisabler.INTEGRATION,
+            )
+            # USER-disabled calendar remains USER-disabled
+            self.assertEqual(
+                e_720_cal_hwc_user.disabled_by, er_mod.RegistryEntryDisabler.USER
+            )
             # 720-exclusive USER-disabled -> NEVER touched on active family!
             self.assertEqual(
                 e_720_cool_sw.disabled_by, er_mod.RegistryEntryDisabler.USER

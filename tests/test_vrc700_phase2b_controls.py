@@ -19,6 +19,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from custom_components.arotherm_genia_ebusd import (
+    _async_register_services,
     climate,
     number,
     select,
@@ -41,14 +42,21 @@ from custom_components.arotherm_genia_ebusd.const import (
     CONF_OUTDOOR_MODEL,
     CONTROLLER_FAMILY_VRC700,
     CONTROLLER_FAMILY_VRC720,
+    DOMAIN,
     MANUFACTURER_VAILLANT,
     PRESET_AWAY,
     PRESET_BOOST,
     PRESET_COMFORT,
     PRESET_MANUAL,
     PRESET_VENTILATION,
+    SERVICE_READ_TIME_PROGRAM,
+    SERVICE_SET_WEEKLY_TIMER,
+    SERVICE_WRITE_TIME_PROGRAM,
 )
-from custom_components.arotherm_genia_ebusd.coordinator import SaunierGeniaCoordinator
+from custom_components.arotherm_genia_ebusd.coordinator import (
+    _EARLY_CANCEL_MAX_RETRIES,
+    SaunierGeniaCoordinator,
+)
 
 
 def _make_vrc700_entry(zones: int = 2) -> MagicMock:
@@ -85,12 +93,16 @@ def _read_hwc_sfmode_write_id() -> str | None:
 
 
 def _push_700(
-    coord: SaunierGeniaCoordinator, name: str, payload: dict[str, Any]
+    coord: SaunierGeniaCoordinator,
+    name: str,
+    payload: dict[str, Any],
+    *,
+    retain: bool = False,
 ) -> None:
     msg = MagicMock()
     msg.topic = f"ebusd/700/{name}"
     msg.payload = json.dumps(payload)
-    msg.retain = False
+    msg.retain = retain
     coord._async_on_mqtt_message(msg)
 
 
@@ -338,7 +350,9 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(armed_timers[-1][0], 7200.0)
             self.assertTrue(coord._get_hv_ha_early_cancel(1))
 
-            # Timer fires while our veto is still active -> actively writes SFMode=auto
+            # Timer fires while our veto is still active with live telemetry -> actively writes SFMode=auto
+            _push_700(coord, "Z1SFMode", {"value": "veto"})
+            _push_700(coord, "Z1QuickVetoTemp", {"value": 23.0})
             published.clear()
             tasks.clear()
             _delay, cb = armed_timers[-1]
@@ -1064,6 +1078,298 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn((CIRCUIT_BASS3, "Z1CoolingManualTemp"), s1_720._subscriptions)
         self.assertIn((CIRCUIT_BASS3, "Z1QuickVetoDuration"), s1_720._subscriptions)
+
+    async def test_unified_early_cancel_live_probe_retained_missing_offline_write_error_and_bounds(
+        self,
+    ) -> None:
+        """Audit P1 regression: unified early-cancel requires live SFMode & QuickVetoTemp, preserves intent, and bounds retries."""
+        tasks: list[Any] = []
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(
+            side_effect=lambda coro: (tasks.append(coro), MagicMock())[1]
+        )
+
+        # 1. Live timeout from OFF with stale cache -> actively probes live SFMode + QuickVetoTemp, then cancels + restores OFF
+        coord_off = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord_off._last_telemetry_time = 1000000000.0
+        _push_700(coord_off, "Z1OpMode", {"value": "off"})
+        _push_700(coord_off, "Z1SFMode", {"value": "auto"})
+
+        published: list[tuple[str, str]] = []
+        armed: list[tuple[float, Any]] = []
+
+        async def _fake_pub_probe(
+            _hass: Any, topic: str, payload: str, **_kw: Any
+        ) -> None:
+            published.append((topic, payload))
+            if topic == "ebusd/700/Z1SFMode/get":
+                _push_700(coord_off, "Z1SFMode", {"value": "veto"})
+            elif topic == "ebusd/700/Z1QuickVetoTemp/get":
+                _push_700(coord_off, "Z1QuickVetoTemp", {"value": 22.0})
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_fake_pub_probe,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                side_effect=lambda _h, d, cb: (armed.append((d, cb)), MagicMock())[1],
+            ),
+            patch.object(coord_off, "_async_save_store", new=AsyncMock()),
+            patch.object(coord_off, "_async_clear_store", new=AsyncMock()),
+        ):
+            await coord_off.async_set_quick_veto(temperature=22.0, duration=1.5)
+            # Clear live timestamps to simulate stale/unconfirmed cache at expiration
+            coord_off._live_message_timestamps.clear()
+            published.clear()
+            tasks.clear()
+            _delay, cb = armed[-1]
+            cb(dt_util.now())
+            self.assertEqual(len(tasks), 1)
+            await tasks.pop()
+            self.assertIn(("ebusd/700/Z1SFMode/get", ""), published)
+            self.assertIn(("ebusd/700/Z1QuickVetoTemp/get", ""), published)
+            self.assertIn(("ebusd/700/Z1SFMode/set", "auto"), published)
+            self.assertIn(("ebusd/700/Z1OpMode/set", "off"), published)
+            self.assertFalse(coord_off._get_hv_ha_early_cancel(1))
+
+        # 2. Missing QuickVetoTemp or retained-only telemetry -> NEVER cancels, preserves intent, bounded retries then gives up cleanly
+        coord_ret = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord_ret._last_telemetry_time = 1000000000.0
+        _push_700(coord_ret, "Z1OpMode", {"value": "auto"})
+        _push_700(coord_ret, "Z1SFMode", {"value": "veto"}, retain=True)
+        _push_700(coord_ret, "Z1QuickVetoTemp", {"value": 22.0}, retain=True)
+        coord_ret._live_message_timestamps.clear()
+        coord_ret._set_hv_pre_opmode(1, "auto")
+        coord_ret._set_hv_ha_early_cancel(1, True)
+        coord_ret._set_hv_ha_target_temp(1, 22.0)
+
+        published.clear()
+        retry_cbs: list[Any] = []
+        saved_states: list[dict[str, Any]] = []
+
+        async def _pub_no_reply(
+            _hass: Any, topic: str, payload: str, **_kw: Any
+        ) -> None:
+            published.append((topic, payload))
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_pub_no_reply,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                side_effect=lambda _h, d, cb: (retry_cbs.append((d, cb)), MagicMock())[
+                    1
+                ],
+            ),
+            patch.object(
+                coord_ret,
+                "_async_save_store",
+                side_effect=lambda _s, d, _l: saved_states.append(dict(d)),
+            ),
+            patch.object(coord_ret, "_async_clear_store", new=AsyncMock()) as clr_ret,
+        ):
+            # Trigger via live timeout path -> retained-only cache must NOT cause cancellation
+            tasks.clear()
+            coord_ret._async_handle_zone_heating_veto_timeout(1)
+            await tasks.pop()
+            self.assertFalse(any(t.endswith("/set") for t, _ in published))
+            self.assertTrue(coord_ret._get_hv_ha_early_cancel(1))
+            self.assertTrue(coord_ret._get_hv_pending_restore(1))
+            self.assertEqual(coord_ret._get_hv_ha_early_cancel_attempts(1), 1)
+            self.assertEqual(len(retry_cbs), 1)
+            self.assertTrue(saved_states[-1]["ha_early_cancel"])
+
+            # Live SFMode=veto arrives, but QuickVetoTemp is still missing -> STILL must NOT cancel
+            coord_ret._state.pop(("bass3", "Z1QuickVetoTemp"), None)
+            coord_ret._state.pop(("700", "Z1QuickVetoTemp"), None)
+            _push_700(coord_ret, "Z1SFMode", {"value": "veto"}, retain=False)
+            await coord_ret._async_handle_expired_ha_early_cancel(1)
+            self.assertFalse(any(t.endswith("/set") for t, _ in published))
+            self.assertTrue(coord_ret._get_hv_ha_early_cancel(1))
+            self.assertEqual(coord_ret._get_hv_ha_early_cancel_attempts(1), 2)
+
+            # Exhaust remaining bounded retries -> disarms cleanly without cancelling hardware veto
+            for _ in range(_EARLY_CANCEL_MAX_RETRIES - 1):
+                await coord_ret._async_handle_expired_ha_early_cancel(1)
+            self.assertFalse(any(t.endswith("/set") for t, _ in published))
+            self.assertFalse(coord_ret._get_hv_ha_early_cancel(1))
+            self.assertFalse(coord_ret._get_hv_pending_restore(1))
+            self.assertEqual(coord_ret._get_hv_ha_early_cancel_attempts(1), 0)
+            clr_ret.assert_awaited()
+
+        # 3. Bus write failure on SFMode=auto -> preserves intent, schedules bounded retry (not 0s spin), succeeds on retry
+        coord_err = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord_err._last_telemetry_time = 1000000000.0
+        _push_700(coord_err, "Z1OpMode", {"value": "auto"})
+        _push_700(coord_err, "Z1SFMode", {"value": "veto"})
+        _push_700(coord_err, "Z1QuickVetoTemp", {"value": 22.0})
+        coord_err._set_hv_pre_opmode(1, "auto")
+        coord_err._set_hv_ha_early_cancel(1, True)
+        coord_err._set_hv_ha_target_temp(1, 22.0)
+
+        err_timers: list[tuple[float, Any]] = []
+        fail_first = {"fail": True}
+        err_writes: list[tuple[str, str]] = []
+
+        async def _flaky_write(circuit: str, message: str, value: Any) -> bool:
+            if fail_first["fail"]:
+                fail_first["fail"] = False
+                return False
+            err_writes.append((message, str(value)))
+            return True
+
+        with (
+            patch.object(coord_err, "async_write_parameter", side_effect=_flaky_write),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                side_effect=lambda _h, d, cb: (err_timers.append((d, cb)), MagicMock())[
+                    1
+                ],
+            ),
+            patch.object(coord_err, "_async_save_store", new=AsyncMock()),
+            patch.object(coord_err, "_async_clear_store", new=AsyncMock()) as clr_err,
+        ):
+            tasks.clear()
+            coord_err._async_handle_zone_heating_veto_timeout(1)
+            await tasks.pop()
+            # Intent preserved and retry armed with 30s delay (never 0s spin)
+            self.assertTrue(coord_err._get_hv_ha_early_cancel(1))
+            self.assertTrue(coord_err._get_hv_pending_restore(1))
+            self.assertEqual(coord_err._get_hv_ha_early_cancel_attempts(1), 1)
+            self.assertEqual(len(err_timers), 1)
+            self.assertGreater(err_timers[0][0], 0.0)
+
+            # Retry fires -> succeeds cleanly
+            _d, retry_cb = err_timers[0]
+            tasks.clear()
+            retry_cb(dt_util.now())
+            await tasks.pop()
+            self.assertEqual(err_writes, [("Z1SFMode", "auto")])
+            self.assertFalse(coord_err._get_hv_ha_early_cancel(1))
+            self.assertFalse(coord_err._get_hv_pending_restore(1))
+            clr_err.assert_awaited()
+
+        # 4. Bus offline at live timeout -> preserves intent without burning retry attempts, then cancels on reconnect
+        coord_down = SaunierGeniaCoordinator(hass, _make_vrc700_entry(zones=1))
+        coord_down._last_telemetry_time = None
+        coord_down._set_hv_pre_opmode(1, "auto")
+        coord_down._set_hv_ha_early_cancel(1, True)
+        coord_down._set_hv_ha_target_temp(1, 22.0)
+        published.clear()
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                side_effect=_pub_no_reply,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            patch.object(coord_down, "_async_save_store", new=AsyncMock()),
+            patch.object(coord_down, "_async_clear_store", new=AsyncMock()),
+        ):
+            tasks.clear()
+            coord_down._async_handle_zone_heating_veto_timeout(1)
+            await tasks.pop()
+            self.assertTrue(coord_down._get_hv_ha_early_cancel(1))
+            self.assertTrue(coord_down._get_hv_pending_restore(1))
+            self.assertEqual(coord_down._get_hv_ha_early_cancel_attempts(1), 0)
+            self.assertEqual(published, [])
+
+            # Bus reconnects with live matching telemetry -> cancels cleanly
+            coord_down._last_telemetry_time = 1000000000.0
+            _push_700(coord_down, "Z1SFMode", {"value": "veto"})
+            _push_700(coord_down, "Z1QuickVetoTemp", {"value": 22.0})
+            await coord_down._async_execute_pending_heating_veto_restore(zone=1)
+            self.assertEqual(published, [("ebusd/700/Z1SFMode/set", "auto")])
+            self.assertFalse(coord_down._get_hv_ha_early_cancel(1))
+
+    async def test_vrc700_weekly_schedule_services_blocked_until_beta2(self) -> None:
+        """Audit P2 regression: read_time_program, write_time_program, and set_weekly_timer are blocked on VRC 700 until beta.2."""
+        registered: dict[str, Any] = {}
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        hass.services.has_service = MagicMock(
+            side_effect=lambda _d, name: name in registered
+        )
+        hass.services.async_register = MagicMock(
+            side_effect=lambda _d, name, fn, **_kw: registered.__setitem__(name, fn)
+        )
+
+        entry = _make_vrc700_entry(zones=2)
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._last_telemetry_time = 1000000000.0
+        hass.data = {DOMAIN: {entry.entry_id: coord}}
+
+        _async_register_services(hass)
+
+        def _call(data: dict[str, Any]) -> MagicMock:
+            call = MagicMock()
+            call.data = data
+            return call
+
+        # read_time_program blocked for every program on VRC 700
+        for prog in (
+            "Z1Timer",
+            "HwcTimer",
+            "CoolingTimer",
+            "CirculationTimer",
+            "SilentTimer",
+        ):
+            with self.assertRaises(HomeAssistantError) as ctx:
+                await registered[SERVICE_READ_TIME_PROGRAM](_call({"program": prog}))
+            self.assertIn("beta.2", str(ctx.exception))
+
+        # write_time_program blocked for all programs (and circulation/silent keep explicit 0xff/0x00 guard)
+        for prog in (
+            "Z1Timer",
+            "HwcTimer",
+            "CoolingTimer",
+            "CirculationTimer",
+            "SilentTimer",
+        ):
+            with self.assertRaises(HomeAssistantError):
+                await registered[SERVICE_WRITE_TIME_PROGRAM](
+                    _call(
+                        {
+                            "program": prog,
+                            "days": ["Monday"],
+                            "slots": [{"start": "06:00", "end": "22:00"}],
+                        }
+                    )
+                )
+
+        # set_weekly_timer blocked for all circuit types on VRC 700
+        for ctype in ("heating", "dhw", "cooling", "circulation", "silent"):
+            with self.assertRaises(HomeAssistantError):
+                await registered[SERVICE_SET_WEEKLY_TIMER](
+                    _call(
+                        {
+                            "circuit_type": ctype,
+                            "day": "Monday",
+                            "action": "set",
+                            "slot": 1,
+                            "start_time": "06:00",
+                            "end_time": "22:00",
+                        }
+                    )
+                )
 
 
 if __name__ == "__main__":
