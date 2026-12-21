@@ -129,19 +129,28 @@ class SaunierGeniaHolidayStartDateTime(SaunierGeniaEntity, DateTimeEntity):
         return self.coordinator.preselected_holiday_start_datetime
 
     async def async_set_value(self, value: datetime) -> None:
-        """Set new holiday start date and time."""
+        """Set new holiday start date (and time when supported by controller profile)."""
         async with self._write_lock:
+            profile = get_coordinator_profile(self.coordinator)
             loc_val = _to_local_aware(value)
-            date_str = f"{loc_val.day:02d};{loc_val.month:02d};{loc_val.year % 100:02d}"
-            time_str = f"{loc_val.hour:02d};{loc_val.minute:02d};{loc_val.second:02d}"
+            date_str = profile.format_holiday_date_payload(
+                loc_val.day, loc_val.month, loc_val.year
+            )
 
             await async_write_parameter_or_raise(
-                self.coordinator, CIRCUIT_BASS3, "HolidayStartDate", date_str
+                self.coordinator,
+                CIRCUIT_BASS3,
+                profile.holiday_start_message,
+                date_str,
             )
-            await asyncio.sleep(0.4)
-            await async_write_parameter_or_raise(
-                self.coordinator, CIRCUIT_BASS3, "HolidayStartTime", time_str
-            )
+            if profile.has_holiday_time_registers:
+                time_str = (
+                    f"{loc_val.hour:02d};{loc_val.minute:02d};{loc_val.second:02d}"
+                )
+                await asyncio.sleep(0.4)
+                await async_write_parameter_or_raise(
+                    self.coordinator, CIRCUIT_BASS3, "HolidayStartTime", time_str
+                )
             self.coordinator.preselected_holiday_start_datetime = loc_val
 
 
@@ -211,19 +220,28 @@ class SaunierGeniaHolidayEndDateTime(SaunierGeniaEntity, DateTimeEntity):
         return self.coordinator.preselected_holiday_end_datetime
 
     async def async_set_value(self, value: datetime) -> None:
-        """Set new holiday end date and time."""
+        """Set new holiday end date (and time when supported by controller profile)."""
         async with self._write_lock:
+            profile = get_coordinator_profile(self.coordinator)
             loc_val = _to_local_aware(value)
-            date_str = f"{loc_val.day:02d};{loc_val.month:02d};{loc_val.year % 100:02d}"
-            time_str = f"{loc_val.hour:02d};{loc_val.minute:02d};{loc_val.second:02d}"
+            date_str = profile.format_holiday_date_payload(
+                loc_val.day, loc_val.month, loc_val.year
+            )
 
             await async_write_parameter_or_raise(
-                self.coordinator, CIRCUIT_BASS3, "HolidayEndDate", date_str
+                self.coordinator,
+                CIRCUIT_BASS3,
+                profile.holiday_end_message,
+                date_str,
             )
-            await asyncio.sleep(0.4)
-            await async_write_parameter_or_raise(
-                self.coordinator, CIRCUIT_BASS3, "HolidayEndTime", time_str
-            )
+            if profile.has_holiday_time_registers:
+                time_str = (
+                    f"{loc_val.hour:02d};{loc_val.minute:02d};{loc_val.second:02d}"
+                )
+                await asyncio.sleep(0.4)
+                await async_write_parameter_or_raise(
+                    self.coordinator, CIRCUIT_BASS3, "HolidayEndTime", time_str
+                )
             self.coordinator.preselected_holiday_end_datetime = loc_val
 
 

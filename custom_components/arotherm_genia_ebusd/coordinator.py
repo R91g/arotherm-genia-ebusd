@@ -133,7 +133,6 @@ from .const import (
     HMUX0_ONLY_SENSOR_UNIQUE_ID_SUFFIXES,
     HOLIDAY_DEFAULT_END_TIME,
     HOLIDAY_INDEFINITE_END_DATE,
-    HOLIDAY_RESET_DATE,
     HOLIDAY_RESET_TIME,
     HYDRATION_STEP_DELAY_SECONDS,
     HYDRAULIC_CIRCUITS,
@@ -177,6 +176,7 @@ from .const import (
     resolve_mixer_module,
 )
 from .controller_profiles import (
+    VRC720_PROFILE,
     ControllerProfile,
     get_controller_profile_from_data,
     parse_controller_date_message,
@@ -539,6 +539,8 @@ class SaunierGeniaCoordinator:
         self._z_heating_veto_activating: dict[int, bool] = {2: False, 3: False}
         self._z_heating_veto_started_mono: dict[int, float] = {2: 0.0, 3: 0.0}
         self._z_last_heating_veto_duration: dict[int, float | None] = {2: None, 3: None}
+        self._hv_ha_early_cancel: dict[int, bool] = {1: False, 2: False, 3: False}
+        self._hv_ha_target_temp: dict[int, float | None] = {1: None, 2: None, 3: None}
         self._z_last_sfmode_sync_time: dict[int, float] = {2: -30.0, 3: -30.0}
         self._z_heating_veto_stores: dict[int, Store[dict[str, Any]]] = {
             z: Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_heating_veto_z{z}")
@@ -1108,6 +1110,23 @@ class SaunierGeniaCoordinator:
             self._last_heating_veto_duration = val
         else:
             self._z_last_heating_veto_duration[zone] = val
+
+    def _get_hv_ha_early_cancel(self, zone: int) -> bool:
+        return bool(self._hv_ha_early_cancel.get(zone, False))
+
+    def _set_hv_ha_early_cancel(self, zone: int, val: bool) -> None:
+        self._hv_ha_early_cancel[zone] = bool(val)
+
+    def _get_hv_ha_target_temp(self, zone: int) -> float | None:
+        return self._hv_ha_target_temp.get(zone)
+
+    def _set_hv_ha_target_temp(self, zone: int, val: float | None) -> None:
+        self._hv_ha_target_temp[zone] = val
+
+    def update_ha_quick_veto_target_temp(self, zone: int, temp_val: float) -> None:
+        """Keep HA early-cancel target temperature aligned when HA updates an active boost."""
+        if self._get_hv_ha_early_cancel(zone):
+            self._set_hv_ha_target_temp(zone, round(float(temp_val), 1))
 
     def _get_last_sfmode_sync_time(self, zone: int) -> float:
         return (
@@ -2545,13 +2564,36 @@ class SaunierGeniaCoordinator:
             in (
                 "sfmode",
                 "status",
+                "quickvetotemp",
                 "quickvetoduration",
                 "quickvetoendtime",
                 "quickvetoenddate",
             )
         ):
             z_prefix = f"Z{msg_zone}"
-            if msg_zone_suffix in ("quickvetoendtime", "quickvetoenddate"):
+            if msg_zone_suffix == "quickvetotemp":
+                if not self._get_hv_activating(
+                    msg_zone
+                ) and self._get_hv_ha_early_cancel(msg_zone):
+                    expected_temp = self._get_hv_ha_target_temp(msg_zone)
+                    live_temp = self.get_float(
+                        CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", "value"
+                    )
+                    if (
+                        expected_temp is not None
+                        and live_temp is not None
+                        and abs(live_temp - expected_temp) >= 0.2
+                    ):
+                        _LOGGER.info(
+                            "Detected external %sQuickVetoTemp change (%.1f°C -> %.1f°C); "
+                            "disabling HA early software cancellation",
+                            z_prefix,
+                            expected_temp,
+                            live_temp,
+                        )
+                        self._set_hv_ha_early_cancel(msg_zone, False)
+                        self._set_hv_ha_target_temp(msg_zone, None)
+            elif msg_zone_suffix in ("quickvetoendtime", "quickvetoenddate"):
                 sf_now = (
                     self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
                 ).lower()
@@ -6522,6 +6564,7 @@ class SaunierGeniaCoordinator:
             )
         temp = round(validated_temp * 2.0) / 2.0
 
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
         now = dt_util.now()
         cur_date_str = f"{now.day:02d};{now.month:02d};{now.year % 100:02d}"
         cur_time_str = f"{now.hour:02d};{now.minute:02d};{now.second:02d}"
@@ -6546,29 +6589,52 @@ class SaunierGeniaCoordinator:
                 end_time = f"{e_dt.hour:02d};{e_dt.minute:02d};{e_dt.second:02d}"
 
         target_start_date = _normalize_date_param(
-            start_date, cur_date_str, strict=start_date is not None
-        )
-        target_start_time = _normalize_time_param(
-            start_time, cur_time_str, strict=start_time is not None
+            start_date,
+            cur_date_str,
+            strict=start_date is not None,
+            reject_year_lte_15=not profile.has_holiday_time_registers,
         )
         target_end_date = _normalize_date_param(
-            end_date, HOLIDAY_INDEFINITE_END_DATE, strict=end_date is not None
+            end_date,
+            HOLIDAY_INDEFINITE_END_DATE,
+            strict=end_date is not None,
+            reject_year_lte_15=not profile.has_holiday_time_registers,
         )
-        target_end_time = _normalize_time_param(
-            end_time, HOLIDAY_DEFAULT_END_TIME, strict=end_time is not None
-        )
+        if profile.has_holiday_time_registers:
+            target_start_time = _normalize_time_param(
+                start_time, cur_time_str, strict=start_time is not None
+            )
+            target_end_time = _normalize_time_param(
+                end_time, HOLIDAY_DEFAULT_END_TIME, strict=end_time is not None
+            )
+            _validate_holiday_window_order(
+                target_start_date, target_start_time, target_end_date, target_end_time
+            )
+        else:
+            target_start_time = "00;00;00"
+            target_end_time = HOLIDAY_DEFAULT_END_TIME
+            _validate_holiday_window_order(
+                target_start_date,
+                target_start_time,
+                target_end_date,
+                target_end_time,
+                date_only=True,
+            )
 
-        _validate_holiday_window_order(
-            target_start_date, target_start_time, target_end_date, target_end_time
-        )
+        sd, sm, sy = (int(p) for p in target_start_date.split(";"))
+        ed, em, ey = (int(p) for p in target_end_date.split(";"))
+        wire_start_date = profile.format_holiday_date_payload(sd, sm, 2000 + sy)
+        wire_end_date = profile.format_holiday_date_payload(ed, em, 2000 + ey)
 
         _LOGGER.info(
-            "Activating Holiday / Away Mode: temp=%.1f°C, window=[%s %s to %s %s]",
+            "Activating Holiday / Away Mode: temp=%.1f°C, window=[%s to %s]",
             temp,
-            target_start_date,
-            target_start_time,
-            target_end_date,
-            target_end_time,
+            wire_start_date
+            if not profile.has_holiday_time_registers
+            else f"{wire_start_date} {target_start_time}",
+            wire_end_date
+            if not profile.has_holiday_time_registers
+            else f"{wire_end_date} {target_end_time}",
         )
 
         # Ensure any active synthetic cooling quick veto across configured zones is restored before Holiday takes over
@@ -6590,28 +6656,30 @@ class SaunierGeniaCoordinator:
         await async_write_parameter_or_raise(self, CIRCUIT_BASS3, "HolidayTemp", temp)
         await asyncio.sleep(0.4)
 
-        # Step 2: Set start date
+        # Step 2: Set start date (HolidayStartDate on 720, HolidayStartPeriod on 700)
         await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, "HolidayStartDate", target_start_date
+            self, CIRCUIT_BASS3, profile.holiday_start_message, wire_start_date
         )
         await asyncio.sleep(0.4)
 
-        # Step 3: Set start time
-        await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, "HolidayStartTime", target_start_time
-        )
-        await asyncio.sleep(0.4)
+        if profile.has_holiday_time_registers:
+            # Step 3: Set start time (VRC 720 only)
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, "HolidayStartTime", target_start_time
+            )
+            await asyncio.sleep(0.4)
 
-        # Step 4: Set end date
+        # Step 4: Set end date (HolidayEndDate on 720, HolidayEndPeriod on 700)
         await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, "HolidayEndDate", target_end_date
+            self, CIRCUIT_BASS3, profile.holiday_end_message, wire_end_date
         )
-        await asyncio.sleep(0.4)
 
-        # Step 5: Set end time
-        await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, "HolidayEndTime", target_end_time
-        )
+        if profile.has_holiday_time_registers:
+            await asyncio.sleep(0.4)
+            # Step 5: Set end time (VRC 720 only)
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, "HolidayEndTime", target_end_time
+            )
 
         # Immediately reflect active holidayaway status in HA UI when the holiday window starts now,
         # without waiting ~30 s for the cloud gateway (f1) to poll Z1Status/HwcStatus, while leaving
@@ -6653,11 +6721,22 @@ class SaunierGeniaCoordinator:
         if z1_status and z1_status != "holidayaway" and start_year is None:
             return (0, False, False)
 
+        now = dt_util.now()
+        if (
+            not profile.has_holiday_time_registers
+            and start_parts is not None
+            and z1_status != "holidayaway"
+        ):
+            try:
+                if date(start_parts[2], start_parts[1], start_parts[0]) > now.date():
+                    return (0, False, False)
+            except ValueError:
+                return (0, False, False)
+
         if full_year == 2099:
             return (None, True, True)
 
         try:
-            now = dt_util.now()
             target_date = datetime(full_year, month, day).date()
             diff = (target_date - now.date()).days
             if diff < 0:
@@ -6897,34 +6976,47 @@ class SaunierGeniaCoordinator:
     async def async_cancel_holiday_mode(self) -> None:
         """Cancel Holiday / Away Mode and restore central controller to automatic operation."""
         _LOGGER.info("Cancelling Holiday / Away Mode and restoring auto operation")
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
         self._preselected_holiday_start_datetime = None
         self._preselected_holiday_end_datetime = None
+
         # Step 1: Reset start date to sentinel 2015
         await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, "HolidayStartDate", HOLIDAY_RESET_DATE
+            self,
+            CIRCUIT_BASS3,
+            profile.holiday_start_message,
+            profile.holiday_reset_date_payload,
         )
         await asyncio.sleep(0.4)
 
-        # Step 2: Reset start time to 00:00:00
-        await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, "HolidayStartTime", HOLIDAY_RESET_TIME
-        )
-        await asyncio.sleep(0.4)
+        if profile.has_holiday_time_registers:
+            # Step 2: Reset start time to 00:00:00 (VRC 720 only)
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, "HolidayStartTime", HOLIDAY_RESET_TIME
+            )
+            await asyncio.sleep(0.4)
 
         # Step 3: Reset end date to sentinel 2015
         await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, "HolidayEndDate", HOLIDAY_RESET_DATE
+            self,
+            CIRCUIT_BASS3,
+            profile.holiday_end_message,
+            profile.holiday_reset_date_payload,
         )
-        await asyncio.sleep(0.4)
 
-        # Step 4: Reset end time to 00:00:00
-        await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, "HolidayEndTime", HOLIDAY_RESET_TIME
-        )
-        await asyncio.sleep(0.4)
+        if profile.has_holiday_time_registers:
+            await asyncio.sleep(0.4)
+            # Step 4: Reset end time to 00:00:00 (VRC 720 only)
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, "HolidayEndTime", HOLIDAY_RESET_TIME
+            )
 
-        # Step 5: Fire cancel execution trigger flag (UCH 01)
-        await async_write_parameter_or_raise(self, CIRCUIT_BASS3, "HolidayCancel", 1)
+        if profile.holiday_cancel_message is not None:
+            await asyncio.sleep(0.4)
+            # Step 5: Fire cancel execution trigger flag (UCH 01, VRC 720 only)
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, profile.holiday_cancel_message, 1
+            )
         self._optimistically_clear_z1_status("holidayaway")
         active_zones = getattr(self, "heating_circuits", 1)
         for z in range(2, active_zones + 1):
@@ -6990,6 +7082,11 @@ class SaunierGeniaCoordinator:
 
     async def async_activate_ventilation_boost(self) -> None:
         """Activate Intensive Ventilation Boost (30-minute heating pause)."""
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
+        if not profile.has_ventilation_boost:
+            raise HomeAssistantError(
+                "Intensive ventilation boost is not supported on this controller family."
+            )
         await async_write_parameter_or_raise(
             self, CIRCUIT_BASS3, "VentilationBoost", "on"
         )
@@ -7012,6 +7109,11 @@ class SaunierGeniaCoordinator:
 
     async def async_cancel_ventilation_boost(self) -> None:
         """Cancel active Intensive Ventilation Boost."""
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
+        if not profile.has_ventilation_boost:
+            raise HomeAssistantError(
+                "Intensive ventilation boost is not supported on this controller family."
+            )
         await async_write_parameter_or_raise(
             self, CIRCUIT_BASS3, "VentilationBoost", "off"
         )
@@ -7041,6 +7143,47 @@ class SaunierGeniaCoordinator:
         )
         self._set_hv_unsub(zone, None)
         pre_opmode = self._get_hv_pre_opmode(zone)
+
+        # Fixed-duration hardware controllers (e.g. VRC 700, 6.0 h): if HA started a
+        # shorter duration (< 6.0 h), actively cancel with Z<n>SFMode=auto only after
+        # confirming the veto was not replaced by a subsequent external veto.
+        if self._get_hv_ha_early_cancel(zone):
+            expected_temp = self._get_hv_ha_target_temp(zone)
+            self._set_hv_ha_early_cancel(zone, False)
+            self._set_hv_ha_target_temp(zone, None)
+            sf_now = (
+                self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
+            ).lower()
+            live_temp = self.get_float(
+                CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", "value"
+            )
+            replaced_externally = (
+                expected_temp is not None
+                and live_temp is not None
+                and abs(live_temp - expected_temp) >= 0.2
+            )
+            if (
+                sf_now == "veto"
+                and not replaced_externally
+                and self.is_ebus_operational
+            ):
+                restore_off = pre_opmode == "off"
+
+                async def _early_cancel_task() -> None:
+                    try:
+                        await self._async_execute_cancel_zone_quick_veto(
+                            zone, restore_opmode=restore_off
+                        )
+                    except HomeAssistantError as err:
+                        _LOGGER.debug(
+                            "Early software cancellation of heating quick veto (zone %s) failed: %s",
+                            zone,
+                            err,
+                        )
+
+                self.hass.async_create_task(_early_cancel_task())
+                return
+
         if pre_opmode != "off":
             if self._get_hv_end_time(zone) is not None or pre_opmode is not None:
                 self._set_hv_end_time(zone, None)
@@ -7220,6 +7363,8 @@ class SaunierGeniaCoordinator:
         if trigger_msg is None and z_status == "veto":
             return
         pre_opmode = self._get_hv_pre_opmode(zone)
+        self._set_hv_ha_early_cancel(zone, False)
+        self._set_hv_ha_target_temp(zone, None)
         if pre_opmode != "off":
             if self._get_hv_end_time(zone) is not None or pre_opmode is not None:
                 hv_unsub = self._get_hv_unsub(zone)
@@ -7362,11 +7507,14 @@ class SaunierGeniaCoordinator:
     @callback
     def _async_start_external_heating_veto_tracking(self, *, zone: int = 1) -> None:
         """Start software countdown when Z<n>SFMode externally transitions to 'veto'."""
+        self._set_hv_ha_early_cancel(zone, False)
+        self._set_hv_ha_target_temp(zone, None)
         z_prefix = f"Z{zone}"
-        profile_default_dur = self._controller_profile.default_quick_veto_duration_hours
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
+        profile_default_dur = profile.default_quick_veto_duration_hours
         configured_dur = (
             self.get_float(CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value")
-            if self._controller_profile.has_quick_veto_duration_register
+            if profile.has_quick_veto_duration_register
             else None
         )
         dur_val = (
@@ -7509,6 +7657,9 @@ class SaunierGeniaCoordinator:
         prev_last_duration = self._get_hv_last_duration(zone)
         prev_started_mono = self._get_hv_started_mono(zone)
         prev_hv_end = self._get_hv_end_time(zone)
+        prev_ha_early_cancel = self._get_hv_ha_early_cancel(zone)
+        prev_ha_target_temp = self._get_hv_ha_target_temp(zone)
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
 
         if prev_pending_restore:
             self._set_hv_pending_restore(zone, False)
@@ -7538,7 +7689,7 @@ class SaunierGeniaCoordinator:
                     CIRCUIT_BASS3, f"{z_prefix}ActualRoomTempDesired", "value"
                 )
                 manual_temp = self.get_float(
-                    CIRCUIT_BASS3, f"{z_prefix}ManualTemp", "value"
+                    CIRCUIT_BASS3, profile.heating_manual_temp_message(zone), "value"
                 )
                 if (
                     current_target is not None
@@ -7553,20 +7704,22 @@ class SaunierGeniaCoordinator:
 
             target_temp = max(10.0, min(30.0, target_temp))
 
-            # Determine duration
+            # Determine duration (respecting profile hardware constraints)
             if duration is not None:
-                dur_val = round(float(duration), 1)
+                dur_val = profile.clamp_quick_veto_duration(duration)
             else:
-                configured_dur = self.get_float(
-                    CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value"
+                configured_dur = (
+                    self.get_float(
+                        CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value"
+                    )
+                    if profile.has_quick_veto_duration_register
+                    else None
                 )
                 dur_val = (
-                    configured_dur
+                    profile.clamp_quick_veto_duration(configured_dur)
                     if configured_dur and configured_dur > 0
-                    else DEFAULT_QUICK_VETO_DURATION
+                    else profile.default_quick_veto_duration_hours
                 )
-
-            dur_val = max(0.5, min(12.0, dur_val))
 
             _LOGGER.info(
                 "Activating Quick Veto (zone %s): target_temp=%.1f°C, duration=%.1fh",
@@ -7578,16 +7731,20 @@ class SaunierGeniaCoordinator:
             await async_write_parameter_or_raise(
                 self, CIRCUIT_BASS3, f"{z_prefix}QuickVetoTemp", target_temp
             )
-            await asyncio.sleep(0.3)
-            await async_write_parameter_or_raise(
-                self, CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", dur_val
-            )
+            if profile.has_quick_veto_duration_register:
+                await asyncio.sleep(0.3)
+                await async_write_parameter_or_raise(
+                    self, CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", dur_val
+                )
             await asyncio.sleep(0.3)
             self._set_hv_started_mono(zone, time.monotonic())
             await async_write_parameter_or_raise(
                 self, CIRCUIT_BASS3, f"{z_prefix}SFMode", "veto"
             )
 
+            use_early_cancel = profile.supports_early_software_veto_cancel(dur_val)
+            self._set_hv_ha_early_cancel(zone, use_early_cancel)
+            self._set_hv_ha_target_temp(zone, target_temp if use_early_cancel else None)
             self._set_hv_end_time(zone, self._utc_deadline(timedelta(hours=dur_val)))
             if zone == 1:
                 self._arm_heating_veto_timer(dur_val * 3600.0)
@@ -7612,6 +7769,8 @@ class SaunierGeniaCoordinator:
                 self._set_hv_pre_opmode(zone, prev_pre_opmode)
                 self._set_hv_last_duration(zone, prev_last_duration)
                 self._set_hv_started_mono(zone, prev_started_mono)
+                self._set_hv_ha_early_cancel(zone, prev_ha_early_cancel)
+                self._set_hv_ha_target_temp(zone, prev_ha_target_temp)
                 if prev_hv_end is not None:
                     remaining = self._seconds_until(prev_hv_end)
                     if zone == 1:
@@ -7710,6 +7869,8 @@ class SaunierGeniaCoordinator:
         self._set_hv_end_time(zone, None)
         self._set_hv_last_duration(zone, None)
         self._set_hv_started_mono(zone, 0.0)
+        self._set_hv_ha_early_cancel(zone, False)
+        self._set_hv_ha_target_temp(zone, None)
 
         self._optimistically_clear_zone_status(zone, "veto", force_off=restored_off)
 
@@ -7732,22 +7893,33 @@ class SaunierGeniaCoordinator:
         heat_mode = (
             self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpMode", "value") or ""
         ).lower()
-        if self.controller_profile.has_manual_cooling_days:
-            manual_days = self.get_int(CIRCUIT_BASS3, "ManualCooling", "value")
-            if manual_days is not None and manual_days > 0:
-                return True
-        if cool_mode not in ("auto", "day", "night"):
-            return False
-        if cool_mode == "day":
-            return True
         cooling_release = (
             self.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value") or ""
         ).lower()
-        if cooling_release == "on":
-            return True
-        if cooling_release == "off":
-            return False
-        return heat_mode not in ("auto", "day", "night")
+
+        if cool_mode in ("auto", "day", "night"):
+            if cool_mode == "day":
+                return True
+            if cooling_release == "on":
+                return True
+            if cooling_release == "off":
+                return False
+            return heat_mode not in ("auto", "day", "night")
+
+        if self.controller_profile.has_manual_cooling_days:
+            manual_days = self.get_int(CIRCUIT_BASS3, "ManualCooling", "value")
+            if manual_days is not None and manual_days > 0:
+                # VRC 700 Manual Cooling (§5.4.1) overrides heating while active unless
+                # cooling release is blocked (e.g. T_ext < 4 °C) or the system is actively
+                # heating with Z{n}OpModeCooling='off'.
+                if cooling_release == "off":
+                    return False
+                sys_state = (
+                    self.get_str(CIRCUIT_BASS3, "SystemOperatingState", "value") or ""
+                ).lower()
+                return sys_state != "heating"
+
+        return False
 
     def get_zone_quick_veto_remaining_minutes(self, zone: int = 1) -> int | None:
         """Return remaining Quick Veto minutes (heating or cooling) for the specified zone."""
@@ -7851,9 +8023,9 @@ class SaunierGeniaCoordinator:
         if self._get_cv_pre_opmode(zone) is None:
             self._set_cv_pre_opmode(zone, current_opmode)
 
-        manual_temp = self.get_float(
-            CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", "value"
-        )
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
+        cooling_setpoint_msg = profile.cooling_manual_temp_message(zone)
+        manual_temp = self.get_float(CIRCUIT_BASS3, cooling_setpoint_msg, "value")
         desired_temp = self.get_float(
             CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", "value"
         )
@@ -7901,18 +8073,18 @@ class SaunierGeniaCoordinator:
 
         # Determine duration
         if duration is not None:
-            dur_val = round(float(duration), 1)
+            dur_val = profile.clamp_quick_veto_duration(duration)
         else:
-            configured_dur = self.get_float(
-                CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value"
+            configured_dur = (
+                self.get_float(CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value")
+                if profile.has_quick_veto_duration_register
+                else None
             )
             dur_val = (
-                configured_dur
+                profile.clamp_quick_veto_duration(configured_dur)
                 if configured_dur and configured_dur > 0
-                else DEFAULT_QUICK_VETO_DURATION
+                else profile.default_quick_veto_duration_hours
             )
-
-        dur_val = max(0.5, min(12.0, dur_val))
 
         _LOGGER.info(
             "Activating Cooling Quick Veto (zone %s): target_temp=%.1f°C, duration=%.1fh (pre_opmode=%s, pre_temp=%s)",
@@ -7935,13 +8107,14 @@ class SaunierGeniaCoordinator:
                 await asyncio.sleep(0.3)
 
             await async_write_parameter_or_raise(
-                self, CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", target_temp
+                self, CIRCUIT_BASS3, cooling_setpoint_msg, target_temp
             )
             wrote_manual_temp = True
-            await asyncio.sleep(0.3)
-            await async_write_parameter_or_raise(
-                self, CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", target_temp
-            )
+            if profile.has_cooling_manual_temp_register:
+                await asyncio.sleep(0.3)
+                await async_write_parameter_or_raise(
+                    self, CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", target_temp
+                )
         except Exception:
             if (switched_to_day or wrote_manual_temp) and prev_end_time is None:
                 try:
@@ -7983,9 +8156,7 @@ class SaunierGeniaCoordinator:
             CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired"
         )
         self._async_notify_message_listeners(CIRCUIT_BASS3, f"{z_prefix}OpModeCooling")
-        self._async_notify_message_listeners(
-            CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp"
-        )
+        self._async_notify_message_listeners(CIRCUIT_BASS3, cooling_setpoint_msg)
         self._notify_zone_veto_remaining(zone)
 
     def _arm_cooling_veto_timer(self, delay_seconds: float, *, zone: int = 1) -> None:
@@ -8057,24 +8228,25 @@ class SaunierGeniaCoordinator:
             return
 
         z_prefix = f"Z{zone}"
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
+        cooling_setpoint_msg = profile.cooling_manual_temp_message(zone)
         target_temp = max(15.0, min(30.0, round(float(temperature), 1)))
 
         await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", target_temp
+            self, CIRCUIT_BASS3, cooling_setpoint_msg, target_temp
         )
-        await asyncio.sleep(0.3)
-        await async_write_parameter_or_raise(
-            self, CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", target_temp
-        )
+        if profile.has_cooling_manual_temp_register:
+            await asyncio.sleep(0.3)
+            await async_write_parameter_or_raise(
+                self, CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired", target_temp
+            )
         self._set_cv_active_temp(zone, target_temp)
         await self._async_save_cooling_veto_state(zone=zone)
         self._async_notify_message_listeners(
             CIRCUIT_BASS3, f"{z_prefix}CoolingTempDesired"
         )
         self._async_notify_message_listeners(CIRCUIT_BASS3, f"{z_prefix}OpModeCooling")
-        self._async_notify_message_listeners(
-            CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp"
-        )
+        self._async_notify_message_listeners(CIRCUIT_BASS3, cooling_setpoint_msg)
         self._notify_zone_veto_remaining(zone)
 
     async def async_cancel_cooling_quick_veto(
@@ -8174,10 +8346,18 @@ class SaunierGeniaCoordinator:
                     and pre_temp is not None
                     and pre_temp < SENTINEL_COOLING_THRESHOLD
                 ):
+                    profile = getattr(self, "_controller_profile", VRC720_PROFILE)
                     await async_write_parameter_or_raise(
-                        self, CIRCUIT_BASS3, f"{z_prefix}CoolingManualTemp", pre_temp
+                        self,
+                        CIRCUIT_BASS3,
+                        profile.cooling_manual_temp_message(zone),
+                        pre_temp,
                     )
-                    if restore and pre_opmode == "day":
+                    if (
+                        restore
+                        and pre_opmode == "day"
+                        and profile.has_cooling_manual_temp_register
+                    ):
                         await asyncio.sleep(0.3)
                         await async_write_parameter_or_raise(
                             self,
@@ -8538,11 +8718,16 @@ class SaunierGeniaCoordinator:
         if hv_end is None:
             await self._async_clear_store(store, label)
             return
-        data = {
+        data: dict[str, Any] = {
             "pre_opmode": self._get_hv_pre_opmode(zone) or "auto",
             "end_timestamp": hv_end.timestamp(),
             "end_time": hv_end.isoformat(),
         }
+        if self._get_hv_ha_early_cancel(zone):
+            data["ha_early_cancel"] = True
+            ha_temp = self._get_hv_ha_target_temp(zone)
+            if ha_temp is not None:
+                data["ha_target_temp"] = ha_temp
         await self._async_save_store(store, data, label)
 
     async def _async_restore_persisted_heating_veto(self, *, zone: int = 1) -> None:
@@ -8567,6 +8752,14 @@ class SaunierGeniaCoordinator:
             return
 
         self._set_hv_pre_opmode(zone, pre_opmode)
+        ha_early_cancel = bool(data.get("ha_early_cancel", False))
+        raw_ha_temp = data.get("ha_target_temp")
+        ha_target_temp = (
+            float(raw_ha_temp)
+            if isinstance(raw_ha_temp, (int, float))
+            and not isinstance(raw_ha_temp, bool)
+            else None
+        )
         now_ts = dt_util.utcnow().timestamp()
         remaining = end_ts - now_ts
         if remaining > 0:
@@ -8574,6 +8767,8 @@ class SaunierGeniaCoordinator:
             if remaining > max_veto_secs:
                 remaining = max_veto_secs
                 end_ts = now_ts + remaining
+            self._set_hv_ha_early_cancel(zone, ha_early_cancel)
+            self._set_hv_ha_target_temp(zone, ha_target_temp)
             self._set_hv_end_time(
                 zone, dt_util.as_local(datetime.fromtimestamp(end_ts, tz=UTC))
             )
@@ -9253,12 +9448,16 @@ def _finite_float(
 
 
 def _normalize_date_param(
-    val: str | None, default: str, *, strict: bool = False
+    val: str | None,
+    default: str,
+    *,
+    strict: bool = False,
+    reject_year_lte_15: bool = False,
 ) -> str:
     """Normalize and validate input date to DD;MM;YY (2-digit year) for ebusd BASS3."""
     if not val:
         return default
-    s = str(val).strip().replace("-", "/").replace(";", "/")
+    s = str(val).strip().replace("-", "/").replace(";", "/").replace(".", "/")
     parts = s.split("/")
     if len(parts) == 3:
         try:
@@ -9281,8 +9480,10 @@ def _normalize_date_param(
                     year = raw_y
             # Validate real calendar date (year 99 open-ended sentinel allows 01/01/99)
             date(2000 + year, month, day)
-            if strict and year == 15:
-                raise ValueError("Year 2015 is reserved as inactive holiday sentinel")
+            if strict and (year == 15 or (reject_year_lte_15 and year <= 15)):
+                raise ValueError(
+                    "Year <= 2015 is reserved as inactive holiday sentinel"
+                )
             return f"{day:02d};{month:02d};{year:02d}"
         except (ValueError, TypeError) as err:
             if strict:
@@ -9327,14 +9528,25 @@ def _normalize_time_param(
 
 
 def _validate_holiday_window_order(
-    start_date: str, start_time: str, end_date: str, end_time: str
+    start_date: str,
+    start_time: str,
+    end_date: str,
+    end_time: str,
+    *,
+    date_only: bool = False,
 ) -> None:
-    """Ensure a bounded holiday window has end strictly after start."""
+    """Ensure a bounded holiday window has end after start (or >= start when date-only)."""
     sd, sm, sy = (int(p) for p in start_date.split(";"))
     sh, smin, ss = (int(p) for p in start_time.split(";"))
     ed, em, ey = (int(p) for p in end_date.split(";"))
     eh, emin, es = (int(p) for p in end_time.split(";"))
     if ey == 99:
+        return
+    if date_only:
+        if date(2000 + ey, em, ed) < date(2000 + sy, sm, sd):
+            raise HomeAssistantError(
+                f"Holiday end date ({end_date}) cannot be earlier than start date ({start_date})."
+            )
         return
     start_dt = datetime(2000 + sy, sm, sd, sh, smin, ss)
     end_dt = datetime(2000 + ey, em, ed, eh, emin, es)

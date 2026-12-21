@@ -272,13 +272,22 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             else None
         )
 
-    def _any_other_zone_cooling(self) -> bool:
+    def _any_other_zone_cooling(self, *, ignore_manual_cooling: bool = False) -> bool:
         """Return True if another configured heating zone is currently in cooling mode."""
         total = getattr(self.coordinator, "heating_circuits", 1)
         for other_zone in range(1, total + 1):
             if other_zone == self._zone:
                 continue
-            if self.coordinator.is_cooling_active(zone=other_zone):
+            if ignore_manual_cooling:
+                other_cool = (
+                    self.coordinator.get_str(
+                        CIRCUIT_BASS3, f"Z{other_zone}OpModeCooling", "value"
+                    )
+                    or ""
+                ).lower()
+                if other_cool in COOLING_ACTIVE_MODES:
+                    return True
+            elif self.coordinator.is_cooling_active(zone=other_zone):
                 return True
         return False
 
@@ -447,7 +456,12 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         z_status = (
             self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}Status", "value") or ""
         ).lower()
-        if z_status == "holidayaway":
+        if z_status == "holidayaway" or (
+            not profile.has_holiday_time_registers
+            and bool(
+                self.coordinator.get_holiday_remaining_attributes().get("is_active")
+            )
+        ):
             return PRESET_AWAY
 
         sf_mode = (
@@ -793,7 +807,10 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         return True
 
     async def _async_ensure_cooling_lock_open(self) -> None:
-        """Open Lock 1 (custom period if pre-set or 01;01;26 to 01;01;99: indefinite) if auto bypass enabled."""
+        """Open Lock 1 (custom period if pre-set or 01;01;26 to 01;01;99: indefinite) if supported."""
+        profile = get_coordinator_profile(self.coordinator)
+        if not profile.has_cooling_date_lock:
+            return
         if not self.coordinator.auto_cooling_lock_bypass:
             return
 
@@ -820,7 +837,23 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         await asyncio.sleep(0.5)
 
     async def _async_ensure_cooling_lock_closed(self) -> None:
-        """Close Lock 1 (CoolingStartDate=01;01;19, CoolingEndDate=01;01;19) when no other zone cools."""
+        """Close Lock 1 (VRC 720) or reset ManualCooling=0 (VRC 700) when no other zone cools."""
+        profile = get_coordinator_profile(self.coordinator)
+        if profile.has_manual_cooling_days and not profile.has_cooling_date_lock:
+            if self._any_other_zone_cooling(ignore_manual_cooling=True):
+                return
+            manual_days = self.coordinator.get_int(
+                CIRCUIT_BASS3, "ManualCooling", "value"
+            )
+            if manual_days is not None and manual_days > 0:
+                await async_write_parameter_or_raise(
+                    self.coordinator, CIRCUIT_BASS3, "ManualCooling", 0
+                )
+                await asyncio.sleep(0.3)
+            return
+
+        if not profile.has_cooling_date_lock:
+            return
         if not self.coordinator.auto_cooling_lock_bypass:
             return
 
@@ -850,6 +883,9 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
     def _is_ventilation_active(self) -> bool:
         """Return True if intensive ventilation boost is currently active."""
+        profile = get_coordinator_profile(self.coordinator)
+        if not profile.has_ventilation_boost:
+            return False
         z_status = (
             self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}Status", "value") or ""
         ).lower()
@@ -967,6 +1003,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         Note: Multi-step write sequences use 0.3s-0.5s pacing to allow the 2400-baud physical eBUS
         sufficient time to arbitrate collisions and let the MiPro Sense controller process state transitions.
         """
+        profile = get_coordinator_profile(self.coordinator)
         if hvac_mode == HVACMode.OFF:
             await self._async_clear_ventilation_if_active()
             await async_write_parameter_or_raise(
@@ -996,11 +1033,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 restore_cooling_opmode=False,
                 restore_cooling_temp=True,
             )
-            z_status = (
-                self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}Status", "value")
-                or ""
-            ).lower()
-            if z_status == "holidayaway":
+            if self.preset_mode == PRESET_AWAY:
                 await self.coordinator.async_cancel_holiday_mode()
                 await asyncio.sleep(0.5)
 
@@ -1012,7 +1045,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             )
             self._active_season = SEASON_HEATING
             await asyncio.sleep(0.5)
-            # Ensure cooling calendar is locked out during heating season (if no other zone cools)
+            # Ensure cooling calendar / manual cooling is cleared during heating season
             await self._async_ensure_cooling_lock_closed()
 
             target_opmode = (
@@ -1029,17 +1062,13 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 await async_write_parameter_or_raise(
                     self.coordinator,
                     CIRCUIT_BASS3,
-                    f"{self._z}ManualTemp",
+                    profile.heating_manual_temp_message(self._zone),
                     self._saved_heating_target,
                 )
             return
 
         if hvac_mode == HVACMode.COOL:
-            z_status = (
-                self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}Status", "value")
-                or ""
-            ).lower()
-            if z_status == "holidayaway":
+            if self.preset_mode == PRESET_AWAY:
                 raise HomeAssistantError(
                     "Cannot activate cooling while Holiday / Away mode is active."
                 )
@@ -1061,13 +1090,18 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             )
             self._active_season = SEASON_COOLING
             await asyncio.sleep(0.5)
-            # 2. Open Lock 1 automatically (01;01;26 to 01;01;99)
+            # 2. Open Lock 1 automatically on VRC 720 (no-op on VRC 700)
             await self._async_ensure_cooling_lock_open()
             # 3. Set cooling mode (preserving preset or default to auto)
             target_opmode = (
                 "day"
                 if desired_preset == PRESET_MANUAL
-                else ("night" if desired_preset == PRESET_ECO else "auto")
+                else (
+                    "night"
+                    if desired_preset == PRESET_ECO
+                    and profile.has_cooling_manual_temp_register
+                    else "auto"
+                )
             )
             await async_write_parameter_or_raise(
                 self.coordinator,
@@ -1076,21 +1110,23 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 target_opmode,
             )
 
-            # 4. Auto-restore saved cooling setpoint
-            await asyncio.sleep(0.3)
-            await async_write_parameter_or_raise(
-                self.coordinator,
-                CIRCUIT_BASS3,
-                f"{self._z}CoolingManualTemp",
-                self._saved_cooling_target,
-            )
-            await asyncio.sleep(0.3)
-            await async_write_parameter_or_raise(
-                self.coordinator,
-                CIRCUIT_BASS3,
-                f"{self._z}CoolingTempDesired",
-                self._saved_cooling_target,
-            )
+            # 4. Auto-restore saved cooling setpoint (VRC 720 double-lock memory;
+            #    VRC 700 keeps its persistent Z{n}CoolingTemp on the controller)
+            if profile.has_cooling_manual_temp_register:
+                await asyncio.sleep(0.3)
+                await async_write_parameter_or_raise(
+                    self.coordinator,
+                    CIRCUIT_BASS3,
+                    profile.cooling_manual_temp_message(self._zone),
+                    self._saved_cooling_target,
+                )
+                await asyncio.sleep(0.3)
+                await async_write_parameter_or_raise(
+                    self.coordinator,
+                    CIRCUIT_BASS3,
+                    f"{self._z}CoolingTempDesired",
+                    self._saved_cooling_target,
+                )
             return
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
@@ -1128,7 +1164,19 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 "Cannot change target temperature while climate is off."
             )
 
+        profile = get_coordinator_profile(self.coordinator)
         if self._is_cooling_active():
+            if not profile.has_cooling_manual_temp_register:
+                # Single cooling setpoint register (VRC 700 Z{n}CoolingTemp) for both Auto and Day
+                await async_write_parameter_or_raise(
+                    self.coordinator,
+                    CIRCUIT_BASS3,
+                    profile.cooling_manual_temp_message(self._zone),
+                    temp_val,
+                )
+                self._saved_cooling_target = temp_val
+                return
+
             if self._is_cooling_veto_active_for_zone():
                 if self._zone == 1:
                     await self.coordinator.async_update_cooling_quick_veto_temperature(
@@ -1177,16 +1225,26 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             await async_write_parameter_or_raise(
                 self.coordinator, CIRCUIT_BASS3, f"{self._z}QuickVetoTemp", temp_val
             )
-            duration = self.coordinator.get_float(
-                CIRCUIT_BASS3, f"{self._z}QuickVetoDuration", "value"
-            )
-            if not duration or duration <= 0:
+            if profile.has_quick_veto_duration_register:
+                duration = self.coordinator.get_float(
+                    CIRCUIT_BASS3, f"{self._z}QuickVetoDuration", "value"
+                )
+                if not duration or duration <= 0:
+                    await asyncio.sleep(0.3)
+                    await async_write_parameter_or_raise(
+                        self.coordinator,
+                        CIRCUIT_BASS3,
+                        f"{self._z}QuickVetoDuration",
+                        3.0,
+                    )
+            else:
+                if hasattr(self.coordinator, "update_ha_quick_veto_target_temp"):
+                    self.coordinator.update_ha_quick_veto_target_temp(
+                        self._zone, temp_val
+                    )
                 await asyncio.sleep(0.3)
                 await async_write_parameter_or_raise(
-                    self.coordinator,
-                    CIRCUIT_BASS3,
-                    f"{self._z}QuickVetoDuration",
-                    3.0,
+                    self.coordinator, CIRCUIT_BASS3, f"{self._z}SFMode", "veto"
                 )
             return
 
@@ -1209,9 +1267,12 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             )
             return
 
-        # Heating manual / comfort: write to Z<n>ManualTemp then update saved heating target
+        # Heating manual / comfort: write to Z<n>ManualTemp (720) or Z<n>DayTemp (700)
         await async_write_parameter_or_raise(
-            self.coordinator, CIRCUIT_BASS3, f"{self._z}ManualTemp", temp_val
+            self.coordinator,
+            CIRCUIT_BASS3,
+            profile.heating_manual_temp_message(self._zone),
+            temp_val,
         )
         self._saved_heating_target = temp_val
 
@@ -1225,12 +1286,10 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
     async def _async_apply_preset_mode(self, preset_mode: str) -> None:
         """Write the eBUS sequence for a new preset (runs with learning paused)."""
-        current_z_status = (
-            self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}Status", "value") or ""
-        ).lower()
+        profile = get_coordinator_profile(self.coordinator)
 
         # If currently in holiday mode and switching to another preset, cancel holiday mode
-        if current_z_status == "holidayaway" and preset_mode != PRESET_AWAY:
+        if self.preset_mode == PRESET_AWAY and preset_mode != PRESET_AWAY:
             await self.coordinator.async_cancel_holiday_mode()
             await asyncio.sleep(0.5)
 
@@ -1300,11 +1359,16 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         in_cooling = self._is_cooling_active()
 
         if preset_mode == PRESET_ECO:
+            eco_payload = (
+                "auto"
+                if in_cooling and not profile.has_cooling_manual_temp_register
+                else "night"
+            )
             await async_write_parameter_or_raise(
                 self.coordinator,
                 CIRCUIT_BASS3,
                 f"{self._z}OpModeCooling" if in_cooling else f"{self._z}OpMode",
-                "night",
+                eco_payload,
             )
             if (
                 in_cooling
@@ -1322,7 +1386,11 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 f"{self._z}OpModeCooling" if in_cooling else f"{self._z}OpMode",
                 "day",
             )
-            if in_cooling and was_cooling_veto:
+            if (
+                in_cooling
+                and was_cooling_veto
+                and profile.has_cooling_manual_temp_register
+            ):
                 restore_desired = (
                     pre_cool_temp
                     if pre_cool_temp is not None

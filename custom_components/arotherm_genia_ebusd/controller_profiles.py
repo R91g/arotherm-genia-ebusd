@@ -369,6 +369,28 @@ class ControllerProfile:
         """Return the zone cooling setpoint register name (Z{n}CoolingManualTemp or Z{n}CoolingTemp)."""
         return f"Z{zone}{self.cooling_manual_temp_suffix}"
 
+    def format_holiday_date_payload(self, day: int, month: int, full_year: int) -> str:
+        """Format a calendar date for eBUSd Holiday start/end writes (DD;MM;YY or DD.MM.YYYY)."""
+        if self.has_holiday_time_registers:
+            return f"{day:02d};{month:02d};{full_year % 100:02d}"
+        return f"{day:02d}.{month:02d}.{full_year:04d}"
+
+    def clamp_quick_veto_duration(self, duration: float) -> float:
+        """Clamp requested quick veto duration to the valid range for this controller family."""
+        max_hours = (
+            12.0
+            if self.has_quick_veto_duration_register
+            else self.default_quick_veto_duration_hours
+        )
+        return max(0.5, min(max_hours, round(float(duration), 1)))
+
+    def supports_early_software_veto_cancel(self, duration: float) -> bool:
+        """Return True when HA must actively cancel a fixed-duration hardware veto early."""
+        return (
+            not self.has_quick_veto_duration_register
+            and duration < self.default_quick_veto_duration_hours - 1e-6
+        )
+
     def number_bounds_override(self, key: str) -> tuple[float | None, float | None]:
         """Return optional (min_override, max_override) bounds for profile-specific number ranges."""
         if key in ("z1_night_temp", "z2_night_temp", "z3_night_temp"):
