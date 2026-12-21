@@ -439,9 +439,10 @@ class SaunierGeniaCoordinator:
 
         # State storage indexed by (circuit_lower, message_name)
         self._state: dict[tuple[str, str], dict[str, Any]] = {}
-        # Timestamps of last received update indexed by (circuit_lower, message_lower)
+        # Timestamps and provenance of last received/written update indexed by (circuit_lower, message_lower)
         self._message_timestamps: dict[tuple[str, str], float] = {}
         self._live_message_timestamps: dict[tuple[str, str], float] = {}
+        self._message_sources: dict[tuple[str, str], str] = {}
         # Case-insensitive index mapping (circuit_lower, message_lower) -> canonical message_name
         self._canonical_names: dict[tuple[str, str], str] = {}
 
@@ -545,6 +546,7 @@ class SaunierGeniaCoordinator:
         self._hv_ha_early_cancel: dict[int, bool] = {1: False, 2: False, 3: False}
         self._hv_ha_target_temp: dict[int, float | None] = {1: None, 2: None, 3: None}
         self._hv_ha_early_cancel_attempts: dict[int, int] = {1: 0, 2: 0, 3: 0}
+        self._hv_ha_seen_live_veto: dict[int, bool] = {1: False, 2: False, 3: False}
         self._hv_ha_early_cancel_running: dict[int, bool] = {
             1: False,
             2: False,
@@ -1138,6 +1140,41 @@ class SaunierGeniaCoordinator:
     def _set_hv_ha_early_cancel_attempts(self, zone: int, val: int) -> None:
         self._hv_ha_early_cancel_attempts[zone] = max(0, int(val))
 
+    def _get_hv_ha_seen_live_veto(self, zone: int) -> bool:
+        return bool(self._hv_ha_seen_live_veto.get(zone, False))
+
+    def _set_hv_ha_seen_live_veto(self, zone: int, val: bool) -> None:
+        self._hv_ha_seen_live_veto[zone] = bool(val)
+
+    @callback
+    def _disarm_ha_early_cancel(
+        self,
+        zone: int,
+        *,
+        clear_end_time: bool = True,
+        persist_clear: bool = True,
+    ) -> None:
+        """Disarm HA early software cancellation and cancel any active/retry timers."""
+        self._set_hv_ha_early_cancel(zone, False)
+        self._set_hv_ha_target_temp(zone, None)
+        self._set_hv_ha_early_cancel_attempts(zone, 0)
+        self._set_hv_ha_seen_live_veto(zone, False)
+        hv_unsub = self._get_hv_unsub(zone)
+        if hv_unsub is not None:
+            hv_unsub()
+            self._set_hv_unsub(zone, None)
+        restore_unsub = self._get_hv_restore_unsub(zone)
+        if restore_unsub is not None:
+            restore_unsub()
+            self._set_hv_restore_unsub(zone, None)
+        if clear_end_time:
+            self._set_hv_end_time(zone, None)
+            self._set_hv_last_duration(zone, None)
+            self._set_hv_pending_restore(zone, False)
+        if persist_clear:
+            self.hass.async_create_task(self._async_save_heating_veto_state(zone=zone))
+        self._notify_zone_veto_remaining(zone)
+
     def set_ha_quick_veto_target_temp_for_write(
         self, zone: int, temp_val: float
     ) -> float | None:
@@ -1326,6 +1363,7 @@ class SaunierGeniaCoordinator:
         self._set_hv_ha_early_cancel(zone, False)
         self._set_hv_ha_target_temp(zone, None)
         self._set_hv_ha_early_cancel_attempts(zone, 0)
+        self._set_hv_ha_seen_live_veto(zone, False)
         label = "heating quick veto" if zone == 1 else f"heating quick veto zone {zone}"
         await self._async_clear_store(self._get_hv_store(zone), label)
         self._notify_zone_veto_remaining(zone)
@@ -2312,6 +2350,7 @@ class SaunierGeniaCoordinator:
             parsed = existing
 
         prev_z_sf_mode: str | None = None
+        prev_z_sf_source: str | None = None
         prev_z_status: str | None = None
         prev_veto_dur: float | None = None
         msg_zone: int | None = None
@@ -2328,6 +2367,9 @@ class SaunierGeniaCoordinator:
                 prev_z_sf_mode = self.get_str(
                     CIRCUIT_BASS3, f"Z{msg_zone}SFMode", "value"
                 )
+                prev_z_sf_source = self.get_message_source(
+                    CIRCUIT_BASS3, f"Z{msg_zone}SFMode"
+                )
             elif msg_zone_suffix == "status":
                 prev_z_status = self.get_str(
                     CIRCUIT_BASS3, f"Z{msg_zone}Status", "value"
@@ -2338,9 +2380,11 @@ class SaunierGeniaCoordinator:
                 )
 
         now = time.time()
+        msg_source = "retained" if is_retained else "live"
         self._canonical_names[(circuit_key, msg_lower)] = message_name
         self._state[(circuit_key, message_name)] = parsed
         self._message_timestamps[(circuit_key, msg_lower)] = now
+        self._message_sources[(circuit_key, msg_lower)] = msg_source
         if not is_retained:
             self._live_message_timestamps[(circuit_key, msg_lower)] = now
             now_mono = time.monotonic()
@@ -2391,6 +2435,7 @@ class SaunierGeniaCoordinator:
             )
             self._state[(circuit_key, canonical_alias)] = alias_parsed
             self._message_timestamps[(circuit_key, canonical_alias.lower())] = now
+            self._message_sources[(circuit_key, canonical_alias.lower())] = msg_source
             if not is_retained:
                 self._live_message_timestamps[
                     (circuit_key, canonical_alias.lower())
@@ -2445,6 +2490,7 @@ class SaunierGeniaCoordinator:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
                     self._state[(alt_circuit, message_name)] = parsed
                     self._message_timestamps[(alt_circuit, msg_lower)] = now
+                    self._message_sources[(alt_circuit, msg_lower)] = msg_source
                     if not is_retained:
                         self._live_message_timestamps[(alt_circuit, msg_lower)] = now
                     self._async_notify_message_listeners(alt_circuit, message_name)
@@ -2460,6 +2506,9 @@ class SaunierGeniaCoordinator:
                         self._message_timestamps[
                             (alt_circuit, canonical_alias.lower())
                         ] = now
+                        self._message_sources[
+                            (alt_circuit, canonical_alias.lower())
+                        ] = msg_source
                         if not is_retained:
                             self._live_message_timestamps[
                                 (alt_circuit, canonical_alias.lower())
@@ -2478,6 +2527,7 @@ class SaunierGeniaCoordinator:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
                     self._state[(alt_circuit, message_name)] = parsed
                     self._message_timestamps[(alt_circuit, msg_lower)] = now
+                    self._message_sources[(alt_circuit, msg_lower)] = msg_source
                     if not is_retained:
                         self._live_message_timestamps[(alt_circuit, msg_lower)] = now
                     self._async_notify_message_listeners(alt_circuit, message_name)
@@ -2493,6 +2543,9 @@ class SaunierGeniaCoordinator:
                         self._message_timestamps[
                             (alt_circuit, canonical_alias.lower())
                         ] = now
+                        self._message_sources[
+                            (alt_circuit, canonical_alias.lower())
+                        ] = msg_source
                         if not is_retained:
                             self._live_message_timestamps[
                                 (alt_circuit, canonical_alias.lower())
@@ -2523,6 +2576,7 @@ class SaunierGeniaCoordinator:
                     self._canonical_names[(alt_circuit, msg_lower)] = message_name
                     self._state[(alt_circuit, message_name)] = parsed
                     self._message_timestamps[(alt_circuit, msg_lower)] = now
+                    self._message_sources[(alt_circuit, msg_lower)] = msg_source
                     if not is_retained:
                         self._live_message_timestamps[(alt_circuit, msg_lower)] = now
                     self._async_notify_message_listeners(alt_circuit, message_name)
@@ -2538,6 +2592,9 @@ class SaunierGeniaCoordinator:
                         self._message_timestamps[
                             (alt_circuit, canonical_alias.lower())
                         ] = now
+                        self._message_sources[
+                            (alt_circuit, canonical_alias.lower())
+                        ] = msg_source
                         if not is_retained:
                             self._live_message_timestamps[
                                 (alt_circuit, canonical_alias.lower())
@@ -2638,24 +2695,9 @@ class SaunierGeniaCoordinator:
                             expected_temp,
                             live_temp,
                         )
-                        self._set_hv_ha_early_cancel(msg_zone, False)
-                        self._set_hv_ha_target_temp(msg_zone, None)
-                        self._set_hv_ha_early_cancel_attempts(msg_zone, 0)
-                        hv_unsub = self._get_hv_unsub(msg_zone)
-                        if hv_unsub is not None:
-                            hv_unsub()
-                            self._set_hv_unsub(msg_zone, None)
-                        restore_unsub = self._get_hv_restore_unsub(msg_zone)
-                        if restore_unsub is not None:
-                            restore_unsub()
-                            self._set_hv_restore_unsub(msg_zone, None)
-                        self._set_hv_end_time(msg_zone, None)
-                        self._set_hv_last_duration(msg_zone, None)
-                        self._set_hv_pending_restore(msg_zone, False)
-                        self.hass.async_create_task(
-                            self._async_save_heating_veto_state(zone=msg_zone)
+                        self._disarm_ha_early_cancel(
+                            msg_zone, clear_end_time=True, persist_clear=True
                         )
-                        self._notify_zone_veto_remaining(msg_zone)
             elif msg_zone_suffix in ("quickvetoendtime", "quickvetoenddate"):
                 sf_now = (
                     self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
@@ -2685,21 +2727,41 @@ class SaunierGeniaCoordinator:
                 self._async_check_quick_veto_restoration(
                     trigger_msg=msg_lower, zone=msg_zone
                 )
-            if (
-                msg_zone_suffix == "sfmode"
-                and not self._get_hv_activating(msg_zone)
-                and prev_z_sf_mode is not None
-                and prev_z_sf_mode.lower() != "veto"
-                and self._get_hv_end_time(msg_zone) is None
-            ):
+            if msg_zone_suffix == "sfmode" and not self._get_hv_activating(msg_zone):
                 new_sf_mode = (
                     self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
                 ).lower()
                 if new_sf_mode == "veto":
-                    if msg_zone == 1:
-                        self._async_start_external_heating_veto_tracking()
-                    else:
-                        self._async_start_external_heating_veto_tracking(zone=msg_zone)
+                    if self._get_hv_ha_early_cancel(msg_zone):
+                        if (
+                            self._get_hv_ha_seen_live_veto(msg_zone)
+                            and prev_z_sf_mode is not None
+                            and prev_z_sf_mode.lower() != "veto"
+                        ):
+                            _LOGGER.info(
+                                "Detected live %sSFMode re-entry into 'veto' (%s -> veto); "
+                                "disabling HA early software cancellation",
+                                z_prefix,
+                                prev_z_sf_mode,
+                            )
+                            self._disarm_ha_early_cancel(
+                                msg_zone, clear_end_time=True, persist_clear=True
+                            )
+                        else:
+                            self._set_hv_ha_seen_live_veto(msg_zone, True)
+                    if (
+                        prev_z_sf_mode is not None
+                        and prev_z_sf_mode.lower() != "veto"
+                        and prev_z_sf_source != "retained"
+                        and self._get_hv_end_time(msg_zone) is None
+                        and not self._get_hv_ha_early_cancel(msg_zone)
+                    ):
+                        if msg_zone == 1:
+                            self._async_start_external_heating_veto_tracking()
+                        else:
+                            self._async_start_external_heating_veto_tracking(
+                                zone=msg_zone
+                            )
             if msg_zone_suffix == "quickvetoduration":
                 new_dur = self.get_float(
                     CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration", "value"
@@ -3699,43 +3761,50 @@ class SaunierGeniaCoordinator:
             return default
         return str(val).strip()
 
-    def _lookup_timestamp(
+    def _lookup_message_meta(
         self,
-        store: dict[tuple[str, str], float],
+        store: dict[tuple[str, str], Any],
         circuit: str,
         message: str,
-    ) -> float | None:
-        """Resolve (circuit, message) against a timestamp dictionary with alias fallback."""
+    ) -> Any:
+        """Resolve (circuit, message) against a metadata dictionary with alias fallback."""
         c_key = self.resolve_circuit(circuit).lower()
         m_lower = message.lower()
-        ts = store.get((c_key, m_lower))
-        if ts is not None:
-            return ts
+        val = store.get((c_key, m_lower))
+        if val is not None:
+            return val
         canonical = self._controller_profile.resolve_scoped_alias(
             c_key, m_lower
         ) or MESSAGE_ALIASES.get(m_lower)
         if canonical:
-            ts = store.get((c_key, canonical.lower()))
-            if ts is not None:
-                return ts
+            val = store.get((c_key, canonical.lower()))
+            if val is not None:
+                return val
         lit_key = circuit.lower()
         if lit_key != c_key:
-            ts = store.get((lit_key, m_lower))
-            if ts is not None:
-                return ts
+            val = store.get((lit_key, m_lower))
+            if val is not None:
+                return val
             if canonical:
-                ts = store.get((lit_key, canonical.lower()))
-                if ts is not None:
-                    return ts
+                val = store.get((lit_key, canonical.lower()))
+                if val is not None:
+                    return val
         return None
 
     def get_message_timestamp(self, circuit: str, message: str) -> float | None:
         """Return the Unix timestamp when (circuit, message) was last cached (retained or live), or None."""
-        return self._lookup_timestamp(self._message_timestamps, circuit, message)
+        val = self._lookup_message_meta(self._message_timestamps, circuit, message)
+        return float(val) if isinstance(val, (int, float)) else None
 
     def get_live_message_timestamp(self, circuit: str, message: str) -> float | None:
         """Return the Unix timestamp when (circuit, message) last received live (non-retained) telemetry."""
-        return self._lookup_timestamp(self._live_message_timestamps, circuit, message)
+        val = self._lookup_message_meta(self._live_message_timestamps, circuit, message)
+        return float(val) if isinstance(val, (int, float)) else None
+
+    def get_message_source(self, circuit: str, message: str) -> str | None:
+        """Return provenance of the current cached value ('live', 'retained', or 'optimistic')."""
+        val = self._lookup_message_meta(self._message_sources, circuit, message)
+        return val if isinstance(val, str) else None
 
     def get_message_age(
         self, circuit: str, message: str, now: float | None = None
@@ -4218,6 +4287,11 @@ class SaunierGeniaCoordinator:
                 current["value"] = scalar
 
         self._state[(circuit_key, canonical)] = current
+        sources = getattr(self, "_message_sources", None)
+        if isinstance(sources, dict):
+            sources[(circuit_key, msg_lower)] = "optimistic"
+            if canonical.lower() != msg_lower:
+                sources[(circuit_key, canonical.lower())] = "optimistic"
 
     @callback
     def async_set_optimistic_active_slots(
@@ -7399,16 +7473,30 @@ class SaunierGeniaCoordinator:
         if trigger_msg is None and z_status == "veto":
             return
         pre_opmode = self._get_hv_pre_opmode(zone)
+        was_early_cancel = self._get_hv_ha_early_cancel(zone)
         self._set_hv_ha_early_cancel(zone, False)
         self._set_hv_ha_target_temp(zone, None)
+        self._set_hv_ha_early_cancel_attempts(zone, 0)
+        self._set_hv_ha_seen_live_veto(zone, False)
+        if was_early_cancel:
+            restore_unsub = self._get_hv_restore_unsub(zone)
+            if restore_unsub is not None:
+                restore_unsub()
+                self._set_hv_restore_unsub(zone, None)
         if pre_opmode != "off":
-            if self._get_hv_end_time(zone) is not None or pre_opmode is not None:
+            if (
+                self._get_hv_end_time(zone) is not None
+                or pre_opmode is not None
+                or was_early_cancel
+                or self._get_hv_pending_restore(zone)
+            ):
                 hv_unsub = self._get_hv_unsub(zone)
                 if hv_unsub is not None:
                     hv_unsub()
                     self._set_hv_unsub(zone, None)
                 self._set_hv_end_time(zone, None)
                 self._set_hv_pre_opmode(zone, None)
+                self._set_hv_pending_restore(zone, False)
                 self._set_hv_last_duration(zone, None)
                 self._set_hv_started_mono(zone, 0.0)
                 self.hass.async_create_task(
@@ -7416,6 +7504,8 @@ class SaunierGeniaCoordinator:
                 )
                 self._notify_zone_veto_remaining(zone)
             return
+        if was_early_cancel and self._get_hv_pending_restore(zone):
+            self._set_hv_pending_restore(zone, False)
         if self._get_hv_pending_restore(zone):
             return
         hv_unsub = self._get_hv_unsub(zone)
@@ -7792,6 +7882,7 @@ class SaunierGeniaCoordinator:
             self._set_hv_ha_early_cancel(zone, use_early_cancel)
             self._set_hv_ha_target_temp(zone, target_temp if use_early_cancel else None)
             self._set_hv_ha_early_cancel_attempts(zone, 0)
+            self._set_hv_ha_seen_live_veto(zone, False)
             self._set_hv_end_time(zone, self._utc_deadline(timedelta(hours=dur_val)))
             if zone == 1:
                 self._arm_heating_veto_timer(dur_val * 3600.0)
@@ -7919,6 +8010,7 @@ class SaunierGeniaCoordinator:
         self._set_hv_ha_early_cancel(zone, False)
         self._set_hv_ha_target_temp(zone, None)
         self._set_hv_ha_early_cancel_attempts(zone, 0)
+        self._set_hv_ha_seen_live_veto(zone, False)
 
         self._optimistically_clear_zone_status(zone, "veto", force_off=restored_off)
 
@@ -8814,6 +8906,7 @@ class SaunierGeniaCoordinator:
                 end_ts = now_ts + remaining
             self._set_hv_ha_early_cancel(zone, ha_early_cancel)
             self._set_hv_ha_target_temp(zone, ha_target_temp)
+            self._set_hv_ha_seen_live_veto(zone, ha_early_cancel)
             self._set_hv_end_time(
                 zone, dt_util.as_local(datetime.fromtimestamp(end_ts, tz=UTC))
             )
@@ -8834,6 +8927,7 @@ class SaunierGeniaCoordinator:
                 self._set_hv_ha_early_cancel(zone, True)
                 self._set_hv_ha_target_temp(zone, ha_target_temp)
                 self._set_hv_ha_early_cancel_attempts(zone, 0)
+                self._set_hv_ha_seen_live_veto(zone, True)
                 self._set_hv_pending_restore(zone, True)
                 await self._async_handle_expired_ha_early_cancel(zone)
                 return
@@ -8924,6 +9018,7 @@ class SaunierGeniaCoordinator:
             self._set_hv_ha_early_cancel(zone, False)
             self._set_hv_ha_target_temp(zone, None)
             self._set_hv_ha_early_cancel_attempts(zone, 0)
+            self._set_hv_ha_seen_live_veto(zone, False)
             self._set_hv_pending_restore(zone, False)
             if pre_opmode != "off":
                 self._set_hv_pre_opmode(zone, None)
@@ -9001,6 +9096,7 @@ class SaunierGeniaCoordinator:
                 self._set_hv_ha_early_cancel(zone, False)
                 self._set_hv_ha_target_temp(zone, None)
                 self._set_hv_ha_early_cancel_attempts(zone, 0)
+                self._set_hv_ha_seen_live_veto(zone, False)
                 await self._async_clear_store(store, store_label)
                 self._notify_zone_veto_remaining(zone)
                 return
@@ -9031,16 +9127,20 @@ class SaunierGeniaCoordinator:
                     .lower()
                 )
                 temp_val = self.get_float(CIRCUIT_BASS3, temp_msg, "value")
+                sf_source = self.get_message_source(CIRCUIT_BASS3, sf_msg)
+                temp_source = self.get_message_source(CIRCUIT_BASS3, temp_msg)
                 sf_live_ts = self.get_live_message_timestamp(CIRCUIT_BASS3, sf_msg)
                 temp_live_ts = self.get_live_message_timestamp(CIRCUIT_BASS3, temp_msg)
                 sf_live_ok = (
-                    sf_live_ts is not None
+                    sf_source == "live"
+                    and sf_live_ts is not None
                     and (now_ts - sf_live_ts) <= _EARLY_CANCEL_LIVE_FRESHNESS_SECONDS
                     and bool(sf_val)
                     and not sf_val.startswith("err:")
                 )
                 temp_live_ok = (
-                    temp_live_ts is not None
+                    temp_source == "live"
+                    and temp_live_ts is not None
                     and (now_ts - temp_live_ts) <= _EARLY_CANCEL_LIVE_FRESHNESS_SECONDS
                     and temp_val is not None
                 )
@@ -9116,6 +9216,7 @@ class SaunierGeniaCoordinator:
                     self._set_hv_ha_early_cancel(zone, False)
                     self._set_hv_ha_target_temp(zone, None)
                     self._set_hv_ha_early_cancel_attempts(zone, 0)
+                    self._set_hv_ha_seen_live_veto(zone, False)
                     self._set_hv_end_time(zone, None)
                     self._set_hv_last_duration(zone, None)
                     await self._async_clear_store(store, store_label)
@@ -9134,6 +9235,7 @@ class SaunierGeniaCoordinator:
                         self._set_hv_ha_early_cancel(zone, False)
                         self._set_hv_ha_target_temp(zone, None)
                         self._set_hv_ha_early_cancel_attempts(zone, 0)
+                        self._set_hv_ha_seen_live_veto(zone, False)
                     else:
                         await self._async_schedule_bounded_early_cancel_retry(
                             zone,
@@ -9151,6 +9253,7 @@ class SaunierGeniaCoordinator:
             self._set_hv_ha_early_cancel(zone, False)
             self._set_hv_ha_target_temp(zone, None)
             self._set_hv_ha_early_cancel_attempts(zone, 0)
+            self._set_hv_ha_seen_live_veto(zone, False)
             if pre_opmode == "off" and z_status != "veto":
                 try:
                     await self._async_finish_heating_veto_off_restore(
