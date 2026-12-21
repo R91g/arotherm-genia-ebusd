@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.0-beta.1] - 2026-12-21
+
+> [!IMPORTANT]
+> **Mandatory CSV update for `VRC 700` / `MiPro` testers (optional for `VRC 720`):** Updating via HACS / Home Assistant Marketplace does **not** install or overwrite local `ebusd` CSV files. This beta adds **`vaillant/15.700.csv`** (the 22nd CSV) for Vaillant `multiMATIC VRC 700` / Saunier Duval `MiPro` (`ID=70000`, `b5 24`), while leaving all **21 existing CSVs (`15.720*`/`bass*`/`basv*`/`ctls*`/`ctlv*`, `08.hmu*`, `76.vwz*`, `52.vr_70`, `26.vr_71`, `04/f6.netx*`, `broadcast.csv`) 100% untouched byte-for-byte**.
+>
+> Install or update the CSVs pinned to this beta tag:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.6.0-beta.1/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.6.0-beta.1 --reload
+> ```
+> **Existing `VRC 720` / `MiPro Sense` installations** remain **100% unchanged** (`controller_family` defaults to `vrc720`, golden entity inventory and `b5 55` schedules intact).
+
+### Added
+- **Multi-Controller Profile Architecture (`VRC 700` / `MiPro` · `15.700` · `b5 24`, Refs #29):**
+  - Added dedicated `controller_family` selector (`vrc720` default vs `vrc700`) in Config Flow and Reconfigure Flow (strictly separated from `indoor_model`), with eBUSd TCP pre-detection of `ID=70000` / `15.700.csv` and manufacturer (`MF=Vaillant` / `Saunier Duval`).
+  - Added `controller_profiles.py` isolating circuits (`("700",)` vs `720*`), hydration/fallback/optional polling queues (zero polling of `720-only` registers), circuit-scoped `700/RoomHumidity -> Z1RoomHumidity` alias, `DeviceInfo` labels/versions, and profile-specific CSV Repairs (verifying `SystemOperatingState`, `Z1Status`, `Hc3CircuitType`, and the `020101ff0d00` write signature on `HwcSFMode` without touching `Z1DayTemp` or triggering on retained frames).
+  - Bundled **`ebusd-configuration/vaillant/15.700.csv`** (LF, upstream-compatible passive `r;u` coverage + verified `020101ff0d00` `HwcSFMode` and `0401ff01` `HwcTimer_*` write definitions + `SystemOperatingState`, `Z1..Z3Status`, `Z1..Z3CoolingTempDesired`, `Z1..Z3TimeSlotActive`, `Z1..Z3CoolingTimeSlotActive`, `Hc2`/`Hc3`, and `GatewayLpcSignal`) and added it to `scripts/install_ebusd_csvs.sh` with backwards-compatible 404 handling for `v1.0.*`–`v1.5.*` tags.
+  - Added reversible entity registry synchronization (`_async_sync_profile_entities`) when reconfiguring `720 ↔ 700`, disabling inactive-family entities with `disabled_by=INTEGRATION` (preserving history and never modifying `disabled_by=USER`) and protecting `Z{n}DayTemp` from legacy cleanup.
+- **Full `VRC 700` Telemetry & Profile-Gated Entities:**
+  - Extended system water pressure fallback chain (`15/WaterPressure` → `08/FlowPressure` → `08/RunDataWaterPressure` → `08/Status07.pressure`) for `HMU00 SW=0902` installations where `WaterPressure` is `NaN`.
+  - Added VRC 700 `number` entities `z{1..3}_day_temp` (`Z{n}DayTemp`, `number_700_z{n}daytemp_value`) and `manual_cooling_days` (`ManualCooling`, `0..99 d`, `number_700_manualcooling_value`), expanded profile bounds for `z{n}_night_temp` (max `30.0 °C`) and `hc{n}_dew_point_offset` (min `-10.0 K`), restricted `select.z{1..3}_op_mode_cooling` to `["off", "auto", "day"]`, and gated out `720-only` entities (`ventilation_boost`, `ventilation_remaining_time`, `cooling_season_switch`, `cooling_start_date`/`end_date`, `z{n}_heating_demand`, `z{2..3}_room_humidity`, `z{n}_manual_temp`, `z{n}_cooling_temp_manual`, `z{n}_quick_veto_duration`).
+  - Added translations across all 6 languages (`de`, `en`, `es`, `fr`, `it`, `pt`) and icons.
+- **Byte-Verified `VRC 700` Basic Controls:**
+  - **Climate (`[OFF, HEAT, COOL]`):** heating manual writes `Z{n}DayTemp`; single cooling setpoint `Z{n}CoolingTemp` preserved on `HEAT → COOL` (no writes to `CoolingStartDate`/`EndDate`/`Z{n}CoolingManualTemp`/`Z{n}CoolingTempDesired`/`VentilationBoost`), with `ManualCooling > 0` contrasted against `Hc{n}CoolingEnabled`, `CoolingReleaseStatus`, and `SystemOperatingState`.
+  - **Quick Veto (6.0 h hardware duration):** defaults to `6.0 h` without writing `Z{n}QuickVetoDuration`; returns `remaining = None` for external vetos with unknown start; supports shorter HA-initiated durations (`< 6.0 h`) via a unified live-provenance early-cancellation guard requiring fresh live (non-retained, non-optimistic) `Z{n}SFMode` and `Z{n}QuickVetoTemp`, bounded retries on transient bus/telemetry issues, safe `OFF` restoration, and immediate disarm on live `SFMode` exit/re-entry or external setpoint change.
+  - **Holiday Mode:** writes `HolidayTemp`, `HolidayStartPeriod`, and `HolidayEndPeriod` (`DD.MM.YYYY`, open-ended `01.01.2099`) without time registers; cancels by resetting both periods to `01.01.2015`; treats `year <= 2015`, `end_date < today`, and future windows (`start_date > today`) as inactive.
+  - **DHW Boost:** operates over `700/HwcSFMode` (`020101ff0d00`) with Smart Forced DHW Boost and setpoint restoration.
+
+### Beta.1 Scope & Limitations (`VRC 700` Only)
+- **Weekly schedules (`b5 24`) are planned for `v1.6.0-beta.2`:** in `beta.1`, weekly schedule calendars, weekly schedule summary sensors, and the `read_time_program` / `write_time_program` / `set_weekly_timer` actions are cleanly gated/blocked on `VRC 700` (raw bus telemetry remains accessible via `read_parameter` and `dump_mqtt_values`). `VRC 720` `b5 55` schedules are completely unaffected.
+- **Safety write guard:** all `VRC 700` writes to `CcTimer*` and `NoiseReductionTimer*` (including via `write_parameter`) remain blocked until the hardware write instance byte (`0xff` vs `0x00`) is confirmed during beta testing.
+
+---
+
 ## [1.5.1] - 2026-12-21
 
 > [!NOTE]

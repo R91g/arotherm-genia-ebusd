@@ -15,9 +15,9 @@
 
 ---
 
-**aroTHERM & GeniaAir (eBUS)** (`arotherm_genia_ebusd`) is a Home Assistant custom integration for **Vaillant** and **Saunier Duval** R290 air-to-water heat pumps managed by `sensoCOMFORT` (`VRC 720`) or `MiPro Sense` (`SRC 720`) system controllers. It communicates with the heating system locally through [ebusd](https://github.com/john30/ebusd) over MQTT; no cloud account is required.
+**aroTHERM & GeniaAir (eBUS)** (`arotherm_genia_ebusd`) is a Home Assistant custom integration for **Vaillant** and **Saunier Duval** R290 air-to-water heat pumps managed by `sensoCOMFORT` (`VRC 720`) / `MiPro Sense` (`SRC 720`) or `multiMATIC` (`VRC 700`, beta in `v1.6.0`) / `MiPro` system controllers. It communicates with the heating system locally through [ebusd](https://github.com/john30/ebusd) over MQTT; no cloud account is required.
 
-ebusd's default register definitions predate these R290 heat pump boards and do not cover most of their messages, so this project ships its own CSV definitions for the outdoor unit (`08.hmux0` / `08.hmu` / `08.hmu.HW5103`), climate controller (`15.720` / `15.bass3` / `15.bass2` / `15.basv3` / `15.basv2` / `15.ctlv2` / `15.ctlv3` / `15.ctls2` / `15.ctls3`), hydraulic module (`76.vwzio` / `76.vwzio.HW0504` / `76.vwz`), optional mixer/solar expansion module (`52.vr_70` / `26.vr_71`) and wireless receiver / gateway (`04.netx3` / `f6.netx3` / `f6.netx2`). On top of that decoded telemetry it adds typed entities grouped by physical device and local control: setpoints, operating modes, weekly schedules, quick veto, holiday mode and bus diagnostics.
+ebusd's default register definitions predate these R290 heat pump boards and do not cover most of their messages, so this project ships its own CSV definitions for the outdoor unit (`08.hmux0` / `08.hmu` / `08.hmu.HW5103`), climate controller (`15.720` / `15.bass3` / `15.bass2` / `15.basv3` / `15.basv2` / `15.ctlv2` / `15.ctlv3` / `15.ctls2` / `15.ctls3`, plus `15.700` beta), hydraulic module (`76.vwzio` / `76.vwzio.HW0504` / `76.vwz`), optional mixer/solar expansion module (`52.vr_70` / `26.vr_71`) and wireless receiver / gateway (`04.netx3` / `f6.netx3` / `f6.netx2`). On top of that decoded telemetry it adds typed entities grouped by physical device and local control: setpoints, operating modes, weekly schedules, quick veto, holiday mode and bus diagnostics.
 
 ## Features
 
@@ -35,7 +35,7 @@ ebusd's default register definitions predate these R290 heat pump boards and do 
 
 ## Supported Hardware
 
-The integration covers the Vaillant `aroTHERM plus` / `pro` & Saunier Duval `GeniaAir Max` R290 families (current `/7.1`, `/8.1` and previous `/6` generations), the `76.vwzio` hydraulic modules and towers (`VWZ MEH/MH`, `uniTOWER`, `HPIM 7`, `GeniaSet`) including SG Ready / EVU and §14a EnWG LPC diagnostics, the `VRC 720` / `SRC 720` system controllers (Gen 1 `72000`, `/2` and `/3` wired & RF variants), the optional `52.vr_70` / `26.vr_71` mixer/solar expansion modules (`VR 70` / `FM3` / `RED-3` and `VR 71` / `FM5` / `RED-5`), and the optional wireless room thermostat and cloud gateway.
+The integration covers the Vaillant `aroTHERM plus` / `pro` & Saunier Duval `GeniaAir Max` R290 families (current `/7.1`, `/8.1` and previous `/6` generations), the `76.vwzio` hydraulic modules and towers (`VWZ MEH/MH`, `uniTOWER`, `HPIM 7`, `GeniaSet`) including SG Ready / EVU and §14a EnWG LPC diagnostics, the `VRC 720` / `SRC 720` system controllers (Gen 1 `72000`, `/2` and `/3` wired & RF variants) and `multiMATIC VRC 700` / `MiPro` (`15.700`, beta in `v1.6.0`), the optional `52.vr_70` / `26.vr_71` mixer/solar expansion modules (`VR 70` / `FM3` / `RED-3` and `VR 71` / `FM5` / `RED-5`), and the optional wireless room thermostat and cloud gateway.
 
 The full model tables and the per-board validation status (which boards are verified on the developer's own hardware and which rely on register maps and community reports) are in **[docs/hardware.md](docs/hardware.md)**.
 

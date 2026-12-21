@@ -283,7 +283,7 @@ Escribe un valor simbólico en un registro eBUS por MQTT (`SupportsResponse.OPTI
 
 ## 13. `arotherm_genia_ebusd.start_ventilation_boost`
 
-Activa el refuerzo de ventilación intensiva (`VentilationBoost = on`) en el regulador climático (`15.bass3` / `15.basv3` / `15.ctlv2` / `15.ctlv3`). Detiene la calefacción durante **30 minutos** (manteniendo activas la protección antihielo, el ACS y la circulación) y reanuda automáticamente el modo de funcionamiento anterior al finalizar. Home Assistant guarda la cuenta atrás de 30 minutos en `Store` (sensor `ventilation_remaining_time` y atributo `climate.active_preset_remaining`). Sin parámetros.
+Activa el refuerzo de ventilación intensiva (`VentilationBoost = on`) en reguladores climáticos `VRC 720` / `MiPro Sense` (`15.bass3` / `15.basv3` / `15.ctlv2` / `15.ctlv3`; no soportado en `VRC 700` / `MiPro`). Detiene la calefacción durante **30 minutos** (manteniendo activas la protección antihielo, el ACS y la circulación) y reanuda automáticamente el modo de funcionamiento anterior al finalizar. Home Assistant guarda la cuenta atrás de 30 minutos en `Store` (sensor `ventilation_remaining_time` y atributo `climate.active_preset_remaining`). Sin parámetros.
 
 ```yaml
 action: arotherm_genia_ebusd.start_ventilation_boost
@@ -302,6 +302,9 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 ---
 
 ## 15. `arotherm_genia_ebusd.read_time_program`
+
+> [!NOTE]
+> **`VRC 700` / `MiPro` (`15.700`) en `v1.6.0-beta.1`:** La lectura y escritura de programas horarios (`read_time_program`, `write_time_program`, `set_weekly_timer`) están bloqueadas temporalmente en `VRC 700` hasta que llegue el motor de horarios `b5 24` en `v1.6.0-beta.2` (puedes usar `read_parameter` / `dump_mqtt_values` para diagnóstico en bus). Los horarios `b5 55` de `VRC 720` no se ven afectados.
 
 Lee la programación semanal completa de 7 días de un programa horario del regulador (`SupportsResponse.ONLY`), incluyendo `max_slots` (`12` en `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`, `3` en `HwcTimer`/`CirculationTimer`), usando los datos en caché e hidratando activamente desde el bus eBUS cualquier franja que falte.
 

@@ -283,7 +283,7 @@ Writes a symbolic value to an eBUS register over MQTT (`SupportsResponse.OPTIONA
 
 ## 13. `arotherm_genia_ebusd.start_ventilation_boost`
 
-Activates Intensive Ventilation Boost (`VentilationBoost = on`) on the climate controller (`15.bass3` / `15.basv3` / `15.ctlv2` / `15.ctlv3`). Space heating is paused for **30 minutes** (while frost protection, domestic hot water, and circulation remain active), and the controller automatically resumes its prior operating mode when the 30 minutes elapse. Home Assistant persists the 30-minute countdown in `Store` (`ventilation_remaining_time` sensor and `climate.active_preset_remaining`). No parameters.
+Activates Intensive Ventilation Boost (`VentilationBoost = on`) on `VRC 720` / `MiPro Sense` climate controllers (`15.bass3` / `15.basv3` / `15.ctlv2` / `15.ctlv3`; not supported on `VRC 700` / `MiPro`). Space heating is paused for **30 minutes** (while frost protection, domestic hot water, and circulation remain active), and the controller automatically resumes its prior operating mode when the 30 minutes elapse. Home Assistant persists the 30-minute countdown in `Store` (`ventilation_remaining_time` sensor and `climate.active_preset_remaining`). No parameters.
 
 ```yaml
 action: arotherm_genia_ebusd.start_ventilation_boost
@@ -302,6 +302,9 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 ---
 
 ## 15. `arotherm_genia_ebusd.read_time_program`
+
+> [!NOTE]
+> **`VRC 700` / `MiPro` (`15.700`) in `v1.6.0-beta.1`:** Weekly schedule reading and writing (`read_time_program`, `write_time_program`, `set_weekly_timer`) are temporarily gated on `VRC 700` until the `b5 24` schedule backend arrives in `v1.6.0-beta.2` (use `read_parameter` / `dump_mqtt_values` for raw bus diagnostics). `VRC 720` `b5 55` schedules are unaffected.
 
 Reads the complete 7-day weekly schedule for a controller time program (`SupportsResponse.ONLY`), including `max_slots` (`12` for `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`, `3` for `HwcTimer`/`CirculationTimer`), using cached telemetry and actively hydrating any missing slots from the eBUS when needed.
 
