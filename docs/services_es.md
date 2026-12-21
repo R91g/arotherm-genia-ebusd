@@ -35,6 +35,9 @@ La integración registra dieciséis acciones personalizadas bajo el dominio `aro
 
 Modifica o borra los programas horarios semanales nativos `b5 55` dentro del regulador `sensoCOMFORT` / `MiPro Sense` (`15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`), sincronizando el número de franjas activas y manteniendo el ritmo de bus automático en escrituras de varios días.
 
+> [!NOTE]
+> En los programas de refrigeración (`cooling`, `cooling_z2`, `cooling_z3`), `action: set` comprueba el estado en vivo del interruptor de refrigeración del circuito correspondiente (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, `Hc3CoolingEnabled`) en todas las instancias destino antes de escribir y aborta con un error claro si se confirma que está desactivado (el regulador no almacena horarios de refrigeración mientras está apagada). `action: delete` y `action: clear` siguen permitidos siempre.
+
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
 | `circuit_type` | Sí | `heating`, `dhw`, `cooling`, `circulation`, `silent` | Programación objetivo: calefacción (`Z1Timer`), ACS (`HwcTimer`), refrigeración (`CoolingTimer`), circulación (`CirculationTimer`) o modo silencioso (`SilentTimer`). |
@@ -300,11 +303,13 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 
 ## 15. `arotherm_genia_ebusd.read_time_program`
 
-Lee la programación semanal completa de 7 días de un programa horario del regulador (`SupportsResponse.ONLY`), incluyendo `max_slots` (`12` en `Z1Timer`/`CoolingTimer`/`SilentTimer`, `3` en `HwcTimer`/`CirculationTimer`), usando los datos en caché e hidratando activamente desde el bus eBUS cualquier franja que falte.
+Lee la programación semanal completa de 7 días de un programa horario del regulador (`SupportsResponse.ONLY`), incluyendo `max_slots` (`12` en `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`, `3` en `HwcTimer`/`CirculationTimer`), usando los datos en caché e hidratando activamente desde el bus eBUS cualquier franja que falte.
+
+En los programas de refrigeración (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), la respuesta incluye además el campo booleano `enabled` (`true`, `false` o `null` si se desconoce) con el estado de `Hc1CoolingEnabled`, `Hc2CoolingEnabled` o `Hc3CoolingEnabled` (refrescado desde el bus mientras esté operativo). El resto de programas omiten `enabled`.
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
-| `program` | Sí | `Z1Timer`, `HwcTimer`, `CoolingTimer`, `CirculationTimer`, `SilentTimer` *(también acepta alias cortos `z1`, `hwc`, `cooling`, `cc`, `silent`)* | Programa horario a leer. Los programas no disponibles (p. ej. `Z2Timer`) devuelven `"not available on this controller"`. |
+| `program` | Sí | `Z1Timer`, `Z2Timer`, `Z3Timer`, `HwcTimer`, `CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`, `CirculationTimer`, `SilentTimer` *(también acepta alias cortos `z1`, `z2`, `z3`, `hwc`, `cooling`, `z2_cooling`, `z3_cooling`, `cc`, `silent`)* | Programa horario a leer. Los programas no disponibles (p. ej. `Z2Timer` en instalaciones de 1 zona) devuelven `"not available on this controller"`. |
 | `entry_id` | No | ID de entrada de configuración | Selector opcional cuando hay varias instancias de la integración configuradas. |
 
 **Ejemplo:**
@@ -318,11 +323,14 @@ data:
 
 ## 16. `arotherm_genia_ebusd.write_time_program`
 
-Reemplaza todas las franjas diarias (de `0` a `12` franjas en `Z1Timer`/`CoolingTimer`/`SilentTimer` y de `0` a `3` en `HwcTimer`/`CirculationTimer`, en formato `HH:MM`, `"24:00"` para medianoche) para uno o varios días de un programa horario (`SupportsResponse.ONLY`) y relee activamente `<program>_Slots` y cada franja escrita desde el bus eBUS para confirmar lo que almacenó realmente el regulador.
+Reemplaza todas las franjas diarias (de `0` a `12` franjas en `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer` y de `0` a `3` en `HwcTimer`/`CirculationTimer`, en formato `HH:MM`, `"24:00"` para medianoche) para uno o varios días de un programa horario (`SupportsResponse.ONLY`) y relee activamente `<program>_Slots` y cada franja escrita desde el bus eBUS para confirmar lo que almacenó realmente el regulador.
+
+> [!NOTE]
+> En los programas de refrigeración (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), antes de escribir una lista no vacía de `slots`, la acción refresca `Hc1CoolingEnabled` / `Hc2CoolingEnabled` / `Hc3CoolingEnabled` desde el regulador y devuelve un error claro si se confirma que la refrigeración está desactivada (el regulador descarta el horario mientras está apagada). Vaciar el día con `slots: []` sigue permitido siempre, y la escritura continúa si el estado del registro es desconocido (`null`).
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
-| `program` | Sí | `Z1Timer`, `HwcTimer`, `CoolingTimer`, `CirculationTimer`, `SilentTimer` | Programa horario a escribir. |
+| `program` | Sí | `Z1Timer`, `Z2Timer`, `Z3Timer`, `HwcTimer`, `CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`, `CirculationTimer`, `SilentTimer` | Programa horario a escribir. |
 | `days` | Sí | Lista de días en inglés y minúsculas (`monday`..`sunday`) | Días a sobrescribir. |
 | `slots` | Sí | Lista de `0`–`12` (`Z1Timer`/`CoolingTimer`/`SilentTimer`) o `0`–`3` (`HwcTimer`/`CirculationTimer`) objetos `{start, end, temperature?}` | Envía `[]` para vaciar el día (`0` franjas activas). En `HwcTimer`, todas las franjas comparten la consigna global de ACS (`HwcTempDesired`); si se omite `temperature` se envía `-` (`0xFFFF`) para no alterar `HwcTempDesired`. |
 | `entry_id` | No | ID de entrada de configuración | Selector opcional cuando hay varias instancias de la integración configuradas. |

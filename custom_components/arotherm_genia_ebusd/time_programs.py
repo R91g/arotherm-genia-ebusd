@@ -64,6 +64,7 @@ class TimeProgramSpec:
     default_temp: float = 20.0
     aliases: tuple[str, ...] = ()
     min_zone: int = 1
+    enabled_register: str | None = None
 
 
 TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
@@ -104,6 +105,7 @@ TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
         max_temp=30.0,
         default_temp=22.0,
         aliases=("cooling",),
+        enabled_register="Hc1CoolingEnabled",
     ),
     TimeProgramSpec(
         program="CirculationTimer",
@@ -142,6 +144,7 @@ TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
         default_temp=22.0,
         aliases=("z2_cooling", "cooling_z2"),
         min_zone=2,
+        enabled_register="Hc2CoolingEnabled",
     ),
     TimeProgramSpec(
         program="Z3Timer",
@@ -166,6 +169,7 @@ TIME_PROGRAM_SPECS: tuple[TimeProgramSpec, ...] = (
         default_temp=22.0,
         aliases=("z3_cooling", "cooling_z3"),
         min_zone=3,
+        enabled_register="Hc3CoolingEnabled",
     ),
 )
 
@@ -495,6 +499,81 @@ async def _async_force_read_controller_message(
     return msg
 
 
+def _parse_enabled_state(msg: dict[str, Any] | None) -> bool | None:
+    """Parse an on/off boolean controller register into True, False, or None."""
+    if not msg:
+        return None
+    raw = msg.get("value")
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return raw
+    normalized = str(raw).strip().lower()
+    if normalized in ("on", "1", "true", "yes"):
+        return True
+    if normalized in ("off", "0", "no", "false"):
+        return False
+    return None
+
+
+async def async_read_program_enabled(
+    coordinator: SaunierGeniaCoordinator,
+    spec: TimeProgramSpec,
+    *,
+    refresh: bool = True,
+) -> bool | None:
+    """Read the boolean enable register for a gated time program (True/False/None).
+
+    When ``refresh`` is True and the eBUS is operational, actively queries the
+    controller so stale cache entries in either direction are updated.
+    """
+    if spec.enabled_register is None:
+        return None
+
+    reg_name = spec.enabled_register
+    cached_msg = coordinator.get_message(CIRCUIT_BASS3, reg_name)
+    cached_val = (
+        _parse_enabled_state(cached_msg)
+        if cached_msg is not None and not coordinator._is_ebusd_err_msg(cached_msg)
+        else None
+    )
+
+    if refresh and coordinator.is_ebus_operational:
+        req_mono = _monotonic_time()
+        fetched = await _async_force_read_controller_message(coordinator, reg_name)
+        if fetched is not None:
+            return _parse_enabled_state(fetched)
+
+        target_circuit = coordinator.resolve_circuit(CIRCUIT_BASS3)
+        recent_err = coordinator.get_recent_error(
+            target_circuit, reg_name, since_mono=req_mono
+        ) or coordinator.get_recent_error(CIRCUIT_BASS3, reg_name, since_mono=req_mono)
+        latest_msg = coordinator.get_message(CIRCUIT_BASS3, reg_name)
+        if recent_err is not None or (
+            latest_msg is not None and coordinator._is_ebusd_err_msg(latest_msg)
+        ):
+            return None
+
+    return cached_val
+
+
+async def async_ensure_program_enabled_for_write(
+    coordinator: SaunierGeniaCoordinator,
+    spec: TimeProgramSpec,
+) -> None:
+    """Block writing slots when a gated program's enable register is confirmed off."""
+    if spec.enabled_register is None:
+        return
+
+    enabled = await async_read_program_enabled(coordinator, spec, refresh=True)
+    if enabled is False:
+        raise HomeAssistantError(
+            f"Cooling is disabled for circuit {spec.min_zone} "
+            f"({spec.enabled_register}): the controller does not store "
+            f"{spec.program} while cooling is off."
+        )
+
+
 def validate_days(raw_days: list[str]) -> list[str]:
     """Validate and deduplicate requested weekday names (canonical capitalized)."""
     if not raw_days:
@@ -698,6 +777,10 @@ async def async_handle_read_time_program(
         "max_slots": spec.max_slots,
         "days": days_result,
     }
+    if spec.enabled_register is not None:
+        response["enabled"] = await async_read_program_enabled(
+            coordinator, spec, refresh=True
+        )
     if incomplete_days:
         response["incomplete"] = incomplete_days
     return response
@@ -737,6 +820,9 @@ async def async_handle_write_time_program(
         )
 
     total_slots = len(parsed_slots)
+    if total_slots > 0:
+        await async_ensure_program_enabled_for_write(coordinator, spec)
+
     write_plans: list[tuple[str, list[tuple[str, str]]]] = []
     for day_canonical in target_days:
         if total_slots == 0:
