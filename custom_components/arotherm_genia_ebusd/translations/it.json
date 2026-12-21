@@ -276,6 +276,9 @@
       "z1_manual_temp": {
         "name": "Setpoint riscaldamento manuale Zona 1"
       },
+      "z1_day_temp": {
+        "name": "Setpoint riscaldamento giorno / comfort Zona 1"
+      },
       "z1_quick_veto_temp": {
         "name": "Setpoint Quick Veto Zona 1"
       },
@@ -293,6 +296,9 @@
       },
       "z1_cooling_temp_manual": {
         "name": "Setpoint raffrescamento manuale Zona 1"
+      },
+      "manual_cooling_days": {
+        "name": "Durata raffrescamento manuale"
       },
       "holiday_temp": {
         "name": "Temperatura setpoint Modalità vacanza"
@@ -375,6 +381,9 @@
       "z2_manual_temp": {
         "name": "Setpoint riscaldamento manuale Zona 2"
       },
+      "z2_day_temp": {
+        "name": "Setpoint riscaldamento giorno / comfort Zona 2"
+      },
       "z2_quick_veto_temp": {
         "name": "Setpoint Quick Veto Zona 2"
       },
@@ -413,6 +422,9 @@
       },
       "z3_manual_temp": {
         "name": "Setpoint riscaldamento manuale Zona 3"
+      },
+      "z3_day_temp": {
+        "name": "Setpoint riscaldamento giorno / comfort Zona 3"
       },
       "z3_quick_veto_temp": {
         "name": "Setpoint Quick Veto Zona 3"

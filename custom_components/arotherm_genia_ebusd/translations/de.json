@@ -276,6 +276,9 @@
       "z1_manual_temp": {
         "name": "Manuelle Solltemperatur Zone 1"
       },
+      "z1_day_temp": {
+        "name": "Tag- / Komfort-Solltemperatur Zone 1"
+      },
       "z1_quick_veto_temp": {
         "name": "Schnell-Veto Solltemperatur Zone 1"
       },
@@ -293,6 +296,9 @@
       },
       "z1_cooling_temp_manual": {
         "name": "Manuelle Kühl-Solltemperatur Zone 1"
+      },
+      "manual_cooling_days": {
+        "name": "Dauer manuelles Kühlen"
       },
       "holiday_temp": {
         "name": "Solltemperatur Abwesenheitsmodus"
@@ -375,6 +381,9 @@
       "z2_manual_temp": {
         "name": "Manuelle Solltemperatur Zone 2"
       },
+      "z2_day_temp": {
+        "name": "Tag- / Komfort-Solltemperatur Zone 2"
+      },
       "z2_quick_veto_temp": {
         "name": "Schnell-Veto Solltemperatur Zone 2"
       },
@@ -413,6 +422,9 @@
       },
       "z3_manual_temp": {
         "name": "Manuelle Solltemperatur Zone 3"
+      },
+      "z3_day_temp": {
+        "name": "Tag- / Komfort-Solltemperatur Zone 3"
       },
       "z3_quick_veto_temp": {
         "name": "Schnell-Veto Solltemperatur Zone 3"

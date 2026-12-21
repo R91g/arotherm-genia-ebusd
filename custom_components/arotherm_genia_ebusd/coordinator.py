@@ -179,6 +179,7 @@ from .const import (
 from .controller_profiles import (
     ControllerProfile,
     get_controller_profile_from_data,
+    parse_controller_date_message,
 )
 from .ebusd_tcp import (
     LOOPBACK_HOSTS,
@@ -3912,6 +3913,11 @@ class SaunierGeniaCoordinator:
         target_circuit = validate_ebus_identifier(
             "circuit", self.resolve_circuit(circuit)
         )
+        block_reason = self.controller_profile.get_write_block_reason(message)
+        if (
+            is_controller or target_circuit.lower() in self.controller_circuits
+        ) and block_reason is not None:
+            raise HomeAssistantError(block_reason)
 
         tcp_result = await self._async_write_via_tcp(target_circuit, message, payload)
         if tcp_result is False:
@@ -6615,41 +6621,44 @@ class SaunierGeniaCoordinator:
         ) and hasattr(self, "_optimistically_set_holiday_status"):
             self._optimistically_set_holiday_status()
 
+    def parse_controller_date(self, message: str) -> tuple[int, int, int] | None:
+        """Parse a controller date message into (day, month, full_year)."""
+        return parse_controller_date_message(self.get_message(CIRCUIT_BASS3, message))
+
     def _compute_holiday_remaining(self) -> tuple[int | None, bool, bool]:
         """Compute holiday status and remaining calendar days.
 
         Returns:
             Tuple of `(days_remaining, is_active, is_open_ended)`:
             - Inactive: `(0, False, False)`
-            - Open-ended (`year == 99`): `(None, True, True)`
+            - Open-ended (`year == 2099`): `(None, True, True)`
             - Active timed window: `(days_diff >= 0, True, False)`
         """
+        profile = self.controller_profile
         z1_status = (self.get_str(CIRCUIT_BASS3, "Z1Status", "value") or "").lower()
-        start_msg = self.get_message(CIRCUIT_BASS3, "HolidayStartDate")
-        end_msg = self.get_message(CIRCUIT_BASS3, "HolidayEndDate")
+        start_parts = self.parse_controller_date(profile.holiday_start_message)
+        end_parts = self.parse_controller_date(profile.holiday_end_message)
 
-        if not end_msg:
+        if end_parts is None:
             return (0, False, False)
 
-        day = end_msg.get("day")
-        month = end_msg.get("month")
-        year = end_msg.get("year")
-        if day is None or month is None or year is None or year == 15:
+        day, month, full_year = end_parts
+        if full_year <= 2015:
             return (0, False, False)
 
-        start_year = start_msg.get("year") if start_msg else None
-        if start_year == 15:
+        start_year = start_parts[2] if start_parts is not None else None
+        if start_year is not None and start_year <= 2015:
             return (0, False, False)
 
         if z1_status and z1_status != "holidayaway" and start_year is None:
             return (0, False, False)
 
-        if year == 99:
+        if full_year == 2099:
             return (None, True, True)
 
         try:
             now = dt_util.now()
-            target_date = datetime(2000 + int(year), int(month), int(day)).date()
+            target_date = datetime(full_year, month, day).date()
             diff = (target_date - now.date()).days
             if diff < 0:
                 return (0, False, False)
@@ -6668,7 +6677,18 @@ class SaunierGeniaCoordinator:
     def _format_bass3_date(
         self, circuit: str, message: str, sentinel_year: int
     ) -> str | None:
-        """Format a bass3 date field as DD/MM/20YY, or None if sentinel."""
+        """Format a controller date field as DD/MM/YYYY, or None if sentinel."""
+        if circuit == CIRCUIT_BASS3:
+            parsed = self.parse_controller_date(message)
+            if parsed is None:
+                return None
+            day, month, full_year = parsed
+            sentinel_full = (
+                sentinel_year if sentinel_year >= 100 else 2000 + sentinel_year
+            )
+            if full_year <= sentinel_full:
+                return None
+            return f"{day:02d}/{month:02d}/{full_year:04d}"
         msg = self.get_message(circuit, message)
         if not msg:
             return None
@@ -6712,27 +6732,25 @@ class SaunierGeniaCoordinator:
         return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
     def _get_holiday_end_datetime(self) -> datetime | None:
-        """Build local end datetime from HolidayEndDate and HolidayEndTime (None if inactive/open-ended)."""
-        end_msg = self.get_message(CIRCUIT_BASS3, "HolidayEndDate")
-        if not end_msg:
+        """Build local end datetime from holiday end date (and time when supported)."""
+        profile = self.controller_profile
+        end_parts = self.parse_controller_date(profile.holiday_end_message)
+        if end_parts is None:
             return None
-        day = end_msg.get("day")
-        month = end_msg.get("month")
-        year = end_msg.get("year")
-        if (
-            not isinstance(day, int)
-            or not isinstance(month, int)
-            or not isinstance(year, int)
-            or year in (15, 99)
-        ):
+        day, month, full_year = end_parts
+        if full_year <= 2015 or full_year == 2099:
             return None
-        time_msg = self.get_message(CIRCUIT_BASS3, "HolidayEndTime") or {}
+        time_msg = (
+            self.get_message(CIRCUIT_BASS3, "HolidayEndTime") or {}
+            if profile.has_holiday_time_registers
+            else {}
+        )
         h = time_msg.get("hours", 23)
         m = time_msg.get("minutes", 59)
         s = time_msg.get("seconds", 59)
         try:
             return datetime(
-                2000 + year,
+                full_year,
                 month,
                 day,
                 int(h),
@@ -6745,6 +6763,7 @@ class SaunierGeniaCoordinator:
 
     def get_holiday_remaining_attributes(self) -> dict[str, Any]:
         """Return structured extra attributes for holiday duration remaining including hours."""
+        profile = self.controller_profile
         days, is_active, is_open_ended = self._compute_holiday_remaining()
 
         rem_hours: int | None = None
@@ -6766,14 +6785,24 @@ class SaunierGeniaCoordinator:
             "is_active": is_active,
             "is_open_ended": is_open_ended,
             "start_date": self._format_bass3_date(
-                CIRCUIT_BASS3, "HolidayStartDate", 15
+                CIRCUIT_BASS3, profile.holiday_start_message, 15
             ),
-            "start_time": self._format_bass3_time(
-                CIRCUIT_BASS3, "HolidayStartTime", "HolidayStartDate", 15
+            "start_time": (
+                self._format_bass3_time(
+                    CIRCUIT_BASS3, "HolidayStartTime", "HolidayStartDate", 15
+                )
+                if profile.has_holiday_time_registers
+                else None
             ),
-            "end_date": self._format_bass3_date(CIRCUIT_BASS3, "HolidayEndDate", 15),
-            "end_time": self._format_bass3_time(
-                CIRCUIT_BASS3, "HolidayEndTime", "HolidayEndDate", 15
+            "end_date": self._format_bass3_date(
+                CIRCUIT_BASS3, profile.holiday_end_message, 15
+            ),
+            "end_time": (
+                self._format_bass3_time(
+                    CIRCUIT_BASS3, "HolidayEndTime", "HolidayEndDate", 15
+                )
+                if profile.has_holiday_time_registers
+                else None
             ),
         }
 
@@ -6786,6 +6815,12 @@ class SaunierGeniaCoordinator:
             - Open-ended (`year == 99`): `(None, True, True)`
             - Active timed window: `(days_diff >= 0, True, False)`
         """
+        if self.controller_profile.has_manual_cooling_days:
+            manual_days = self.get_int(CIRCUIT_BASS3, "ManualCooling", "value")
+            if manual_days is None or manual_days <= 0:
+                return (0, False, False)
+            return (manual_days, True, False)
+
         release_status = self.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value")
         hc_count = getattr(self, "heating_circuits", 1)
         zone_cool_modes = [
@@ -6838,6 +6873,17 @@ class SaunierGeniaCoordinator:
     def get_cooling_remaining_attributes(self) -> dict[str, Any]:
         """Return structured extra attributes for cooling duration remaining."""
         days, is_active, is_open_ended = self._compute_cooling_remaining()
+        if self.controller_profile.has_manual_cooling_days:
+            return {
+                "days_remaining": days,
+                "is_active": is_active,
+                "is_open_ended": is_open_ended,
+                "start_date": None,
+                "end_date": None,
+                "manual_cooling_days": self.get_int(
+                    CIRCUIT_BASS3, "ManualCooling", "value"
+                ),
+            }
         return {
             "days_remaining": days,
             "is_active": is_active,
@@ -7686,6 +7732,10 @@ class SaunierGeniaCoordinator:
         heat_mode = (
             self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpMode", "value") or ""
         ).lower()
+        if self.controller_profile.has_manual_cooling_days:
+            manual_days = self.get_int(CIRCUIT_BASS3, "ManualCooling", "value")
+            if manual_days is not None and manual_days > 0:
+                return True
         if cool_mode not in ("auto", "day", "night"):
             return False
         if cool_mode == "day":

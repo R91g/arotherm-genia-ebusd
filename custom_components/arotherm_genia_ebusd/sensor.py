@@ -36,6 +36,7 @@ from .const import (
     OUTDOOR_CIRCUITS,
     WEEKDAYS_LIST,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator
 from .entity import SaunierGeniaEntity
 from .sensor_descriptions import (
@@ -55,9 +56,10 @@ async def async_setup_entry(
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[SensorEntity] = []
     active_zones = getattr(coordinator, "heating_circuits", 1)
+    profile = get_coordinator_profile(coordinator)
 
     # Entity Factory: Iterate over declarative entity descriptions from sensor_descriptions.py.
-    # Dynamically filter entities based on the user's hardware configuration.
+    # Dynamically filter entities based on the user's hardware configuration and controller profile.
     for description in SENSOR_DESCRIPTIONS:
         if (
             description.requires_wireless_unit
@@ -69,6 +71,8 @@ async def async_setup_entry(
         if description.requires_vr71 and not getattr(coordinator, "has_vr71", False):
             continue
         if description.min_zone > active_zones:
+            continue
+        if not profile.supports_capability(description.required_capability):
             continue
         entities.append(SaunierGeniaSensor(coordinator, description))
 
@@ -105,10 +109,21 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             if isinstance(raw_hc, int) and not isinstance(raw_hc, bool)
             else 1
         )
+        profile = get_coordinator_profile(coordinator)
         subs = [(description.circuit, description.message)]
         if description.fallback_circuit and description.fallback_message:
             subs.append((description.fallback_circuit, description.fallback_message))
-        if description.key == "z1_actual_room_temp_desired":
+        if description.key == "water_pressure":
+            subs.extend(
+                [
+                    (c, msg)
+                    for c in OUTDOOR_CIRCUITS
+                    for msg in ("FlowPressure", "RunDataWaterPressure", "Status07")
+                ]
+            )
+        elif description.key == "wireless_room_target_temp":
+            subs.append((CIRCUIT_BASS3, profile.heating_manual_temp_message(1)))
+        elif description.key == "z1_actual_room_temp_desired":
             subs.append((CIRCUIT_BASS3, "Z1OpMode"))
         elif description.key == "z2_actual_room_temp_desired":
             subs.append((CIRCUIT_BASS3, "Z2OpMode"))
@@ -145,17 +160,22 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
         elif description.key == "holiday_duration_remaining":
             subs.extend(
                 [
-                    (CIRCUIT_BASS3, "HolidayStartDate"),
-                    (CIRCUIT_BASS3, "HolidayStartTime"),
-                    (CIRCUIT_BASS3, "HolidayEndTime"),
+                    (CIRCUIT_BASS3, profile.holiday_start_message),
+                    (CIRCUIT_BASS3, profile.holiday_end_message),
                     (CIRCUIT_BASS3, "Z1Status"),
                     (CALC_CIRCUIT, "HolidayRemaining"),
                 ]
             )
+            if profile.has_holiday_time_registers:
+                subs.extend(
+                    [
+                        (CIRCUIT_BASS3, "HolidayStartTime"),
+                        (CIRCUIT_BASS3, "HolidayEndTime"),
+                    ]
+                )
         elif description.key == "cooling_duration_remaining":
             subs.extend(
                 [
-                    (CIRCUIT_BASS3, "CoolingStartDate"),
                     (CIRCUIT_BASS3, "CoolingReleaseStatus"),
                     *(
                         (CIRCUIT_BASS3, f"Z{z}OpModeCooling")
@@ -163,6 +183,10 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                     ),
                 ]
             )
+            if profile.has_manual_cooling_days:
+                subs.append((CIRCUIT_BASS3, "ManualCooling"))
+            else:
+                subs.append((CIRCUIT_BASS3, "CoolingStartDate"))
         elif description.key == "vwzio_secondary_circuit_status":
             subs.extend(
                 [

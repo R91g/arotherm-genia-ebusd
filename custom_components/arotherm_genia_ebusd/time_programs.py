@@ -33,6 +33,7 @@ from .const import (
     TEN_MINUTE_STEP_CONTROLLER_CIRCUITS,
     WEEKDAYS_LIST,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -805,6 +806,11 @@ async def async_handle_write_time_program(
     spec = resolve_time_program_spec(program)
     target_days = validate_days(days)
     coordinator = _resolve_coordinator(hass, entry_id)
+    timer_block_reason = get_coordinator_profile(
+        coordinator
+    ).get_timer_write_block_reason(spec.circuit_type)
+    if timer_block_reason is not None:
+        raise HomeAssistantError(timer_block_reason)
     if spec.min_zone > getattr(coordinator, "heating_circuits", 1):
         raise HomeAssistantError(
             f"Program '{spec.program}' is not available on this controller."

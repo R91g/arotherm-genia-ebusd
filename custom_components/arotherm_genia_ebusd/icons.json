@@ -1357,6 +1357,9 @@
       "z1_manual_temp": {
         "default": "mdi:hand-back-right"
       },
+      "z1_day_temp": {
+        "default": "mdi:white-balance-sunny"
+      },
       "z1_quick_veto_temp": {
         "default": "mdi:lightning-bolt"
       },
@@ -1374,6 +1377,9 @@
       },
       "z1_cooling_temp_time_controlled": {
         "default": "mdi:snowflake-thermometer"
+      },
+      "manual_cooling_days": {
+        "default": "mdi:calendar-range"
       },
       "cylinder_charge_hyst": {
         "default": "mdi:arrow-expand-vertical"
@@ -1468,6 +1474,9 @@
       "z2_manual_temp": {
         "default": "mdi:hand-back-right"
       },
+      "z2_day_temp": {
+        "default": "mdi:white-balance-sunny"
+      },
       "z2_quick_veto_temp": {
         "default": "mdi:lightning-bolt"
       },
@@ -1506,6 +1515,9 @@
       },
       "z3_manual_temp": {
         "default": "mdi:hand-back-right"
+      },
+      "z3_day_temp": {
+        "default": "mdi:white-balance-sunny"
       },
       "z3_quick_veto_temp": {
         "default": "mdi:lightning-bolt"

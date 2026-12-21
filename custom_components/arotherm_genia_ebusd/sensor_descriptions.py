@@ -84,6 +84,7 @@ from .const import (
     VWZIO_SECONDARY_STATUS_OPTIONS,
     Z1_STATUS_OPTIONS,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator
 
 TEMP_DELTA_DEVICE_CLASS = getattr(SensorDeviceClass, "TEMPERATURE_DELTA", None)
@@ -108,6 +109,7 @@ class SaunierGeniaSensorEntityDescription(SensorEntityDescription):
     requires_vr71: bool = False
     min_zone: int = 1
     hmux0_only: bool = False
+    required_capability: str | None = None
     # Optional override to keep a stable unique_id when the data source changes
     unique_id_suffix: str | None = None
 
@@ -356,6 +358,7 @@ def _build_secondary_zone_sensors(
             suggested_display_precision=0,
             value_fn=_make_zone_room_humidity_getter(zone),
             min_zone=zone,
+            required_capability="multi_zone_humidity",
         ),
         SaunierGeniaSensorEntityDescription(
             key=f"z{zone}_actual_room_temp_desired",
@@ -998,6 +1001,39 @@ def _get_z1_actual_desired_filtered(
         if op_mode != "day":
             return None
     return round(val, 2)
+
+
+def _get_system_water_pressure(coord: SaunierGeniaCoordinator) -> float | None:
+    """Return hydraulic water pressure (bar) with full fallback chain.
+
+    Chain:
+    1. 15/WaterPressure (press on VRC 720, value on VRC 700)
+    2. 08/FlowPressure.value (HMU b5 1a)
+    3. 08/RunDataWaterPressure.value (HMU b5 09, e.g. HMU00 SW=0902)
+    4. 08/Status07.pressure (HMU b5 11 display state)
+    """
+    for field in ("press", "value"):
+        pressure = coord.get_float(CIRCUIT_BASS3, "WaterPressure", field)
+        if pressure is not None:
+            return round(pressure, 2)
+    for message, field in (
+        ("FlowPressure", "value"),
+        ("RunDataWaterPressure", "value"),
+        ("Status07", "pressure"),
+    ):
+        for circuit in (CIRCUIT_HMUX0, CIRCUIT_HMU):
+            pressure = coord.get_float(circuit, message, field)
+            if pressure is not None:
+                return round(pressure, 2)
+    return None
+
+
+def _get_wireless_room_target_temp(coord: SaunierGeniaCoordinator) -> float | None:
+    """Return Zone 1 manual/day heating setpoint mirrored for the wireless room unit."""
+    profile = get_coordinator_profile(coord)
+    return coord.get_float(
+        CIRCUIT_BASS3, profile.heating_manual_temp_message(1), "value"
+    )
 
 
 def _get_z1_room_humidity(coord: SaunierGeniaCoordinator) -> float | None:
@@ -2181,6 +2217,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         fallback_circuit=CIRCUIT_HMUX0,
         fallback_message="FlowPressure",
         fallback_field="value",
+        value_fn=_get_system_water_pressure,
         native_unit_of_measurement=UnitOfPressure.BAR,
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
@@ -2510,6 +2547,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         is_integer=True,
         value_fn=lambda coord: coord.get_ventilation_remaining_minutes(),
         attr_fn=lambda coord: coord.get_ventilation_remaining_attributes(),
+        required_capability="has_ventilation_boost",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_hc_this_month",
@@ -3100,10 +3138,11 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         device_key=DEVICE_WIRELESS_THERMOSTAT,
         # The NETX3 thermostat does not publish its own target on the bus
         # (04.netx3.csv / f6.netx3.csv only define RoomTempDial). This sensor
-        # mirrors the climate controller's Zone 1 manual heating setpoint (Z1ManualTemp).
+        # mirrors the climate controller's Zone 1 manual/day heating setpoint.
         circuit=CIRCUIT_BASS3,
         message="Z1ManualTemp",
         field="value",
+        value_fn=_get_wireless_room_target_temp,
         # Preserve the historical unique_id (was circuit 04 / RoomTargetTemp / temp)
         unique_id_suffix="04_roomtargettemp_temp",
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,

@@ -29,6 +29,7 @@ from .const import (
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
@@ -44,6 +45,8 @@ class SaunierGeniaNumberEntityDescription(NumberEntityDescription):
     device_key: str = DEVICE_CLIMATE_CONTROLLER
     mode: NumberMode = NumberMode.BOX
     min_zone: int = 1
+    unique_id_suffix: str | None = None
+    required_capability: str | None = None
 
 
 TEMP_DELTA_NUMBER_DEVICE_CLASS: NumberDeviceClass | None = getattr(
@@ -168,6 +171,21 @@ def _build_secondary_zone_numbers(
             native_unit_of_measurement=UnitOfTemperature.CELSIUS,
             device_class=NumberDeviceClass.TEMPERATURE,
             min_zone=zone,
+            required_capability="has_manual_heating_temp_register",
+        ),
+        SaunierGeniaNumberEntityDescription(
+            key=f"z{zone}_day_temp",
+            translation_key=f"z{zone}_day_temp",
+            message=f"Z{zone}DayTemp",
+            field="value",
+            unique_id_suffix=f"number_700_z{zone}daytemp_value",
+            native_min_value=5.0,
+            native_max_value=30.0,
+            native_step=0.5,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=NumberDeviceClass.TEMPERATURE,
+            min_zone=zone,
+            required_capability="has_day_temp_register",
         ),
         SaunierGeniaNumberEntityDescription(
             key=f"z{zone}_quick_veto_temp",
@@ -192,6 +210,7 @@ def _build_secondary_zone_numbers(
             native_unit_of_measurement=UnitOfTime.HOURS,
             device_class=NumberDeviceClass.DURATION,
             min_zone=zone,
+            required_capability="has_quick_veto_duration_register",
         ),
         SaunierGeniaNumberEntityDescription(
             key=f"z{zone}_cooling_temp_time_controlled",
@@ -216,6 +235,7 @@ def _build_secondary_zone_numbers(
             native_unit_of_measurement=UnitOfTemperature.CELSIUS,
             device_class=NumberDeviceClass.TEMPERATURE,
             min_zone=zone,
+            required_capability="has_cooling_manual_temp_register",
         ),
     )
 
@@ -324,6 +344,20 @@ NUMBER_DESCRIPTIONS: tuple[SaunierGeniaNumberEntityDescription, ...] = (
         native_step=0.5,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=NumberDeviceClass.TEMPERATURE,
+        required_capability="has_manual_heating_temp_register",
+    ),
+    SaunierGeniaNumberEntityDescription(
+        key="z1_day_temp",
+        translation_key="z1_day_temp",
+        message="Z1DayTemp",
+        field="value",
+        unique_id_suffix="number_700_z1daytemp_value",
+        native_min_value=5.0,
+        native_max_value=30.0,
+        native_step=0.5,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=NumberDeviceClass.TEMPERATURE,
+        required_capability="has_day_temp_register",
     ),
     SaunierGeniaNumberEntityDescription(
         key="z1_quick_veto_temp",
@@ -346,6 +380,7 @@ NUMBER_DESCRIPTIONS: tuple[SaunierGeniaNumberEntityDescription, ...] = (
         native_step=0.5,
         native_unit_of_measurement=UnitOfTime.HOURS,
         device_class=NumberDeviceClass.DURATION,
+        required_capability="has_quick_veto_duration_register",
     ),
     SaunierGeniaNumberEntityDescription(
         key="z1_cooling_temp_time_controlled",
@@ -368,6 +403,21 @@ NUMBER_DESCRIPTIONS: tuple[SaunierGeniaNumberEntityDescription, ...] = (
         native_step=0.5,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=NumberDeviceClass.TEMPERATURE,
+        required_capability="has_cooling_manual_temp_register",
+    ),
+    SaunierGeniaNumberEntityDescription(
+        key="manual_cooling_days",
+        translation_key="manual_cooling_days",
+        message="ManualCooling",
+        field="value",
+        unique_id_suffix="number_700_manualcooling_value",
+        native_min_value=0,
+        native_max_value=99,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        device_class=NumberDeviceClass.DURATION,
+        is_integer=True,
+        required_capability="has_manual_cooling_days",
     ),
     SaunierGeniaNumberEntityDescription(
         key="holiday_temp",
@@ -604,11 +654,13 @@ async def async_setup_entry(
     """Set up Saunier Duval MiPro Sense Number entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
     active_zones = getattr(coordinator, "heating_circuits", 1)
+    profile = get_coordinator_profile(coordinator)
     # Entity Factory: Instantiate writable configuration setpoints and outdoor unit controls.
     entities: list[NumberEntity] = [
         SaunierGeniaNumber(coordinator, description)
         for description in NUMBER_DESCRIPTIONS
         if description.min_zone <= active_zones
+        and profile.supports_capability(description.required_capability)
     ]
     entities.append(SaunierGeniaQuickVetoBoostDeltaNumber(coordinator))
     entities.append(SaunierGeniaCoolingQuickVetoBoostDeltaNumber(coordinator))
@@ -631,7 +683,7 @@ class SaunierGeniaNumber(SaunierGeniaEntity, NumberEntity):
         c = description.circuit.lower()
         m = description.message.lower()
         f = description.field.lower()
-        unique_id_suffix = f"number_{c}_{m}_{f}"
+        unique_id_suffix = description.unique_id_suffix or f"number_{c}_{m}_{f}"
 
         super().__init__(
             coordinator=coordinator,
@@ -642,6 +694,12 @@ class SaunierGeniaNumber(SaunierGeniaEntity, NumberEntity):
         )
         self.entity_description = description
         self._attr_mode = description.mode
+        profile = get_coordinator_profile(coordinator)
+        min_override, max_override = profile.number_bounds_override(description.key)
+        if min_override is not None:
+            self._attr_native_min_value = min_override
+        if max_override is not None:
+            self._attr_native_max_value = max_override
 
     @property
     def native_value(self) -> float | None:

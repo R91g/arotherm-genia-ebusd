@@ -7,7 +7,7 @@ import contextlib
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from time import monotonic as _monotonic_time
 from typing import Any
 
@@ -74,6 +74,12 @@ from .const import (
     TEN_MINUTE_STEP_CONTROLLER_CIRCUITS,
     TIMER_CIRCUIT_PREFIXES,
     WEEKDAYS_LIST,
+)
+from .controller_profiles import (
+    VRC700_DAY_TEMP_UNIQUE_ID_SUFFIXES,
+    ControllerProfile,
+    get_controller_profile_from_data,
+    get_coordinator_profile,
 )
 from .coordinator import (
     SaunierGeniaCoordinator,
@@ -422,10 +428,22 @@ def _time_to_minutes(
 def _async_cleanup_deprecated_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove obsolete entity registry entries from earlier b5 16 definitions."""
     ent_reg = er.async_get(hass)
+    raw_data = getattr(entry, "data", None)
+    profile = get_controller_profile_from_data(
+        raw_data if isinstance(raw_data, Mapping) else {}
+    )
     deprecated_uids = {
         f"{entry.entry_id}_{suffix}" for suffix in DEPRECATED_UNIQUE_ID_SUFFIXES
     }
+    protected_vrc700_day_temp_uids = {
+        f"{entry.entry_id}_{suffix}" for suffix in VRC700_DAY_TEMP_UNIQUE_ID_SUFFIXES
+    }
     for reg_entry in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):
+        uid_lower = (reg_entry.unique_id or "").lower()
+        # Never purge valid VRC 700 Z{n}DayTemp entities (even after reconfiguring to 720:
+        # _async_sync_profile_entities handles reversible disabling instead).
+        if uid_lower in protected_vrc700_day_temp_uids:
+            continue
         if reg_entry.unique_id in deprecated_uids:
             _LOGGER.info(
                 "Removing deprecated entity %s (unique_id=%s)",
@@ -433,7 +451,7 @@ def _async_cleanup_deprecated_entities(hass: HomeAssistant, entry: ConfigEntry) 
                 reg_entry.unique_id,
             )
             ent_reg.async_remove(reg_entry.entity_id)
-        elif (
+        elif profile.z1_day_temp_is_legacy_probe and (
             reg_entry.entity_id.endswith("_consigna_confort_calefaccion_zona_1_dia")
             or reg_entry.entity_id.endswith("_consigna_dia_zona_1")
             or reg_entry.entity_id.endswith("_zone_1_comfort_heating_setpoint_day")
@@ -445,6 +463,56 @@ def _async_cleanup_deprecated_entities(hass: HomeAssistant, entry: ConfigEntry) 
                 reg_entry.entity_id,
             )
             ent_reg.async_remove(reg_entry.entity_id)
+
+
+def _async_sync_profile_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    profile: ControllerProfile | None = None,
+) -> bool:
+    """Reversibly disable inactive-family entities and re-enable active-family ones.
+
+    - Entities whose unique_id belongs exclusively to the inactive controller family
+      are disabled with ``disabled_by=RegistryEntryDisabler.INTEGRATION`` (preserving
+      history if the user reverts). Entities already disabled by USER are untouched.
+    - Entities exclusive to the active controller family that were previously disabled
+      by ``RegistryEntryDisabler.INTEGRATION`` are re-enabled (``disabled_by=None``).
+      Entities disabled by ``RegistryEntryDisabler.USER`` are NEVER touched.
+    """
+    if profile is None:
+        raw_data = getattr(entry, "data", None)
+        profile = get_controller_profile_from_data(
+            raw_data if isinstance(raw_data, Mapping) else {}
+        )
+
+    ent_reg = er.async_get(hass)
+    entry_prefix = f"{entry.entry_id}_".lower()
+    active_exclusive = profile.exclusive_unique_id_suffixes
+    inactive_exclusive = profile.inactive_profile_unique_id_suffixes
+
+    updates: list[tuple[er.RegistryEntry, er.RegistryEntryDisabler | None]] = []
+    for reg_entry in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):
+        uid_low = (reg_entry.unique_id or "").lower()
+        if not uid_low.startswith(entry_prefix):
+            continue
+        suffix = uid_low[len(entry_prefix) :]
+        disabled_by = getattr(reg_entry, "disabled_by", None)
+
+        if suffix in inactive_exclusive and disabled_by is None:
+            updates.append((reg_entry, er.RegistryEntryDisabler.INTEGRATION))
+        elif (
+            suffix in active_exclusive
+            and disabled_by == er.RegistryEntryDisabler.INTEGRATION
+        ):
+            updates.append((reg_entry, None))
+
+    if updates:
+        for reg_entry, new_disabled_by in updates:
+            ent_reg.async_update_entity(
+                reg_entry.entity_id, disabled_by=new_disabled_by
+            )
+        return True
+    return False
 
 
 def _async_migrate_legacy_device_names(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -494,6 +562,7 @@ def _async_cleanup_unconfigured_hardware_registry(
                 "binary_bass3_hc3",
                 "number_bass3_z3",
                 "number_bass3_hc3",
+                "number_700_z3",
                 "select_bass3_z3",
                 "select_bass3_hc3",
                 "switch_bass3_z3",
@@ -511,6 +580,7 @@ def _async_cleanup_unconfigured_hardware_registry(
                 "binary_bass3_hc2",
                 "number_bass3_z2",
                 "number_bass3_hc2",
+                "number_700_z2",
                 "select_bass3_z2",
                 "select_bass3_hc2",
                 "switch_bass3_z2",
@@ -589,6 +659,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _async_cleanup_deprecated_entities(hass, entry)
     _async_cleanup_unconfigured_hardware_registry(hass, entry, coordinator)
     _async_migrate_legacy_device_names(hass, entry)
+    _async_sync_profile_entities(hass, entry, coordinator.controller_profile)
     _async_sync_tcp_diagnostic_entities(hass, entry, reload_on_change=False)
     _async_sync_schedule_calendar_entities(hass, entry, reload_on_change=False)
 
@@ -1181,6 +1252,11 @@ def _async_register_services(hass: HomeAssistant) -> None:
             # Preflight all target instances before writing anything so a multi-instance
             # call never leaves earlier instances partially updated.
             for _entry_id, coordinator in target_coordinators:
+                timer_block_reason = get_coordinator_profile(
+                    coordinator
+                ).get_timer_write_block_reason(circuit_type)
+                if timer_block_reason is not None:
+                    raise HomeAssistantError(timer_block_reason)
                 if required_zone is not None:
                     _assert_coordinator_has_zone(coordinator, required_zone)
                 if not coordinator.is_ebus_operational:

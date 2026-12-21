@@ -13,6 +13,10 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import CIRCUIT_BASS3, DEVICE_CLIMATE_CONTROLLER, DOMAIN
+from .controller_profiles import (
+    get_coordinator_profile,
+    parse_controller_date_message,
+)
 from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
@@ -31,13 +35,19 @@ async def async_setup_entry(
 ) -> None:
     """Set up Saunier Duval MiPro Sense DateTime entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
+    profile = get_coordinator_profile(coordinator)
 
     entities: list[DateTimeEntity] = [
         SaunierGeniaHolidayStartDateTime(coordinator),
         SaunierGeniaHolidayEndDateTime(coordinator),
-        SaunierGeniaCoolingStartDateTime(coordinator),
-        SaunierGeniaCoolingEndDateTime(coordinator),
     ]
+    if profile.has_cooling_date_lock:
+        entities.extend(
+            [
+                SaunierGeniaCoolingStartDateTime(coordinator),
+                SaunierGeniaCoolingEndDateTime(coordinator),
+            ]
+        )
     async_add_entities(entities)
 
 
@@ -49,15 +59,20 @@ class SaunierGeniaHolidayStartDateTime(SaunierGeniaEntity, DateTimeEntity):
 
     def __init__(self, coordinator: SaunierGeniaCoordinator) -> None:
         """Initialize the Holiday Start DateTime entity."""
+        profile = get_coordinator_profile(coordinator)
+        subscriptions = [
+            (CIRCUIT_BASS3, profile.holiday_start_message),
+            (CIRCUIT_BASS3, "Z1Status"),
+        ]
+        if profile.has_holiday_time_registers:
+            subscriptions.append((CIRCUIT_BASS3, "HolidayStartTime"))
+        else:
+            subscriptions.append((CIRCUIT_BASS3, profile.holiday_end_message))
         super().__init__(
             coordinator=coordinator,
             device_key=DEVICE_CLIMATE_CONTROLLER,
             translation_key="holiday_start_datetime",
-            subscriptions=[
-                (CIRCUIT_BASS3, "HolidayStartDate"),
-                (CIRCUIT_BASS3, "HolidayStartTime"),
-                (CIRCUIT_BASS3, "Z1Status"),
-            ],
+            subscriptions=subscriptions,
             unique_id_suffix="datetime_bass3_holiday_start",
         )
         self._write_lock = asyncio.Lock()
@@ -66,35 +81,50 @@ class SaunierGeniaHolidayStartDateTime(SaunierGeniaEntity, DateTimeEntity):
     def native_value(self) -> datetime | None:
         """Return the current holiday start datetime or preselected buffer.
 
-        Returns None when the bus holds the inactive sentinel (year == 15) and
-        no preselected buffer exists, so Home Assistant shows 'Unknown'.
-        Year == 99 (open-ended) is shown normally.
+        Returns None when the bus holds an inactive sentinel (year <= 2015, or expired
+        range on date-only controllers) and no preselected buffer exists, so Home
+        Assistant shows 'Unknown'. Year == 2099 (open-ended) is shown normally.
         """
-        date_msg = self.coordinator.get_message(CIRCUIT_BASS3, "HolidayStartDate")
-        time_msg = self.coordinator.get_message(CIRCUIT_BASS3, "HolidayStartTime")
+        profile = get_coordinator_profile(self.coordinator)
+        parsed = parse_controller_date_message(
+            self.coordinator.get_message(CIRCUIT_BASS3, profile.holiday_start_message)
+        )
 
-        if date_msg:
-            day = date_msg.get("day")
-            month = date_msg.get("month")
-            year = date_msg.get("year")
-            if (
-                isinstance(day, int)
-                and isinstance(month, int)
-                and isinstance(year, int)
-            ):
-                if year == 15:
-                    # Inactive sentinel - return preselected buffer or None
-                    return self.coordinator.preselected_holiday_start_datetime
-                h = time_msg.get("hours", 0) if time_msg else 0
-                m = time_msg.get("minutes", 0) if time_msg else 0
-                s = time_msg.get("seconds", 0) if time_msg else 0
-                try:
-                    tz = dt_util.get_default_time_zone()
-                    return datetime(
-                        2000 + year, month, day, int(h), int(m), int(s), tzinfo=tz
+        if parsed is not None:
+            day, month, full_year = parsed
+            if full_year <= 2015:
+                return self.coordinator.preselected_holiday_start_datetime
+            if not profile.has_holiday_time_registers:
+                end_parts = parse_controller_date_message(
+                    self.coordinator.get_message(
+                        CIRCUIT_BASS3, profile.holiday_end_message
                     )
-                except (ValueError, TypeError):
-                    pass
+                )
+                if end_parts is not None:
+                    ed, em, ey = end_parts
+                    try:
+                        if ey <= 2015 or (
+                            ey != 2099
+                            and datetime(ey, em, ed).date() < dt_util.now().date()
+                        ):
+                            return self.coordinator.preselected_holiday_start_datetime
+                    except ValueError:
+                        return self.coordinator.preselected_holiday_start_datetime
+            time_msg = (
+                self.coordinator.get_message(CIRCUIT_BASS3, "HolidayStartTime")
+                if profile.has_holiday_time_registers
+                else None
+            )
+            h = time_msg.get("hours", 0) if time_msg else 0
+            m = time_msg.get("minutes", 0) if time_msg else 0
+            s = time_msg.get("seconds", 0) if time_msg else 0
+            try:
+                tz = dt_util.get_default_time_zone()
+                return datetime(
+                    full_year, month, day, int(h), int(m), int(s), tzinfo=tz
+                )
+            except (ValueError, TypeError):
+                pass
 
         return self.coordinator.preselected_holiday_start_datetime
 
@@ -123,15 +153,18 @@ class SaunierGeniaHolidayEndDateTime(SaunierGeniaEntity, DateTimeEntity):
 
     def __init__(self, coordinator: SaunierGeniaCoordinator) -> None:
         """Initialize the Holiday End DateTime entity."""
+        profile = get_coordinator_profile(coordinator)
+        subscriptions = [
+            (CIRCUIT_BASS3, profile.holiday_end_message),
+            (CIRCUIT_BASS3, "Z1Status"),
+        ]
+        if profile.has_holiday_time_registers:
+            subscriptions.append((CIRCUIT_BASS3, "HolidayEndTime"))
         super().__init__(
             coordinator=coordinator,
             device_key=DEVICE_CLIMATE_CONTROLLER,
             translation_key="holiday_end_datetime",
-            subscriptions=[
-                (CIRCUIT_BASS3, "HolidayEndDate"),
-                (CIRCUIT_BASS3, "HolidayEndTime"),
-                (CIRCUIT_BASS3, "Z1Status"),
-            ],
+            subscriptions=subscriptions,
             unique_id_suffix="datetime_bass3_holiday_end",
         )
         self._write_lock = asyncio.Lock()
@@ -140,35 +173,40 @@ class SaunierGeniaHolidayEndDateTime(SaunierGeniaEntity, DateTimeEntity):
     def native_value(self) -> datetime | None:
         """Return the current holiday end datetime or preselected buffer.
 
-        Returns None when the bus holds the inactive sentinel (year == 15) and
-        no preselected buffer exists, so Home Assistant shows 'Unknown'.
-        Year == 99 (open-ended) is shown normally.
+        Returns None when the bus holds an inactive sentinel (year <= 2015, or expired
+        range on date-only controllers) and no preselected buffer exists, so Home
+        Assistant shows 'Unknown'. Year == 2099 (open-ended) is shown normally.
         """
-        date_msg = self.coordinator.get_message(CIRCUIT_BASS3, "HolidayEndDate")
-        time_msg = self.coordinator.get_message(CIRCUIT_BASS3, "HolidayEndTime")
+        profile = get_coordinator_profile(self.coordinator)
+        parsed = parse_controller_date_message(
+            self.coordinator.get_message(CIRCUIT_BASS3, profile.holiday_end_message)
+        )
 
-        if date_msg:
-            day = date_msg.get("day")
-            month = date_msg.get("month")
-            year = date_msg.get("year")
-            if (
-                isinstance(day, int)
-                and isinstance(month, int)
-                and isinstance(year, int)
-            ):
-                if year == 15:
-                    # Inactive sentinel - return preselected buffer or None
-                    return self.coordinator.preselected_holiday_end_datetime
-                h = time_msg.get("hours", 23) if time_msg else 23
-                m = time_msg.get("minutes", 59) if time_msg else 59
-                s = time_msg.get("seconds", 59) if time_msg else 59
+        if parsed is not None:
+            day, month, full_year = parsed
+            if full_year <= 2015:
+                return self.coordinator.preselected_holiday_end_datetime
+            if not profile.has_holiday_time_registers and full_year != 2099:
                 try:
-                    tz = dt_util.get_default_time_zone()
-                    return datetime(
-                        2000 + year, month, day, int(h), int(m), int(s), tzinfo=tz
-                    )
-                except (ValueError, TypeError):
-                    pass
+                    if datetime(full_year, month, day).date() < dt_util.now().date():
+                        return self.coordinator.preselected_holiday_end_datetime
+                except ValueError:
+                    return self.coordinator.preselected_holiday_end_datetime
+            time_msg = (
+                self.coordinator.get_message(CIRCUIT_BASS3, "HolidayEndTime")
+                if profile.has_holiday_time_registers
+                else None
+            )
+            h = time_msg.get("hours", 23) if time_msg else 23
+            m = time_msg.get("minutes", 59) if time_msg else 59
+            s = time_msg.get("seconds", 59) if time_msg else 59
+            try:
+                tz = dt_util.get_default_time_zone()
+                return datetime(
+                    full_year, month, day, int(h), int(m), int(s), tzinfo=tz
+                )
+            except (ValueError, TypeError):
+                pass
 
         return self.coordinator.preselected_holiday_end_datetime
 

@@ -20,6 +20,10 @@ from .const import (
     DOMAIN,
     OPTIONAL_CONTROLLER_SLOW_MESSAGES,
 )
+from .controller_profiles import (
+    get_coordinator_profile,
+    parse_controller_date_message,
+)
 from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
@@ -34,6 +38,7 @@ class SaunierGeniaSwitchEntityDescription(SwitchEntityDescription):
     payload_on: str = "on"
     payload_off: str = "off"
     min_zone: int = 1
+    required_capability: str | None = None
 
 
 def _build_secondary_zone_switches(
@@ -124,21 +129,24 @@ async def async_setup_entry(
     """Set up Saunier Duval MiPro Sense Switch entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
     active_zones = getattr(coordinator, "heating_circuits", 1)
+    profile = get_coordinator_profile(coordinator)
     # Entity Factory:
     # 1. DHW Boost switch: orchestrates one-time tank loading with automatic hysteresis bypass.
-    # 2. Cooling Season switch: manual control over Lock 1 (calendar start/end dates).
-    # 3. Standard configuration switches (adaptive curve, parallel loading, global standby, multi-zone cooling).
-    entities: list[SwitchEntity] = [
-        SaunierGeniaDhwBoostSwitch(coordinator),
-        SaunierGeniaCoolingSeasonSwitch(coordinator),
-        SaunierGeniaHolidayModeSwitch(coordinator),
-        SaunierGeniaVentilationBoostSwitch(coordinator),
-        *(
-            SaunierGeniaStandardSwitch(coordinator, description)
-            for description in STANDARD_SWITCH_DESCRIPTIONS
-            if description.min_zone <= active_zones
-        ),
-    ]
+    # 2. Cooling Season switch (VRC 720): manual control over Lock 1 (calendar start/end dates).
+    # 3. Holiday & Ventilation (when supported by controller profile).
+    # 4. Standard configuration switches (adaptive curve, parallel loading, global standby, multi-zone cooling).
+    entities: list[SwitchEntity] = [SaunierGeniaDhwBoostSwitch(coordinator)]
+    if profile.has_cooling_date_lock:
+        entities.append(SaunierGeniaCoolingSeasonSwitch(coordinator))
+    entities.append(SaunierGeniaHolidayModeSwitch(coordinator))
+    if profile.has_ventilation_boost:
+        entities.append(SaunierGeniaVentilationBoostSwitch(coordinator))
+    entities.extend(
+        SaunierGeniaStandardSwitch(coordinator, description)
+        for description in STANDARD_SWITCH_DESCRIPTIONS
+        if description.min_zone <= active_zones
+        and profile.supports_capability(description.required_capability)
+    )
     async_add_entities(entities)
 
 
@@ -338,38 +346,52 @@ class SaunierGeniaHolidayModeSwitch(SaunierGeniaEntity, SwitchEntity):
 
     def __init__(self, coordinator: SaunierGeniaCoordinator) -> None:
         """Initialize the Holiday Mode switch."""
+        profile = get_coordinator_profile(coordinator)
+        subscriptions = [
+            (CIRCUIT_BASS3, "Z1Status"),
+            (CIRCUIT_BASS3, "HwcStatus"),
+            (CIRCUIT_BASS3, "HolidayTemp"),
+            (CIRCUIT_BASS3, profile.holiday_start_message),
+            (CIRCUIT_BASS3, profile.holiday_end_message),
+        ]
+        if profile.has_holiday_time_registers:
+            subscriptions.extend(
+                [
+                    (CIRCUIT_BASS3, "HolidayStartTime"),
+                    (CIRCUIT_BASS3, "HolidayEndTime"),
+                ]
+            )
         super().__init__(
             coordinator=coordinator,
             device_key=DEVICE_CLIMATE_CONTROLLER,
             translation_key="holiday_mode_switch",
-            subscriptions=[
-                (CIRCUIT_BASS3, "Z1Status"),
-                (CIRCUIT_BASS3, "HwcStatus"),
-                (CIRCUIT_BASS3, "HolidayTemp"),
-                (CIRCUIT_BASS3, "HolidayStartDate"),
-                (CIRCUIT_BASS3, "HolidayStartTime"),
-                (CIRCUIT_BASS3, "HolidayEndDate"),
-                (CIRCUIT_BASS3, "HolidayEndTime"),
-            ],
+            subscriptions=subscriptions,
             unique_id_suffix="switch_bass3_holiday_mode",
         )
 
     @property
     def is_on(self) -> bool | None:
         """Return True if controller is in holiday away status or has active holiday dates."""
+        profile = get_coordinator_profile(self.coordinator)
         z1_status = self.coordinator.get_str(CIRCUIT_BASS3, "Z1Status", "value")
         hwc_status = self.coordinator.get_str(CIRCUIT_BASS3, "HwcStatus", "value")
-        end_year = self.coordinator.get_int(CIRCUIT_BASS3, "HolidayEndDate", "year")
-        start_year = self.coordinator.get_int(CIRCUIT_BASS3, "HolidayStartDate", "year")
-        if z1_status is None and hwc_status is None and end_year is None:
+        start_parts = parse_controller_date_message(
+            self.coordinator.get_message(CIRCUIT_BASS3, profile.holiday_start_message)
+        )
+        end_parts = parse_controller_date_message(
+            self.coordinator.get_message(CIRCUIT_BASS3, profile.holiday_end_message)
+        )
+        if z1_status is None and hwc_status is None and end_parts is None:
             return None
         if (z1_status is not None and z1_status.lower() == "holidayaway") or (
             hwc_status is not None and hwc_status.lower() == "holidayaway"
         ):
             return True
-        if start_year == 15 or end_year == 15:
+        if (start_parts is not None and start_parts[2] <= 2015) or (
+            end_parts is not None and end_parts[2] <= 2015
+        ):
             return False
-        if end_year is not None:
+        if end_parts is not None:
             return bool(
                 self.coordinator.get_holiday_remaining_attributes().get("is_active")
             )
@@ -473,10 +495,13 @@ class SaunierGeniaStandardSwitch(SaunierGeniaEntity, SwitchEntity):
         """Subscribe to updates and register optional slow polling when enabled."""
         await super().async_added_to_hass()
         desc = self.entity_description
-        if (
-            desc.circuit == CIRCUIT_BASS3
-            and desc.message in OPTIONAL_CONTROLLER_SLOW_MESSAGES
-        ):
+        profile = getattr(self.coordinator, "controller_profile", None)
+        slow_msgs = (
+            profile.optional_controller_slow_messages
+            if profile is not None
+            else OPTIONAL_CONTROLLER_SLOW_MESSAGES
+        )
+        if desc.circuit == CIRCUIT_BASS3 and desc.message in slow_msgs:
             self.async_on_remove(
                 self.coordinator.async_register_optional_poll(
                     desc.circuit, desc.message

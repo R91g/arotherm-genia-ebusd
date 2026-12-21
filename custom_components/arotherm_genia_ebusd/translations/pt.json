@@ -276,6 +276,9 @@
       "z1_manual_temp": {
         "name": "Temperatura pretendida manual de aquecimento Zona 1"
       },
+      "z1_day_temp": {
+        "name": "Temperatura pretendida dia / conforto de aquecimento Zona 1"
+      },
       "z1_quick_veto_temp": {
         "name": "Temperatura pretendida Quick Veto Zona 1"
       },
@@ -293,6 +296,9 @@
       },
       "z1_cooling_temp_manual": {
         "name": "Temperatura pretendida manual de arrefecimento Zona 1"
+      },
+      "manual_cooling_days": {
+        "name": "Duração de arrefecimento manual"
       },
       "holiday_temp": {
         "name": "Temperatura pretendida em modo férias"
@@ -375,6 +381,9 @@
       "z2_manual_temp": {
         "name": "Temperatura pretendida manual de aquecimento Zona 2"
       },
+      "z2_day_temp": {
+        "name": "Temperatura pretendida dia / conforto de aquecimento Zona 2"
+      },
       "z2_quick_veto_temp": {
         "name": "Temperatura pretendida Quick Veto Zona 2"
       },
@@ -413,6 +422,9 @@
       },
       "z3_manual_temp": {
         "name": "Temperatura pretendida manual de aquecimento Zona 3"
+      },
+      "z3_day_temp": {
+        "name": "Temperatura pretendida dia / conforto de aquecimento Zona 3"
       },
       "z3_quick_veto_temp": {
         "name": "Temperatura pretendida Quick Veto Zona 3"

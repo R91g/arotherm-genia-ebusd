@@ -276,6 +276,9 @@
       "z1_manual_temp": {
         "name": "Consigna manual calefacción Zona 1"
       },
+      "z1_day_temp": {
+        "name": "Consigna día / confort calefacción Zona 1"
+      },
       "z1_quick_veto_temp": {
         "name": "Consigna temporal Quick Veto Zona 1"
       },
@@ -293,6 +296,9 @@
       },
       "z1_cooling_temp_manual": {
         "name": "Consigna refrigeración manual Zona 1"
+      },
+      "manual_cooling_days": {
+        "name": "Duración refrigeración manual"
       },
       "holiday_temp": {
         "name": "Consigna de temperatura en modo ausencia"
@@ -375,6 +381,9 @@
       "z2_manual_temp": {
         "name": "Consigna manual calefacción Zona 2"
       },
+      "z2_day_temp": {
+        "name": "Consigna día / confort calefacción Zona 2"
+      },
       "z2_quick_veto_temp": {
         "name": "Consigna temporal Quick Veto Zona 2"
       },
@@ -413,6 +422,9 @@
       },
       "z3_manual_temp": {
         "name": "Consigna manual calefacción Zona 3"
+      },
+      "z3_day_temp": {
+        "name": "Consigna día / confort calefacción Zona 3"
       },
       "z3_quick_veto_temp": {
         "name": "Consigna temporal Quick Veto Zona 3"

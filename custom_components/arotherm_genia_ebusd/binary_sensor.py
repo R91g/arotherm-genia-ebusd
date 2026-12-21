@@ -37,11 +37,13 @@ from .const import (
     WATER_PRESSURE_HIGH_BAR,
     WATER_PRESSURE_LOW_BAR,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator
 from .entity import SaunierGeniaEntity
 from .sensor_descriptions import (
     _get_controller_error,
     _get_outdoor_error,
+    _get_system_water_pressure,
     _get_vr70_error,
     _get_vr71_error,
     _get_vwzio_error,
@@ -61,6 +63,7 @@ class SaunierGeniaBinarySensorEntityDescription(BinarySensorEntityDescription):
     requires_vr70: bool = False
     requires_vr71: bool = False
     min_zone: int = 1
+    required_capability: str | None = None
     unique_id_suffix: str | None = None
 
 
@@ -269,14 +272,6 @@ def _get_hmu_fault_status(coord: SaunierGeniaCoordinator) -> str | None:
         return None
     s_lower = status.lower().strip()
     return s_lower if s_lower in HMU_FAULT_STATUS_CODES else None
-
-
-def _get_system_water_pressure(coord: SaunierGeniaCoordinator) -> float | None:
-    """Return hydraulic water pressure (bar) from controller WaterPressure or HMU FlowPressure."""
-    pressure = coord.get_float(CIRCUIT_BASS3, "WaterPressure", "press")
-    if pressure is None:
-        pressure = coord.get_float(CIRCUIT_HMUX0, "FlowPressure", "value")
-    return round(pressure, 2) if pressure is not None else None
 
 
 def _check_vr70_mc1_pump(coord: SaunierGeniaCoordinator) -> bool | None:
@@ -505,6 +500,7 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         field="value",
         device_class=BinarySensorDeviceClass.HEAT,
         is_on_fn=_check_z1_heating_demand,
+        required_capability="has_heating_state_register",
     ),
     SaunierGeniaBinarySensorEntityDescription(
         key="cooling_release_status",
@@ -724,6 +720,7 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
                 device_class=BinarySensorDeviceClass.HEAT,
                 is_on_fn=_make_zone_bool_checker(f"Z{zone}HeatingState"),
                 min_zone=zone,
+                required_capability="has_heating_state_register",
             ),
             SaunierGeniaBinarySensorEntityDescription(
                 key=f"z{zone}_time_slot_active",
@@ -761,6 +758,7 @@ async def async_setup_entry(
     """Set up Saunier Duval eBUSd Binary Sensor entities."""
     coordinator: SaunierGeniaCoordinator = hass.data[DOMAIN][entry.entry_id]
     active_zones = getattr(coordinator, "heating_circuits", 1)
+    profile = get_coordinator_profile(coordinator)
     # Entity Factory: Instantiate diagnostic binary sensors (compressor state, primary pump,
     # heating demand, cooling lock release, physical eBUS bus signal quality, multi-zone, and VR 70/71 pumps).
     async_add_entities(
@@ -771,6 +769,7 @@ async def async_setup_entry(
             description.requires_vr71 and not getattr(coordinator, "has_vr71", False)
         )
         and description.min_zone <= active_zones
+        and profile.supports_capability(description.required_capability)
     )
 
 
@@ -817,6 +816,8 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
             subs.extend([(c, "Currenterror") for c in OUTDOOR_CIRCUITS])
             subs.extend([(c, "HMUStatusCode") for c in OUTDOOR_CIRCUITS])
             subs.extend([(c, "FlowPressure") for c in OUTDOOR_CIRCUITS])
+            subs.extend([(c, "RunDataWaterPressure") for c in OUTDOOR_CIRCUITS])
+            subs.extend([(c, "Status07") for c in OUTDOOR_CIRCUITS])
             subs.extend(
                 [
                     (c, "Currenterror")
@@ -850,10 +851,13 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
         """Subscribe to updates and register optional live solar binary sensors when enabled."""
         await super().async_added_to_hass()
         desc = self.entity_description
-        if (
-            desc.circuit == CIRCUIT_BASS3
-            and desc.message in OPTIONAL_CONTROLLER_LIVE_MESSAGES
-        ):
+        profile = getattr(self.coordinator, "controller_profile", None)
+        live_msgs = (
+            profile.optional_controller_live_messages
+            if profile is not None
+            else OPTIONAL_CONTROLLER_LIVE_MESSAGES
+        )
+        if desc.circuit == CIRCUIT_BASS3 and desc.message in live_msgs:
             self.async_on_remove(
                 self.coordinator.async_register_optional_live_poll(
                     desc.circuit, desc.message

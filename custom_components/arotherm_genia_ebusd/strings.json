@@ -276,6 +276,9 @@
       "z1_manual_temp": {
         "name": "Zone 1 Manual Heating Setpoint"
       },
+      "z1_day_temp": {
+        "name": "Zone 1 Day / Comfort Heating Setpoint"
+      },
       "z1_quick_veto_temp": {
         "name": "Zone 1 Quick Veto Setpoint"
       },
@@ -293,6 +296,9 @@
       },
       "z1_cooling_temp_manual": {
         "name": "Zone 1 Manual Cooling Setpoint"
+      },
+      "manual_cooling_days": {
+        "name": "Manual Cooling Duration"
       },
       "holiday_temp": {
         "name": "Holiday Mode Temperature Setpoint"
@@ -375,6 +381,9 @@
       "z2_manual_temp": {
         "name": "Zone 2 Manual Heating Setpoint"
       },
+      "z2_day_temp": {
+        "name": "Zone 2 Day / Comfort Heating Setpoint"
+      },
       "z2_quick_veto_temp": {
         "name": "Zone 2 Quick Veto Setpoint"
       },
@@ -413,6 +422,9 @@
       },
       "z3_manual_temp": {
         "name": "Zone 3 Manual Heating Setpoint"
+      },
+      "z3_day_temp": {
+        "name": "Zone 3 Day / Comfort Heating Setpoint"
       },
       "z3_quick_veto_temp": {
         "name": "Zone 3 Quick Veto Setpoint"

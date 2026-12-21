@@ -276,6 +276,9 @@
       "z1_manual_temp": {
         "name": "Consigne de chauffage manuel Zone 1"
       },
+      "z1_day_temp": {
+        "name": "Consigne de chauffage jour / confort Zone 1"
+      },
       "z1_quick_veto_temp": {
         "name": "Consigne Quick Veto Zone 1"
       },
@@ -293,6 +296,9 @@
       },
       "z1_cooling_temp_manual": {
         "name": "Consigne de rafraîchissement manuel Zone 1"
+      },
+      "manual_cooling_days": {
+        "name": "Durée de rafraîchissement manuel"
       },
       "holiday_temp": {
         "name": "Consigne de température mode vacances"
@@ -375,6 +381,9 @@
       "z2_manual_temp": {
         "name": "Consigne de chauffage manuel Zone 2"
       },
+      "z2_day_temp": {
+        "name": "Consigne de chauffage jour / confort Zone 2"
+      },
       "z2_quick_veto_temp": {
         "name": "Consigne Quick Veto Zone 2"
       },
@@ -413,6 +422,9 @@
       },
       "z3_manual_temp": {
         "name": "Consigne de chauffage manuel Zone 3"
+      },
+      "z3_day_temp": {
+        "name": "Consigne de chauffage jour / confort Zone 3"
       },
       "z3_quick_veto_temp": {
         "name": "Consigne Quick Veto Zone 3"

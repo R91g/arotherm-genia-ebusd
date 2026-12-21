@@ -177,7 +177,10 @@ class TestSensorRegistry(unittest.TestCase):
             self.assertIsNotNone(desc.native_max_value)
             self.assertGreater(desc.native_max_value, desc.native_min_value)
             self.assertIsNotNone(desc.native_step)
-            uid = f"number_{desc.circuit.lower()}_{desc.message.lower()}_{desc.field.lower()}"
+            uid = (
+                desc.unique_id_suffix
+                or f"number_{desc.circuit.lower()}_{desc.message.lower()}_{desc.field.lower()}"
+            )
             uids.append(uid)
 
         counter = Counter(uids)

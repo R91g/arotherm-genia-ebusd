@@ -276,6 +276,36 @@ def _build_vrc700_timer_messages(heating_circuits: int) -> list[tuple[str, str]]
     ]
 
 
+# Entity unique_id suffixes (lowercase, without entry_id prefix) exclusive to each family.
+# Used by _async_sync_profile_entities for reversible 720 <-> 700 reconfiguration.
+VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
+    {
+        "switch_bass3_ventilation_boost",
+        "switch_bass3_coolinglock1_season",
+        "datetime_bass3_cooling_start",
+        "datetime_bass3_cooling_end",
+        "calculated_ventilationboostremaining_value",
+        "bass3_z2roomhumidity_value",
+        "bass3_z3roomhumidity_value",
+        *(f"binary_bass3_z{z}heatingstate_value" for z in (1, 2, 3)),
+        *(f"number_bass3_z{z}manualtemp_value" for z in (1, 2, 3)),
+        *(f"number_bass3_z{z}coolingmanualtemp_value" for z in (1, 2, 3)),
+        *(f"number_bass3_z{z}quickvetoduration_value" for z in (1, 2, 3)),
+    }
+)
+
+VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
+    {
+        "number_700_manualcooling_value",
+        *(f"number_700_z{z}daytemp_value" for z in (1, 2, 3)),
+    }
+)
+
+VRC700_DAY_TEMP_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
+    f"number_700_z{z}daytemp_value" for z in (1, 2, 3)
+)
+
+
 @dataclass(frozen=True, slots=True)
 class ControllerProfile:
     """Declarative hardware and protocol profile for a climate controller family."""
@@ -295,6 +325,9 @@ class ControllerProfile:
     has_heating_state_register: bool
     has_holiday_time_registers: bool
     multi_zone_humidity: bool
+    has_manual_heating_temp_register: bool
+    has_day_temp_register: bool
+    has_cooling_manual_temp_register: bool
     heating_manual_temp_suffix: str
     cooling_manual_temp_suffix: str
     holiday_start_message: str
@@ -304,6 +337,12 @@ class ControllerProfile:
     holiday_indefinite_end_date_payload: str
     scoped_message_aliases: Mapping[str, str]
     z1_day_temp_is_legacy_probe: bool
+    night_temp_max_value: float
+    dew_point_offset_min_value: float
+    exclusive_unique_id_suffixes: frozenset[str]
+    inactive_profile_unique_id_suffixes: frozenset[str]
+    blocked_write_message_prefixes: tuple[str, ...]
+    blocked_write_timer_circuit_types: frozenset[str]
     optional_controller_energy_messages: frozenset[str]
     optional_controller_slow_messages: frozenset[str]
     optional_controller_live_messages: frozenset[str]
@@ -315,6 +354,52 @@ class ControllerProfile:
     def is_vrc700(self) -> bool:
         """Return True when this profile represents the VRC 700 / MiPro family."""
         return self.family == ControllerFamily.VRC700
+
+    def supports_capability(self, capability: str | None) -> bool:
+        """Return True when the optional declarative capability flag is enabled on this profile."""
+        if capability is None:
+            return True
+        return bool(getattr(self, capability, False))
+
+    def heating_manual_temp_message(self, zone: int = 1) -> str:
+        """Return the zone manual/day heating setpoint register name (Z{n}ManualTemp or Z{n}DayTemp)."""
+        return f"Z{zone}{self.heating_manual_temp_suffix}"
+
+    def cooling_manual_temp_message(self, zone: int = 1) -> str:
+        """Return the zone cooling setpoint register name (Z{n}CoolingManualTemp or Z{n}CoolingTemp)."""
+        return f"Z{zone}{self.cooling_manual_temp_suffix}"
+
+    def number_bounds_override(self, key: str) -> tuple[float | None, float | None]:
+        """Return optional (min_override, max_override) bounds for profile-specific number ranges."""
+        if key in ("z1_night_temp", "z2_night_temp", "z3_night_temp"):
+            return (None, self.night_temp_max_value)
+        if key in (
+            "hc1_dew_point_offset",
+            "hc2_dew_point_offset",
+            "hc3_dew_point_offset",
+        ):
+            return (self.dew_point_offset_min_value, None)
+        return (None, None)
+
+    def get_write_block_reason(self, message: str) -> str | None:
+        """Return a reason string if writes to `message` are blocked on this profile, else None."""
+        msg_lower = message.strip().lower()
+        for prefix in self.blocked_write_message_prefixes:
+            if msg_lower == prefix or msg_lower.startswith(f"{prefix}_"):
+                return (
+                    f"Writing '{message}' is currently blocked on {self.family.value} "
+                    "(read-only until the eBUS write instance byte 0xff vs 0x00 is confirmed on hardware)."
+                )
+        return None
+
+    def get_timer_write_block_reason(self, circuit_type: str) -> str | None:
+        """Return a reason string if weekly timer writes for `circuit_type` are blocked, else None."""
+        if circuit_type.strip().lower() in self.blocked_write_timer_circuit_types:
+            return (
+                f"Writing '{circuit_type}' time program is currently blocked on {self.family.value} "
+                "(read-only until the eBUS write instance byte 0xff vs 0x00 is confirmed on hardware)."
+            )
+        return None
 
     def controller_hydration_messages(
         self, heating_circuits: int = 1
@@ -429,6 +514,9 @@ VRC720_PROFILE = ControllerProfile(
     has_heating_state_register=True,
     has_holiday_time_registers=True,
     multi_zone_humidity=True,
+    has_manual_heating_temp_register=True,
+    has_day_temp_register=False,
+    has_cooling_manual_temp_register=True,
     heating_manual_temp_suffix="ManualTemp",
     cooling_manual_temp_suffix="CoolingManualTemp",
     holiday_start_message="HolidayStartDate",
@@ -438,6 +526,12 @@ VRC720_PROFILE = ControllerProfile(
     holiday_indefinite_end_date_payload=HOLIDAY_INDEFINITE_END_DATE,
     scoped_message_aliases={},
     z1_day_temp_is_legacy_probe=True,
+    night_temp_max_value=25.0,
+    dew_point_offset_min_value=-5.0,
+    exclusive_unique_id_suffixes=VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
+    inactive_profile_unique_id_suffixes=VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
+    blocked_write_message_prefixes=(),
+    blocked_write_timer_circuit_types=frozenset(),
     optional_controller_energy_messages=OPTIONAL_CONTROLLER_ENERGY_MESSAGES,
     optional_controller_slow_messages=OPTIONAL_CONTROLLER_SLOW_MESSAGES,
     optional_controller_live_messages=OPTIONAL_CONTROLLER_LIVE_MESSAGES,
@@ -472,6 +566,9 @@ VRC700_PROFILE = ControllerProfile(
     has_heating_state_register=False,
     has_holiday_time_registers=False,
     multi_zone_humidity=False,
+    has_manual_heating_temp_register=False,
+    has_day_temp_register=True,
+    has_cooling_manual_temp_register=False,
     heating_manual_temp_suffix="DayTemp",
     cooling_manual_temp_suffix="CoolingTemp",
     holiday_start_message="HolidayStartPeriod",
@@ -481,6 +578,17 @@ VRC700_PROFILE = ControllerProfile(
     holiday_indefinite_end_date_payload="01.01.2099",
     scoped_message_aliases={"roomhumidity": "Z1RoomHumidity"},
     z1_day_temp_is_legacy_probe=False,
+    night_temp_max_value=30.0,
+    dew_point_offset_min_value=-10.0,
+    exclusive_unique_id_suffixes=VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
+    inactive_profile_unique_id_suffixes=VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
+    blocked_write_message_prefixes=(
+        "cctimer",
+        "noisereductiontimer",
+        "circulationtimer",
+        "silenttimer",
+    ),
+    blocked_write_timer_circuit_types=frozenset({"circulation", "silent"}),
     optional_controller_energy_messages=_VRC700_OPTIONAL_ENERGY_MESSAGES,
     optional_controller_slow_messages=OPTIONAL_CONTROLLER_SLOW_MESSAGES,
     optional_controller_live_messages=OPTIONAL_CONTROLLER_LIVE_MESSAGES,
@@ -513,3 +621,62 @@ def get_controller_profile(family: str | ControllerFamily | None) -> ControllerP
 def get_controller_profile_from_data(data: Mapping[str, Any]) -> ControllerProfile:
     """Resolve ControllerProfile directly from ConfigEntry.data."""
     return get_controller_profile(resolve_controller_family(data))
+
+
+def get_coordinator_profile(coordinator: Any) -> ControllerProfile:
+    """Return a real ControllerProfile from a coordinator (defaults to VRC720 for mocks)."""
+    profile = getattr(coordinator, "controller_profile", None)
+    return profile if isinstance(profile, ControllerProfile) else VRC720_PROFILE
+
+
+def parse_controller_date_message(
+    msg: Mapping[str, Any] | None,
+) -> tuple[int, int, int] | None:
+    """Parse a controller date message dict into (day, month, full_year).
+
+    Supports both VRC 720 structured dicts (``{'day': d, 'month': m, 'year': yy}``)
+    and VRC 700 HDA:3 string payloads (``{'value': 'DD.MM.YYYY'}``).
+    """
+    if not isinstance(msg, Mapping):
+        return None
+    day = msg.get("day")
+    month = msg.get("month")
+    year = msg.get("year")
+    if (
+        isinstance(day, int)
+        and not isinstance(day, bool)
+        and isinstance(month, int)
+        and not isinstance(month, bool)
+        and isinstance(year, int)
+        and not isinstance(year, bool)
+    ):
+        full_year = year if year >= 100 else 2000 + year
+        return (day, month, full_year)
+
+    raw = msg.get("value")
+    if not isinstance(raw, str):
+        raw = msg.get("date")
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    if "." in text:
+        parts = text.split(".")
+        if len(parts) == 3:
+            try:
+                d_i, m_i, y_i = int(parts[0]), int(parts[1]), int(parts[2])
+                full_year = y_i if y_i >= 100 else 2000 + y_i
+                return (d_i, m_i, full_year)
+            except ValueError:
+                return None
+    if "-" in text:
+        parts = text.split("-")
+        if len(parts) == 3:
+            try:
+                y_i, m_i, d_i = int(parts[0]), int(parts[1]), int(parts[2])
+                full_year = y_i if y_i >= 100 else 2000 + y_i
+                return (d_i, m_i, full_year)
+            except ValueError:
+                return None
+    return None

@@ -44,6 +44,7 @@ from .const import (
     SENTINEL_COOLING_THRESHOLD,
     SENTINEL_HEATING_THRESHOLD,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
@@ -89,6 +90,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         self._zone: int = zone
         self._z: str = f"Z{zone}"
         self._hc: str = f"Hc{zone}"
+        profile = get_coordinator_profile(coordinator)
         self._attr_hvac_modes = [
             HVACMode.OFF,
             HVACMode.HEAT,
@@ -100,8 +102,9 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             PRESET_ECO,
             PRESET_BOOST,
             PRESET_AWAY,
-            PRESET_VENTILATION,
         ]
+        if profile.has_ventilation_boost:
+            self._attr_preset_modes.append(PRESET_VENTILATION)
         z = self._z
         hc = self._hc
         cooling_timer_mon = (
@@ -111,30 +114,22 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             (CIRCUIT_BASS3, f"{z}RoomTemp"),
             (CIRCUIT_BASS3, f"{z}RoomHumidity"),
             (CIRCUIT_BASS3, f"{z}ActualRoomTempDesired"),
-            (CIRCUIT_BASS3, f"{z}CoolingManualTemp"),
+            (CIRCUIT_BASS3, profile.cooling_manual_temp_message(zone)),
             (CIRCUIT_BASS3, f"{z}NightTemp"),
-            (CIRCUIT_BASS3, f"{z}ManualTemp"),
+            (CIRCUIT_BASS3, profile.heating_manual_temp_message(zone)),
             (CIRCUIT_BASS3, f"{z}QuickVetoTemp"),
-            (CIRCUIT_BASS3, f"{z}QuickVetoDuration"),
-            (CIRCUIT_BASS3, f"{z}QuickVetoEndTime"),
-            (CIRCUIT_BASS3, f"{z}QuickVetoEndDate"),
             (CIRCUIT_BASS3, f"{z}OpMode"),
             (CIRCUIT_BASS3, f"{z}OpModeCooling"),
             (CIRCUIT_BASS3, f"{z}SFMode"),
             (CIRCUIT_BASS3, f"{z}Status"),
-            (CIRCUIT_BASS3, f"{z}HeatingState"),
             (CIRCUIT_BASS3, f"{z}CoolingTemp"),
             (CIRCUIT_BASS3, f"{z}CoolingTempDesired"),
             (CIRCUIT_BASS3, f"{hc}PumpStatus"),
             (CIRCUIT_BASS3, f"{hc}CoolingEnabled"),
             (CIRCUIT_BASS3, "CoolingReleaseStatus"),
-            (CIRCUIT_BASS3, "CoolingStartDate"),
-            (CIRCUIT_BASS3, "CoolingEndDate"),
             (CIRCUIT_BASS3, "HolidayTemp"),
-            (CIRCUIT_BASS3, "HolidayStartDate"),
-            (CIRCUIT_BASS3, "HolidayStartTime"),
-            (CIRCUIT_BASS3, "HolidayEndDate"),
-            (CIRCUIT_BASS3, "HolidayEndTime"),
+            (CIRCUIT_BASS3, profile.holiday_start_message),
+            (CIRCUIT_BASS3, profile.holiday_end_message),
             (CIRCUIT_BASS3, cooling_timer_mon),
             (CIRCUIT_BASS3, "SystemOperatingState"),
             (CIRCUIT_BASS3, "DisplayedOutsideTemp"),
@@ -144,9 +139,36 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             (CIRCUIT_BROADCAST, "Outsidetemp"),
             (CIRCUIT_GLOBAL, "signal"),
             (CIRCUIT_GLOBAL, "running"),
-            (CALC_CIRCUIT, "VentilationBoostRemaining"),
             (CALC_CIRCUIT, "HolidayRemaining"),
         ]
+        if profile.has_quick_veto_duration_register:
+            subscriptions.extend(
+                [
+                    (CIRCUIT_BASS3, f"{z}QuickVetoDuration"),
+                    (CIRCUIT_BASS3, f"{z}QuickVetoEndTime"),
+                    (CIRCUIT_BASS3, f"{z}QuickVetoEndDate"),
+                ]
+            )
+        if profile.has_heating_state_register:
+            subscriptions.append((CIRCUIT_BASS3, f"{z}HeatingState"))
+        if profile.has_cooling_date_lock:
+            subscriptions.extend(
+                [
+                    (CIRCUIT_BASS3, "CoolingStartDate"),
+                    (CIRCUIT_BASS3, "CoolingEndDate"),
+                ]
+            )
+        if profile.has_manual_cooling_days:
+            subscriptions.append((CIRCUIT_BASS3, "ManualCooling"))
+        if profile.has_holiday_time_registers:
+            subscriptions.extend(
+                [
+                    (CIRCUIT_BASS3, "HolidayStartTime"),
+                    (CIRCUIT_BASS3, "HolidayEndTime"),
+                ]
+            )
+        if profile.has_ventilation_boost:
+            subscriptions.append((CALC_CIRCUIT, "VentilationBoostRemaining"))
         if zone == 1:
             subscriptions.extend(
                 [
@@ -291,9 +313,12 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         if self._transition_in_progress or self._is_cooling_veto_active_for_zone():
             return
 
+        profile = get_coordinator_profile(self.coordinator)
         if self._is_cooling_active():
             manual_c = self.coordinator.get_float(
-                CIRCUIT_BASS3, f"{self._z}CoolingManualTemp", "value"
+                CIRCUIT_BASS3,
+                profile.cooling_manual_temp_message(self._zone),
+                "value",
             )
             if manual_c is not None and 10.0 <= manual_c <= 30.0:
                 self._saved_cooling_target = manual_c
@@ -314,7 +339,9 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 self._saved_heating_target = actual_desired
             else:
                 manual_temp = self.coordinator.get_float(
-                    CIRCUIT_BASS3, f"{self._z}ManualTemp", "value"
+                    CIRCUIT_BASS3,
+                    profile.heating_manual_temp_message(self._zone),
+                    "value",
                 )
                 if manual_temp is not None and manual_temp > SENTINEL_HEATING_THRESHOLD:
                     self._saved_heating_target = manual_temp
@@ -416,6 +443,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
     @property
     def preset_mode(self) -> str:
         """Return the current preset mode."""
+        profile = get_coordinator_profile(self.coordinator)
         z_status = (
             self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}Status", "value") or ""
         ).lower()
@@ -425,7 +453,9 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         sf_mode = (
             self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}SFMode", "value") or ""
         ).lower()
-        if z_status == "ventilation" or sf_mode == "ventilation":
+        if profile.has_ventilation_boost and (
+            z_status == "ventilation" or sf_mode == "ventilation"
+        ):
             return PRESET_VENTILATION
 
         if self._is_cooling_veto_active_for_zone():
@@ -469,6 +499,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             if veto_target is not None:
                 return veto_target
 
+        profile = get_coordinator_profile(self.coordinator)
         if self._is_cooling_active():
             val = self.coordinator.get_float(
                 CIRCUIT_BASS3, f"{self._z}CoolingTempDesired", "value"
@@ -477,7 +508,9 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 return round(val, 1)
             if current_preset == PRESET_MANUAL:
                 manual_c = self.coordinator.get_float(
-                    CIRCUIT_BASS3, f"{self._z}CoolingManualTemp", "value"
+                    CIRCUIT_BASS3,
+                    profile.cooling_manual_temp_message(self._zone),
+                    "value",
                 )
                 if manual_c is not None and 10.0 <= manual_c <= 30.0:
                     return round(manual_c, 1)
@@ -503,7 +536,9 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
         if current_preset == PRESET_MANUAL:
             manual_temp = self.coordinator.get_float(
-                CIRCUIT_BASS3, f"{self._z}ManualTemp", "value"
+                CIRCUIT_BASS3,
+                profile.heating_manual_temp_message(self._zone),
+                "value",
             )
             if manual_temp is not None and manual_temp >= 5.0:
                 return round(manual_temp, 1)
@@ -529,7 +564,9 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
         # Fallback if Z<n>ActualRoomTempDesired not available on eBUS
         manual_temp = self.coordinator.get_float(
-            CIRCUIT_BASS3, f"{self._z}ManualTemp", "value"
+            CIRCUIT_BASS3,
+            profile.heating_manual_temp_message(self._zone),
+            "value",
         )
         return (
             round(manual_temp, 1)
@@ -606,6 +643,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extended diagnostic attributes for this climate zone."""
+        profile = get_coordinator_profile(self.coordinator)
         z_low = self._z.lower()
         cooling_release = self.coordinator.get_str(
             CIRCUIT_BASS3, "CoolingReleaseStatus", "value"
@@ -617,13 +655,13 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             CIRCUIT_BASS3, f"{self._z}CoolingTempDesired", "value"
         )
         raw_cooling_manual = self.coordinator.get_float(
-            CIRCUIT_BASS3, f"{self._z}CoolingManualTemp", "value"
+            CIRCUIT_BASS3, profile.cooling_manual_temp_message(self._zone), "value"
         )
         raw_heating_desired = self.coordinator.get_float(
             CIRCUIT_BASS3, f"{self._z}ActualRoomTempDesired", "value"
         )
         raw_heating_manual = self.coordinator.get_float(
-            CIRCUIT_BASS3, f"{self._z}ManualTemp", "value"
+            CIRCUIT_BASS3, profile.heating_manual_temp_message(self._zone), "value"
         )
 
         vent_attrs = self.coordinator.get_ventilation_remaining_attributes()
