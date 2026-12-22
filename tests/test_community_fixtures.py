@@ -181,6 +181,13 @@ class TestCommunityFixtures(unittest.TestCase):
                         self.assertEqual(coord.active_controller_circuit, "ctlv3")
                         self.assertEqual(coord.active_outdoor_circuit, "hmu")
                         self.assertEqual(climate.current_humidity, 24)
+                    elif (
+                        fixture_name
+                        == "vaillant_arotherm_plus_75_6_meh97_6_ctlv3_drag0n141_issue37.json"
+                    ):
+                        self.assertEqual(coord.active_controller_circuit, "ctlv3")
+                        self.assertEqual(coord.active_outdoor_circuit, "hmu")
+                        self.assertEqual(climate.current_humidity, 28)
 
                     water_heater = SaunierGeniaWaterHeater(coord)
                     self.assertTrue(water_heater.available)
@@ -468,6 +475,68 @@ class TestCommunityFixtures(unittest.TestCase):
         self.assertAlmostEqual(
             SaunierGeniaSensor(coord, scop_hwc_desc).native_value, 3.1
         )
+
+    def test_drag0n141_issue37_fixture_stale_shadowing_and_telemetry(self) -> None:
+        """Verify Issue #37 real dump resolves live EnergyIntegral and mode Compressor* over stale RunData/RunStats*."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CONF_HAS_MIGO_LINK,
+            MANUFACTURER_VAILLANT,
+        )
+
+        fixture_path = os.path.join(
+            self.fixtures_dir,
+            "vaillant_arotherm_plus_75_6_meh97_6_ctlv3_drag0n141_issue37.json",
+        )
+        self.assertTrue(os.path.isfile(fixture_path))
+        with open(fixture_path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+
+        entry = MagicMock()
+        entry.entry_id = data["entry_id"]
+        entry.data = {
+            CONF_MQTT_PREFIX: data.get("mqtt_prefix", "ebusd"),
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: data["outdoor_model"],
+            CONF_INDOOR_MODEL: data["indoor_model"],
+            CONF_HAS_MIGO_LINK: True,
+        }
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+        coord._active_outdoor_circuit = data["active_outdoor_circuit"]
+        coord._active_controller_circuit = data["active_controller_circuit"]
+
+        for circuit, messages in data["values"].items():
+            c_key = circuit.lower()
+            target_circuits = [c_key]
+            if c_key in CONTROLLER_CIRCUITS:
+                target_circuits = list(CONTROLLER_CIRCUITS)
+            elif c_key in OUTDOOR_CIRCUITS:
+                target_circuits = list(OUTDOOR_CIRCUITS)
+            for msg_name, payload in messages.items():
+                for circ in target_circuits:
+                    coord._canonical_names[(circ, msg_name.lower())] = msg_name
+                    coord._state[(circ, msg_name)] = payload
+
+        coord._last_telemetry_time = 1000000000.0
+        coord._async_recalculate_thermodynamics()
+
+        def _val(key: str) -> Any:
+            desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == key)
+            return SaunierGeniaSensor(coord, desc).native_value
+
+        # EnergyIntegral (-83, r9;u) wins over stale RunDataEnergyIntegral (-84) on HMU00
+        self.assertEqual(_val("energy_integral"), -83)
+        # Target flow & EEV position read cleanly from the dump
+        self.assertEqual(_val("compressor_flow_temp_desired"), 29.5)
+        self.assertEqual(_val("eev_position_abs"), 101)
+        # Monotonic total & per-mode compressor counters ignore stale retained RunStats*
+        self.assertEqual(_val("stats_compressor_hours"), 5572)
+        self.assertEqual(_val("stats_compressor_starts"), 1232)
+        self.assertEqual(_val("stats_compressor_hc_hours"), 5211.9)
+        self.assertEqual(_val("stats_compressor_hc_starts"), 1049)
+        self.assertEqual(_val("stats_compressor_hwc_hours"), 366.7)
+        self.assertEqual(_val("stats_compressor_hwc_starts"), 159)
 
 
 if __name__ == "__main__":

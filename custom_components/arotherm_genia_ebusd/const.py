@@ -995,7 +995,6 @@ FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES: tuple[str, ...] = (
     "CompressorSilentOperationLevel",
     "HwcOperatingMode",
     "RunDataFan2Speed",
-    "RunDataEEVPositionAbs",
     "RunDataCondenserOutTemp",
     "RunStatsHMUHours",
     "RunStatsHcHours",
