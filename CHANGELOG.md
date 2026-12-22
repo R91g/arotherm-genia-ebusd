@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.2] - 2026-12-22
+
+> [!NOTE]
+> **CSV note for `v1.5.2`:** No `.csv` files changed since `v1.5.0`. If you already deployed the `v1.5.0` CSVs, no CSV update is needed. Otherwise, run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.2/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.2 --reload
+> ```
+
+### Fixed
+- **Prevent Statistics Spikes on `HMU00 HW=5103` Thermal & Environmental Yield Energy Sensors (closes #36):**
+  - Suppressed legacy coarse `kWh` fallbacks (`(Yield* + PrEnergySum*) × 1000`, `Yield* × 1000`, `PrEnergySum* × 1000`) in `get_outdoor_thermal_energy_wh()`, `_get_env_yield_*_wh()`, and `_async_recalculate_thermodynamics()` during the initial retained-wait window, while the `b5 16` probe is pending, after transient bus errors (`arbitration lost`, `timeout`, `busy`, `no signal`), or once any `b5 16` counter is detected (live or retained).
+  - Restricted the `SW=0522` thermal energy derivation (`PrEnergyEnvYield* + PrEnergyElectric*`) strictly to when `PrEnergyThermal*` explicitly reports `0.0` (never while `PrEnergyThermal*` is `None`/not yet hydrated), eliminating temporary `+~780 kWh` / `+~955 kWh` statistics spikes on Home Assistant restarts or reloads.
+  - Prioritized remaining `b5 16` energy registers at the front of the hydration queue once `b5 16` support is detected, and added bounded retries (up to 2) for transient `PrEnergyElectricHc` probe bus collisions instead of prematurely marking `b5 16` unsupported.
+  - Guarded cumulative `b5 16` `PrEnergy*` Wh EEPROM counters against transient `null`, non-finite, negative, or `0.0` MQTT payloads overwriting an already-recorded positive total.
+
+---
+
 ## [1.5.1] - 2026-12-21
 
 > [!NOTE]
