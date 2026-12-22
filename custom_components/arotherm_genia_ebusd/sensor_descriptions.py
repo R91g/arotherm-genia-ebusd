@@ -156,6 +156,7 @@ def _get_monotonic_outdoor_counter(
     coord: SaunierGeniaCoordinator,
     primary_msg: str,
     fallback_msg: str,
+    field: str = "value",
 ) -> int | None:
     """Read a monotonic outdoor counter across RunStats* and HMU D-code aliases without stale shadowing."""
     vals = [
@@ -164,9 +165,46 @@ def _get_monotonic_outdoor_counter(
             (CIRCUIT_HMUX0, primary_msg),
             (CIRCUIT_HMU, fallback_msg),
         )
-        if (val := coord.get_int(circuit, msg, "value")) is not None
+        if (val := coord.get_int(circuit, msg, field)) is not None
     ]
     return max(vals) if vals else None
+
+
+def _get_energy_integral(coord: SaunierGeniaCoordinator) -> int | None:
+    """Return the freshest compressor energy integral (°min) across RunDataEnergyIntegral and EnergyIntegral.
+
+    On HMU00 (08.hmu.HW5103.csv), EnergyIntegral (b51a) is polled natively by eBUSd
+    (r9;u) while RunDataEnergyIntegral (b509) is r;u. Prefer whichever source has the
+    newer live timestamp (live over retained, falling back to message timestamp) so a
+    one-shot startup hydration or retained RunDataEnergyIntegral never shadows live
+    EnergyIntegral updates (issue #37).
+    """
+    is_hmu = getattr(coord, "active_outdoor_circuit", None) in (
+        CIRCUIT_HMU,
+        CIRCUIT_HMU00,
+    )
+    live_ts_fn = getattr(coord, "get_live_message_timestamp", None)
+    msg_ts_fn = getattr(coord, "get_message_timestamp", None)
+    candidates: list[tuple[int, float, int, int]] = []
+    for circuit, msg, pref in (
+        (CIRCUIT_HMUX0, "RunDataEnergyIntegral", 0 if is_hmu else 1),
+        (CIRCUIT_HMU, "EnergyIntegral", 1 if is_hmu else 0),
+    ):
+        val = coord.get_int(circuit, msg, "value")
+        if val is None:
+            continue
+        live_ts = live_ts_fn(circuit, msg) if callable(live_ts_fn) else None
+        if isinstance(live_ts, (int, float)):
+            candidates.append((2, float(live_ts), pref, val))
+            continue
+        msg_ts = msg_ts_fn(circuit, msg) if callable(msg_ts_fn) else None
+        if isinstance(msg_ts, (int, float)):
+            candidates.append((1, float(msg_ts), pref, val))
+        else:
+            candidates.append((0, 0.0, pref, val))
+    if not candidates:
+        return None
+    return max(candidates, key=lambda item: (item[0], item[1], item[2]))[3]
 
 
 def _get_compressor_hours(coord: SaunierGeniaCoordinator) -> int | None:
@@ -1098,28 +1136,63 @@ def _get_subcooling(coord: SaunierGeniaCoordinator) -> float | None:
     return None
 
 
+def _get_monotonic_outdoor_runtime_hours(
+    coord: SaunierGeniaCoordinator,
+    primary_msg: str,
+    fallback_msg: str,
+) -> float | None:
+    """Return freshest monotonic compressor mode operating hours from minutes without stale shadowing."""
+    vals = [
+        val
+        for circuit, msg in (
+            (CIRCUIT_HMUX0, primary_msg),
+            (CIRCUIT_HMU, fallback_msg),
+        )
+        if (val := coord.get_float(circuit, msg, "runtime")) is not None
+    ]
+    return round(max(vals) / 60.0, 1) if vals else None
+
+
 def _get_compressor_hc_hours(coord: SaunierGeniaCoordinator) -> float | None:
     """Return compressor heating operating hours from minutes."""
-    mins = coord.get_float(CIRCUIT_HMUX0, "RunStatsCompressorHc", "runtime")
-    if mins is None:
-        mins = coord.get_float(CIRCUIT_HMU, "CompressorHc", "runtime")
-    return round(mins / 60.0, 1) if mins is not None else None
+    return _get_monotonic_outdoor_runtime_hours(
+        coord, "RunStatsCompressorHc", "CompressorHc"
+    )
+
+
+def _get_compressor_hc_starts(coord: SaunierGeniaCoordinator) -> int | None:
+    """Return freshest monotonic compressor heating start count."""
+    return _get_monotonic_outdoor_counter(
+        coord, "RunStatsCompressorHc", "CompressorHc", "cycles"
+    )
 
 
 def _get_compressor_hwc_hours(coord: SaunierGeniaCoordinator) -> float | None:
     """Return compressor DHW operating hours from minutes."""
-    mins = coord.get_float(CIRCUIT_HMUX0, "RunStatsCompressorHwc", "runtime")
-    if mins is None:
-        mins = coord.get_float(CIRCUIT_HMU, "CompressorHwc", "runtime")
-    return round(mins / 60.0, 1) if mins is not None else None
+    return _get_monotonic_outdoor_runtime_hours(
+        coord, "RunStatsCompressorHwc", "CompressorHwc"
+    )
+
+
+def _get_compressor_hwc_starts(coord: SaunierGeniaCoordinator) -> int | None:
+    """Return freshest monotonic compressor DHW start count."""
+    return _get_monotonic_outdoor_counter(
+        coord, "RunStatsCompressorHwc", "CompressorHwc", "cycles"
+    )
 
 
 def _get_compressor_cool_hours(coord: SaunierGeniaCoordinator) -> float | None:
     """Return compressor cooling operating hours from minutes."""
-    mins = coord.get_float(CIRCUIT_HMUX0, "RunStatsCompressorCool", "runtime")
-    if mins is None:
-        mins = coord.get_float(CIRCUIT_HMU, "CompressorCool", "runtime")
-    return round(mins / 60.0, 1) if mins is not None else None
+    return _get_monotonic_outdoor_runtime_hours(
+        coord, "RunStatsCompressorCool", "CompressorCool"
+    )
+
+
+def _get_compressor_cool_starts(coord: SaunierGeniaCoordinator) -> int | None:
+    """Return freshest monotonic compressor cooling start count."""
+    return _get_monotonic_outdoor_counter(
+        coord, "RunStatsCompressorCool", "CompressorCool", "cycles"
+    )
 
 
 def _get_hydraulic_heater_hc_hours(coord: SaunierGeniaCoordinator) -> float | None:
@@ -1576,6 +1649,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         circuit=CIRCUIT_HMUX0,
         message="RunDataEnergyIntegral",
         field="value",
+        value_fn=_get_energy_integral,
         fallback_circuit=CIRCUIT_HMU,
         fallback_message="EnergyIntegral",
         fallback_field="value",
@@ -2121,6 +2195,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         circuit=CIRCUIT_HMUX0,
         message="RunStatsCompressorHc",
         field="cycles",
+        value_fn=_get_compressor_hc_starts,
         fallback_circuit=CIRCUIT_HMU,
         fallback_message="CompressorHc",
         fallback_field="cycles",
@@ -2152,6 +2227,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         circuit=CIRCUIT_HMUX0,
         message="RunStatsCompressorHwc",
         field="cycles",
+        value_fn=_get_compressor_hwc_starts,
         fallback_circuit=CIRCUIT_HMU,
         fallback_message="CompressorHwc",
         fallback_field="cycles",
@@ -2183,6 +2259,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         circuit=CIRCUIT_HMUX0,
         message="RunStatsCompressorCool",
         field="cycles",
+        value_fn=_get_compressor_cool_starts,
         fallback_circuit=CIRCUIT_HMU,
         fallback_message="CompressorCool",
         fallback_field="cycles",

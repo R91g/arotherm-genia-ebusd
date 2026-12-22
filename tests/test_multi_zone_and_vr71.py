@@ -2006,6 +2006,8 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             self.assertFalse(fast_expand)
             # Polls missing outdoor/refrigerant/energy registers
             self.assertIn((CIRCUIT_HMU, "RunDataFan1Speed"), fast_msgs)
+            self.assertIn((CIRCUIT_HMU, "RunDataFlowTempDesired"), fast_msgs)
+            self.assertIn((CIRCUIT_HMU, "RunDataEEVPositionAbs"), fast_msgs)
             self.assertIn((CIRCUIT_HMU, "RunDataEvaporationTemp"), fast_msgs)
             self.assertIn((CIRCUIT_HMU, "SubcoolingTemp"), fast_msgs)
             self.assertIn((CIRCUIT_HMU, "PrEnergyElectricHc"), fast_msgs)
@@ -2023,7 +2025,7 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             self.assertFalse(slow_expand)
             self.assertIn((CIRCUIT_HMU, "RunStatsCompressorStarts"), slow_msgs)
             self.assertIn((CIRCUIT_HMU, "RunStatsCompressorHours"), slow_msgs)
-            self.assertIn((CIRCUIT_HMU, "RunDataEEVPositionAbs"), slow_msgs)
+            self.assertNotIn((CIRCUIT_HMU, "RunDataEEVPositionAbs"), slow_msgs)
             self.assertIn((CIRCUIT_VWZIO, "Currenterror"), slow_msgs)
             self.assertFalse(any(c == CIRCUIT_BASS3 for c, _ in slow_msgs))
             self.assertNotIn((CIRCUIT_HMU, "CompressorHours"), slow_msgs)
@@ -2059,6 +2061,153 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             )
             self.assertEqual(_get_compressor_starts(coord), 1213)
             self.assertEqual(_get_compressor_hours(coord), 5387)
+
+            await coord.async_unload()
+
+        asyncio.run(_run())
+
+    def test_issue37_energy_integral_freshness_and_mode_compressor_stats(self) -> None:
+        """Issue #37: Fresher live EnergyIntegral beats stale RunDataEnergyIntegral, HMUX0 polls target flow/EEV, and mode compressor stats never shadow."""
+        from datetime import UTC, datetime
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMU,
+            CIRCUIT_HMUX0,
+            CONF_HAS_MIGO_LINK,
+            CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_compressor_cool_hours,
+            _get_compressor_cool_starts,
+            _get_compressor_hc_hours,
+            _get_compressor_hc_starts,
+            _get_compressor_hwc_hours,
+            _get_compressor_hwc_starts,
+            _get_energy_integral,
+        )
+
+        async def _run() -> None:
+            entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_NONE)
+            entry.data[CONF_HAS_MIGO_LINK] = True
+            entry.options = {CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY: True}
+            hass, coord = _make_hass_and_coord(entry)
+            coord._active_outdoor_circuit = CIRCUIT_HMU
+
+            # 1. Retained stale RunDataEnergyIntegral (-179) vs live r9 EnergyIntegral (-92)
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/hmu/RunDataEnergyIntegral",
+                    payload=b'{"value": {"value": -179}}',
+                    retain=True,
+                )
+            )
+            self.assertEqual(_get_energy_integral(coord), -179)
+
+            with patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.time.time",
+                return_value=1000.0,
+            ):
+                coord._async_on_mqtt_message(
+                    MagicMock(
+                        topic="ebusd/hmu/EnergyIntegral",
+                        payload=b'{"value": {"value": -92}}',
+                        retain=False,
+                    )
+                )
+            self.assertEqual(_get_energy_integral(coord), -92)
+
+            # 2. Without --mqttretain: one-shot startup hydration RunDataEnergyIntegral (-84)
+            # at t=1100 followed by live r9 EnergyIntegral (-83) at t=1400 -> must report -83
+            with patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.time.time",
+                return_value=1100.0,
+            ):
+                coord._async_on_mqtt_message(
+                    MagicMock(
+                        topic="ebusd/hmu/RunDataEnergyIntegral",
+                        payload=b'{"value": {"value": -84}}',
+                        retain=False,
+                    )
+                )
+            self.assertEqual(_get_energy_integral(coord), -84)
+
+            with patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.time.time",
+                return_value=1400.0,
+            ):
+                coord._async_on_mqtt_message(
+                    MagicMock(
+                        topic="ebusd/hmu/EnergyIntegral",
+                        payload=b'{"value": {"value": -83}}',
+                        retain=False,
+                    )
+                )
+            self.assertEqual(_get_energy_integral(coord), -83)
+
+            # 3. Mode-specific compressor runtime & starts: stale retained RunStatsCompressor*
+            # must never shadow higher live Compressor* counters on HMU00 (drag0n141 dump values)
+            for topic, payload, retain in (
+                (
+                    "ebusd/hmu/RunStatsCompressorHc",
+                    b'{"runtime": {"value": 230257}, "cycles": {"value": 842}}',
+                    True,
+                ),
+                (
+                    "ebusd/hmu/CompressorHc",
+                    b'{"runtime": {"value": 312714}, "cycles": {"value": 1049}}',
+                    False,
+                ),
+                (
+                    "ebusd/hmu/RunStatsCompressorHwc",
+                    b'{"runtime": {"value": 11758}, "cycles": {"value": 10}}',
+                    True,
+                ),
+                (
+                    "ebusd/hmu/CompressorHwc",
+                    b'{"runtime": {"value": 22001}, "cycles": {"value": 159}}',
+                    False,
+                ),
+                (
+                    "ebusd/hmu/RunStatsCompressorCool",
+                    b'{"runtime": {"value": 60}, "cycles": {"value": 1}}',
+                    True,
+                ),
+                (
+                    "ebusd/hmu/CompressorCool",
+                    b'{"runtime": {"value": 180}, "cycles": {"value": 4}}',
+                    False,
+                ),
+            ):
+                coord._async_on_mqtt_message(
+                    MagicMock(topic=topic, payload=payload, retain=retain)
+                )
+
+            self.assertEqual(_get_compressor_hc_hours(coord), 5211.9)
+            self.assertEqual(_get_compressor_hc_starts(coord), 1049)
+            self.assertEqual(_get_compressor_hwc_hours(coord), 366.7)
+            self.assertEqual(_get_compressor_hwc_starts(coord), 159)
+            self.assertEqual(_get_compressor_cool_hours(coord), 3.0)
+            self.assertEqual(_get_compressor_cool_starts(coord), 4)
+
+            # 4. HMUX0 supplementary gateway mode also polls RunDataFlowTempDesired & RunDataEEVPositionAbs
+            coord._active_outdoor_circuit = CIRCUIT_HMUX0
+            polled: list[list[tuple[str, str]]] = []
+
+            async def _fake_poll(
+                messages: list[tuple[str, str]], *, expand_timer_slots: bool = False
+            ) -> None:
+                polled.append(list(messages))
+
+            coord._async_force_poll_queue = _fake_poll  # type: ignore[method-assign]
+            hass.async_create_background_task = MagicMock(
+                side_effect=lambda coro, name=None: asyncio.create_task(coro)
+            )
+            await coord._async_run_fallback_poll(datetime.now(UTC))
+            self.assertIsNotNone(coord._hydration_task)
+            await coord._hydration_task  # type: ignore[misc]
+            self.assertEqual(len(polled), 1)
+            self.assertIn((CIRCUIT_HMUX0, "RunDataFlowTempDesired"), polled[0])
+            self.assertIn((CIRCUIT_HMUX0, "RunDataEEVPositionAbs"), polled[0])
 
             await coord.async_unload()
 

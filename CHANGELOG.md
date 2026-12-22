@@ -40,6 +40,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.3] - 2026-12-22
+
+> [!NOTE]
+> **CSV note for `v1.5.3`:** No `.csv` files changed since `v1.5.0`. If you already deployed the `v1.5.0` CSVs, no CSV update is needed. Otherwise, run:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.5.3/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.5.3 --reload
+> ```
+
+### Fixed
+- **Prevent Stale `RunData*` / `RunStats*` Shadowing & Poll Target Flow / EEV in Gateway Mode (closes #37):**
+  - Updated `energy_integral` to select the freshest reading across `RunDataEnergyIntegral` (`r;u`) and `EnergyIntegral` (`r9;u`, live over retained, then newest timestamp, preferring `EnergyIntegral` on `HMU`/`HMU00` ties) so a one-shot startup or retained `RunDataEnergyIntegral` value never shadows live `EnergyIntegral` updates.
+  - Added `RunDataFlowTempDesired` and moved `RunDataEEVPositionAbs` (out of the hourly slow cycle) into the fast fallback/refrigerant poll queue for both `HMU` and `HMUX0` (with and without a cloud gateway).
+  - Extended monotonic counter resolution (`_get_monotonic_outdoor_counter` / `_get_monotonic_outdoor_runtime_hours`) to all six mode-specific compressor statistics (`stats_compressor_{hc,hwc,cool}_{hours,starts}`) so stale retained `RunStatsCompressor*` topics never shadow live `Compressor*` counters on `HMU00`.
+
+---
+
 ## [1.5.2] - 2026-12-22
 
 > [!NOTE]
