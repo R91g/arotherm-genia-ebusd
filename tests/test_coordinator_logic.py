@@ -1036,6 +1036,248 @@ class TestCoordinatorLogic(unittest.TestCase):
             coord_legacy.get_float(CALC_CIRCUIT, CALC_DHW_TOTAL_ENERGY), 1362000.0
         )
 
+    def test_hmu_hw5103_thermal_and_env_yield_no_startup_or_partial_b516_spike(
+        self,
+    ) -> None:
+        """Issue #36: HMU00 HW=5103 never falls back to coarse kWh or EnvYield+Electric before PrEnergyThermalHc arrives."""
+        from datetime import datetime
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CALC_HEATING_TOTAL_ENERGY,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_env_yield_hc_wh,
+            _get_thermal_hc_wh,
+        )
+
+        hass = MagicMock()
+        hass.async_create_background_task.side_effect = lambda coro, name=None: (
+            coro.close()
+        )
+        entry = MagicMock()
+        entry.entry_id = "entry_issue36_startup"
+        entry.data = {"mqtt_prefix": "ebusd"}
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._active_outdoor_circuit = CIRCUIT_HMU
+        # Simulate startup 5s retained-wait window still active
+        coord._hydration_timer_unsub = MagicMock()
+
+        def _push(topic: str, payload: str, *, retain: bool = False) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            msg.retain = retain
+            coord._async_on_mqtt_message(msg)
+
+        # Coarse YieldHc + PrEnergySumHc arrive first (21,346,000 Wh vs 20,391,100 Wh direct -> +954.9 kWh!)
+        _push("ebusd/hmu/YieldHc", '{"value": {"value": 17500}}')
+        _push("ebusd/ctlv2/PrEnergySumHc", '{"value": {"value": 3846}}')
+        self.assertIsNone(_get_thermal_hc_wh(coord))
+        self.assertIsNone(_get_env_yield_hc_wh(coord))
+        self.assertIsNone(coord.get_float(CALC_CIRCUIT, CALC_HEATING_TOTAL_ENERGY))
+
+        # Initial hydration starts -> probe pending -> still suppressed
+        with patch.object(coord, "_async_run_hydration_queue"):
+            coord._async_start_initial_hydration(datetime.now())
+        self.assertTrue(coord._outdoor_b516_probe_pending)
+        self.assertIsNone(_get_thermal_hc_wh(coord))
+        self.assertIsNone(_get_env_yield_hc_wh(coord))
+
+        # PrEnergyElectricHc + PrEnergyEnvYieldHc arrive BEFORE PrEnergyThermalHc:
+        # Must NOT emit EnvYield+Electric (~21,199,000 Wh) while PrEnergyThermalHc is still None,
+        # and remaining b5 16 counters must be prepended ahead of slow registers.
+        coord._hydration_task = MagicMock()
+        coord._hydration_task.done.return_value = False
+        coord._pending_hydration = [(CIRCUIT_HMU, "RunStatsHMUHours")]
+        _push("ebusd/hmu/PrEnergyElectricHc", '{"energy": {"value": 3700000.0}}')
+        self.assertEqual(coord._pending_hydration[0][0], CIRCUIT_HMU)
+        self.assertEqual(
+            coord._pending_hydration[-1], (CIRCUIT_HMU, "RunStatsHMUHours")
+        )
+        _push("ebusd/hmu/PrEnergyEnvYieldHc", '{"energy": {"value": 17499000.0}}')
+        self.assertIsNone(_get_thermal_hc_wh(coord))
+        self.assertEqual(_get_env_yield_hc_wh(coord), 17499000.0)
+
+        # Once PrEnergyThermalHc arrives, transitions cleanly straight from None -> 20,391,100.0 Wh
+        _push("ebusd/hmu/PrEnergyThermalHc", '{"energy": {"value": 20391100.0}}')
+        self.assertEqual(_get_thermal_hc_wh(coord), 20391100.0)
+
+    def test_hmu_b516_transient_probe_error_suppresses_legacy_fallback_and_retries(
+        self,
+    ) -> None:
+        """Issue #36: Transient b5 16 probe ERR (arbitration lost / timeout) never triggers legacy kWh fallback."""
+        from datetime import datetime
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CALC_HEATING_TOTAL_ENERGY,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_env_yield_hc_wh,
+            _get_thermal_hc_wh,
+        )
+
+        hass = MagicMock()
+        hass.async_create_background_task.side_effect = lambda coro, name=None: (
+            coro.close()
+        )
+        entry = MagicMock()
+        entry.entry_id = "entry_issue36_transient"
+        entry.data = {"mqtt_prefix": "ebusd"}
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._active_outdoor_circuit = CIRCUIT_HMU
+        with patch.object(coord, "_async_run_hydration_queue"):
+            coord._async_start_initial_hydration(datetime.now())
+
+        coord._hydration_task = MagicMock()
+        coord._hydration_task.done.return_value = False
+        coord._pending_hydration = [(CIRCUIT_HMU, "RunStatsHMUHours")]
+
+        def _push(c: SaunierGeniaCoordinator, topic: str, payload: str) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            msg.retain = False
+            c._async_on_mqtt_message(msg)
+
+        _push(coord, "ebusd/hmu/YieldHc", '{"value": {"value": 17500}}')
+        _push(coord, "ebusd/ctlv2/PrEnergySumHc", '{"value": {"value": 3846}}')
+
+        # Transient collision with NETX2 on bus -> must NOT mark b5 16 unsupported and must re-queue probe
+        _push(coord, "ebusd/hmu/PrEnergyElectricHc", "ERR: arbitration lost")
+        self.assertFalse(coord._outdoor_b516_energy_unsupported)
+        self.assertTrue(coord._outdoor_b516_probe_transient_failure)
+        self.assertIn((CIRCUIT_HMU, "PrEnergyElectricHc"), coord._pending_hydration)
+        self.assertIsNone(_get_thermal_hc_wh(coord))
+        self.assertIsNone(_get_env_yield_hc_wh(coord))
+        self.assertIsNone(coord.get_float(CALC_CIRCUIT, CALC_HEATING_TOTAL_ENERGY))
+
+        # Retry succeeds -> clears transient failure and reports true b5 16 Wh values
+        _push(coord, "ebusd/hmu/PrEnergyElectricHc", '{"energy": {"value": 3700000.0}}')
+        _push(coord, "ebusd/hmu/PrEnergyThermalHc", '{"energy": {"value": 20391100.0}}')
+        self.assertFalse(coord._outdoor_b516_probe_transient_failure)
+        self.assertTrue(coord._outdoor_b516_energy_detected)
+        self.assertEqual(_get_thermal_hc_wh(coord), 20391100.0)
+
+        # Conversely, on a legacy HMU without b5 16, a definitive refusal after a transient error
+        # unlocks the legacy kWh fallback and notifies thermal/env_yield listeners.
+        coord_legacy = SaunierGeniaCoordinator(hass, entry)
+        coord_legacy._active_outdoor_circuit = CIRCUIT_HMU
+        with patch.object(coord_legacy, "_async_run_hydration_queue"):
+            coord_legacy._async_start_initial_hydration(datetime.now())
+        notified = MagicMock()
+        coord_legacy.async_add_listener(CIRCUIT_HMUX0, "PrEnergyThermalHc", notified)
+        _push(coord_legacy, "ebusd/hmu/YieldHc", '{"value": {"value": 12816}}')
+        _push(coord_legacy, "ebusd/ctlv2/PrEnergySumHc", '{"value": {"value": 3735}}')
+        _push(coord_legacy, "ebusd/hmu/PrEnergyElectricHc", "ERR: read timeout")
+        self.assertIsNone(_get_thermal_hc_wh(coord_legacy))
+
+        _push(coord_legacy, "ebusd/hmu/PrEnergyElectricHc", "ERR: invalid position")
+        self.assertFalse(coord_legacy._outdoor_b516_probe_transient_failure)
+        self.assertTrue(coord_legacy._outdoor_b516_energy_unsupported)
+        self.assertEqual(_get_thermal_hc_wh(coord_legacy), 16551000.0)
+        self.assertEqual(_get_env_yield_hc_wh(coord_legacy), 12816000.0)
+        self.assertGreaterEqual(notified.call_count, 1)
+
+    def test_cumulative_b516_energy_ignores_null_negative_and_zero_drop(self) -> None:
+        """Issue #36: Cumulative b5 16 Wh counters ignore null, negative, or transient 0.0 overwrites."""
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_thermal_hc_wh,
+        )
+
+        entry = MagicMock()
+        entry.entry_id = "entry_issue36_null_guard"
+        entry.data = {"mqtt_prefix": "ebusd"}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(MagicMock(), entry)
+        coord._active_outdoor_circuit = CIRCUIT_HMU
+
+        def _push(topic: str, payload: str) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            msg.retain = False
+            coord._async_on_mqtt_message(msg)
+
+        _push("ebusd/hmu/YieldHc", '{"value": {"value": 17500}}')
+        _push("ebusd/ctlv2/PrEnergySumHc", '{"value": {"value": 3846}}')
+        _push("ebusd/hmu/PrEnergyElectricHc", '{"energy": {"value": 3700000.0}}')
+        _push("ebusd/hmu/PrEnergyEnvYieldHc", '{"energy": {"value": 17499000.0}}')
+        _push("ebusd/hmu/PrEnergyThermalHc", '{"energy": {"value": 20391100.0}}')
+        _push("ebusd/vwzio/PrEnergyThermalHc", '{"energy": {"value": 92606.6}}')
+        self.assertEqual(_get_thermal_hc_wh(coord), 20391100.0)
+
+        # Transient null / 0 / negative / NaN payloads must NEVER overwrite positive EEPROM counters
+        for bad_payload in (
+            '{"energy": {"value": null}}',
+            '{"energy": {"value": 0}}',
+            '{"energy": {"value": -100.0}}',
+            '{"energy": {"value": "NaN"}}',
+        ):
+            _push("ebusd/hmu/PrEnergyThermalHc", bad_payload)
+            _push("ebusd/vwzio/PrEnergyThermalHc", bad_payload)
+            self.assertEqual(_get_thermal_hc_wh(coord), 20391100.0)
+            self.assertEqual(
+                coord.get_float(CIRCUIT_VWZIO, "PrEnergyThermalHc", "energy"), 92606.6
+            )
+
+        # Subsequent genuine increment is accepted normally
+        _push("ebusd/hmu/PrEnergyThermalHc", '{"energy": {"value": 20391500.0}}')
+        self.assertEqual(_get_thermal_hc_wh(coord), 20391500.0)
+
+        # Initial 0.0 on a fresh counter (e.g. SW=0522 Split) is still stored cleanly
+        _push("ebusd/hmu/PrEnergyThermalCool", '{"energy": {"value": 0}}')
+        self.assertEqual(
+            coord.get_float(CIRCUIT_HMUX0, "PrEnergyThermalCool", "energy"), 0.0
+        )
+
+    def test_retained_b516_counter_prioritizes_remaining_b516_hydration(self) -> None:
+        """Issue #36: Retained PrEnergyElectricHc keeps legacy fallback suppressed and prioritizes PrEnergyThermalHc."""
+        from datetime import datetime
+
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            _get_thermal_hc_wh,
+        )
+
+        hass = MagicMock()
+        hass.async_create_background_task.side_effect = lambda coro, name=None: (
+            coro.close()
+        )
+        entry = MagicMock()
+        entry.entry_id = "entry_issue36_retained"
+        entry.data = {"mqtt_prefix": "ebusd"}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._active_outdoor_circuit = CIRCUIT_HMU
+
+        for topic, payload in (
+            ("ebusd/hmu/YieldHc", '{"value": {"value": 17500}}'),
+            ("ebusd/ctlv2/PrEnergySumHc", '{"value": {"value": 3846}}'),
+            ("ebusd/hmu/PrEnergyElectricHc", '{"energy": {"value": 3700000.0}}'),
+        ):
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            msg.retain = True
+            coord._async_on_mqtt_message(msg)
+
+        # Retained b5 16 energy suppresses legacy fallback immediately
+        self.assertTrue(coord.has_outdoor_b516_energy())
+        self.assertIsNone(_get_thermal_hc_wh(coord))
+
+        # Initial hydration does NOT defer PrEnergyThermalHc and places it ahead of slow registers
+        with patch.object(coord, "_async_run_hydration_queue") as mock_run:
+            coord._async_start_initial_hydration(datetime.now())
+            queue = mock_run.call_args[0][0]
+            self.assertIn((CIRCUIT_HMU, "PrEnergyThermalHc"), queue)
+            self.assertLess(
+                queue.index((CIRCUIT_HMU, "PrEnergyThermalHc")),
+                queue.index((CIRCUIT_HMU, "RunStatsHMUHours")),
+            )
+
     def test_deprecated_entity_registry_cleanup(self) -> None:
         """Test automatic cleanup of obsolete b5 16 unique_ids on setup."""
         import sys

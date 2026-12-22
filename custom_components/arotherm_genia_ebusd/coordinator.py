@@ -208,6 +208,13 @@ _HMU_SW902_MESSAGES: frozenset[str] = frozenset(
     {"FlowPressure", "CompressorHc", "CompressorHwc", "CompressorCool"}
 )
 
+_OUTDOOR_B516_ENERGY_MESSAGES_LOWER: frozenset[str] = frozenset(
+    m.lower() for m in OUTDOOR_B516_ENERGY_MESSAGES
+)
+_CUMULATIVE_B516_ENERGY_MESSAGES_LOWER: frozenset[str] = frozenset(
+    {*_OUTDOOR_B516_ENERGY_MESSAGES_LOWER, "prenergysolartotal"}
+)
+
 _OUTDOOR_THERMO_TRIGGER_NAMES: tuple[str, ...] = (
     "rundataflowtemp",
     "rundatareturntemp",
@@ -659,6 +666,8 @@ class SaunierGeniaCoordinator:
         self._outdoor_b516_energy_detected: bool = False
         self._outdoor_b516_energy_unsupported: bool = False
         self._outdoor_b516_probe_pending: bool = False
+        self._outdoor_b516_probe_transient_failure: bool = False
+        self._outdoor_b516_probe_retries: int = 0
         self._legacy_hmu_field_circuits: set[str] = set()
         self._legacy_vwzio_active_poll: bool = False
         self._last_err_responses: dict[
@@ -2323,12 +2332,33 @@ class SaunierGeniaCoordinator:
                 circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00)
                 and msg_lower == "prenergyelectrichc"
             ):
-                self._outdoor_b516_probe_pending = False
-                if not self._outdoor_b516_energy_detected:
-                    self._outdoor_b516_energy_unsupported = True
-                    if self._is_definite_b516_unsupported_err(parsed, raw_payload):
-                        self._async_sync_hmux0_only_entities(is_split_hmu=True)
-                    self._async_recalculate_thermodynamics()
+                if self._is_transient_b516_probe_err(parsed, raw_payload):
+                    if not self._outdoor_b516_energy_detected:
+                        self._outdoor_b516_probe_transient_failure = True
+                        if (
+                            self._outdoor_b516_probe_retries < 2
+                            and self._hydration_task is not None
+                            and not self._hydration_task.done()
+                        ):
+                            self._outdoor_b516_probe_retries += 1
+                            if (
+                                CIRCUIT_HMU,
+                                "PrEnergyElectricHc",
+                            ) not in self._pending_hydration:
+                                self._pending_hydration.append(
+                                    (CIRCUIT_HMU, "PrEnergyElectricHc")
+                                )
+                        else:
+                            self._outdoor_b516_probe_pending = False
+                else:
+                    self._outdoor_b516_probe_pending = False
+                    self._outdoor_b516_probe_transient_failure = False
+                    if not self._outdoor_b516_energy_detected:
+                        self._outdoor_b516_energy_unsupported = True
+                        if self._is_definite_b516_unsupported_err(parsed, raw_payload):
+                            self._async_sync_hmux0_only_entities(is_split_hmu=True)
+                        self._async_recalculate_thermodynamics()
+                        self._async_notify_outdoor_b516_energy_listeners()
             for listener_msg in dict.fromkeys(
                 [msg_lower] + ([canonical_alias.lower()] if canonical_alias else [])
             ):
@@ -2348,6 +2378,31 @@ class SaunierGeniaCoordinator:
             existing = dict(self._state.get((circuit_key, message_name), {}))
             existing[subfield] = sub_val
             parsed = existing
+
+        # Guard cumulative b5 16 Wh EEPROM counters against transient null/non-finite/
+        # negative payloads or spurious 0.0 drops once a positive total has been recorded.
+        if (
+            circuit_key in OUTDOOR_CIRCUITS or circuit_key in HYDRAULIC_CIRCUITS
+        ) and msg_lower in _CUMULATIVE_B516_ENERGY_MESSAGES_LOWER:
+            raw_energy = parsed.get("energy", parsed.get("value"))
+            new_energy = _finite_float(raw_energy)
+            prev_energy = self.get_float(circuit_key, message_name, "energy")
+            if new_energy is None or new_energy < 0.0:
+                _LOGGER.debug(
+                    "Ignoring invalid/null cumulative energy payload on %s/%s: %s",
+                    circuit_key,
+                    message_name,
+                    raw_payload.strip(),
+                )
+                return
+            if new_energy == 0.0 and prev_energy is not None and prev_energy > 0.0:
+                _LOGGER.debug(
+                    "Ignoring transient zero cumulative energy drop on %s/%s (prev=%.1f Wh)",
+                    circuit_key,
+                    message_name,
+                    prev_energy,
+                )
+                return
 
         prev_z_sf_mode: str | None = None
         prev_z_sf_source: str | None = None
@@ -2459,10 +2514,9 @@ class SaunierGeniaCoordinator:
             if not is_retained:
                 old_outdoor = self._active_outdoor_circuit
                 self._active_outdoor_circuit = circuit_key
-                if circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00) and msg_lower in (
-                    "prenergyelectrichc",
-                    "prenergyelectrichwc",
-                    "prenergyelectriccool",
+                if (
+                    circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00)
+                    and msg_lower in _OUTDOOR_B516_ENERGY_MESSAGES_LOWER
                 ):
                     if msg_lower == "prenergyelectrichc":
                         self._outdoor_b516_probe_pending = False
@@ -2471,13 +2525,22 @@ class SaunierGeniaCoordinator:
                             msg_lower == "prenergyelectrichc"
                             and not self._outdoor_b516_energy_detected
                         ):
-                            self._outdoor_b516_energy_unsupported = True
-                            if self._is_definite_b516_unsupported_err(
-                                parsed, raw_payload
-                            ):
-                                self._async_sync_hmux0_only_entities(is_split_hmu=True)
-                            self._async_recalculate_thermodynamics()
-                    elif parsed.get("energy") is not None:
+                            if self._is_transient_b516_probe_err(parsed, raw_payload):
+                                self._outdoor_b516_probe_transient_failure = True
+                            else:
+                                self._outdoor_b516_probe_transient_failure = False
+                                self._outdoor_b516_energy_unsupported = True
+                                if self._is_definite_b516_unsupported_err(
+                                    parsed, raw_payload
+                                ):
+                                    self._async_sync_hmux0_only_entities(
+                                        is_split_hmu=True
+                                    )
+                                self._async_recalculate_thermodynamics()
+                                self._async_notify_outdoor_b516_energy_listeners()
+                    elif _finite_float(parsed.get("energy")) is not None:
+                        self._outdoor_b516_probe_pending = False
+                        self._outdoor_b516_probe_transient_failure = False
                         self._outdoor_b516_energy_unsupported = False
                         if not self._outdoor_b516_energy_detected:
                             self._outdoor_b516_energy_detected = True
@@ -4450,12 +4513,45 @@ class SaunierGeniaCoordinator:
         if not missing_b516:
             return
         if self._hydration_task is not None and not self._hydration_task.done():
-            self._pending_hydration.extend(missing_b516)
+            # Prepend to the front of the queue so PrEnergyThermal*/EnvYield* hydrate
+            # immediately instead of waiting behind dozens of slow registers.
+            self._pending_hydration[:0] = missing_b516
         elif self._initial_hydration_started:
             self._hydration_task = self.hass.async_create_background_task(
                 self._async_run_hydration_queue(missing_b516),
                 name=f"{self.entry.domain}_hmu_b516_hydration",
             )
+
+    @callback
+    def _async_notify_outdoor_b516_energy_listeners(self) -> None:
+        """Notify thermal/environmental energy sensor listeners after b5 16 probe resolves."""
+        for msg_name in (
+            "PrEnergyThermalHc",
+            "PrEnergyThermalHwc",
+            "PrEnergyThermalCool",
+            "PrEnergyEnvYieldHc",
+            "PrEnergyEnvYieldHwc",
+            "PrEnergyEnvYieldCool",
+        ):
+            self._async_notify_message_listeners(CIRCUIT_HMUX0, msg_name)
+            self._async_notify_message_listeners(CIRCUIT_HMU, msg_name)
+
+    @staticmethod
+    def _is_transient_b516_probe_err(parsed: dict[str, Any], raw_payload: str) -> bool:
+        """Return True if a b5 16 probe ERR is a transient bus/arbitration failure."""
+        err_text = (
+            f"{raw_payload} {' '.join(str(v) for v in parsed.values())}"
+        ).lower()
+        if "err:" not in err_text:
+            return False
+        transient_markers = (
+            "timeout",
+            "no signal",
+            "arbitration",
+            "busy",
+            "syn",
+        )
+        return any(marker in err_text for marker in transient_markers)
 
     @staticmethod
     def _is_definite_b516_unsupported_err(
@@ -4482,6 +4578,30 @@ class SaunierGeniaCoordinator:
         )
         return not any(marker in err_text for marker in non_definitive_markers)
 
+    def has_outdoor_b516_energy(self) -> bool:
+        """Return True if the outdoor unit has confirmed b5 16 Wh energy counters."""
+        if self._outdoor_b516_energy_detected:
+            return True
+        return any(
+            self.get_float(CIRCUIT_HMUX0, msg_name, "energy") is not None
+            for msg_name in OUTDOOR_B516_ENERGY_MESSAGES
+        )
+
+    def should_suppress_legacy_hmu_energy_fallback(self) -> bool:
+        """Return True when coarse legacy kWh energy fallbacks must be suppressed on HMU.
+
+        Prevents large positive/negative statistics spikes on HMU00 HW=5103 units that
+        support b5 16 Wh counters during startup retained-wait, pending b5 16 probe,
+        transient probe bus errors (e.g. arbitration lost with NETX2), or once any b5 16
+        counter has been detected.
+        """
+        return (
+            self.has_outdoor_b516_energy()
+            or self._hydration_timer_unsub is not None
+            or self._outdoor_b516_probe_pending
+            or self._outdoor_b516_probe_transient_failure
+        )
+
     @callback
     def _async_on_outdoor_circuit_changed(self, new_circuit: str) -> None:
         """Handle outdoor circuit transition (e.g. late HMU detection)."""
@@ -4498,7 +4618,7 @@ class SaunierGeniaCoordinator:
             # 1. Purge incompatible HMUX0-exclusive (and deferred b516 until probed) messages
             excluded_hmu = HMUX0_EXCLUSIVE_MESSAGES | (
                 frozenset()
-                if self._outdoor_b516_energy_detected
+                if self.has_outdoor_b516_energy()
                 else HMU_DEFERRED_B516_MESSAGES
             )
             self._pending_hydration = [
@@ -4608,7 +4728,7 @@ class SaunierGeniaCoordinator:
         if self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
             excluded_hmu = HMUX0_EXCLUSIVE_MESSAGES | (
                 frozenset()
-                if self._outdoor_b516_energy_detected
+                if self.has_outdoor_b516_energy()
                 else HMU_DEFERRED_B516_MESSAGES
             )
             missing: list[tuple[str, str]] = [
@@ -4646,12 +4766,22 @@ class SaunierGeniaCoordinator:
                     not in missing
                 ):
                     missing.append((circuit, message))
-            # Prioritize PrEnergyElectricHc probe first to avoid kWh->Wh jump on HA restart
+            # Prioritize b5 16 probe / energy counters first to avoid kWh->Wh jumps on HA restart
             if (CIRCUIT_HMU, "PrEnergyElectricHc") in missing:
                 missing.remove((CIRCUIT_HMU, "PrEnergyElectricHc"))
                 missing.insert(0, (CIRCUIT_HMU, "PrEnergyElectricHc"))
-                if not self._outdoor_b516_energy_detected:
+                if not self.has_outdoor_b516_energy():
                     self._outdoor_b516_probe_pending = True
+            elif self.has_outdoor_b516_energy():
+                b516_priority = [
+                    (CIRCUIT_HMU, m)
+                    for m in OUTDOOR_B516_ENERGY_MESSAGES
+                    if (CIRCUIT_HMU, m) in missing
+                ]
+                if b516_priority:
+                    missing = b516_priority + [
+                        item for item in missing if item not in b516_priority
+                    ]
         else:
             missing = [
                 (circuit, message)
@@ -4707,6 +4837,9 @@ class SaunierGeniaCoordinator:
             _LOGGER.debug(
                 "All essential eBUSd messages already hydrated via retained MQTT payloads"
             )
+            if self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+                self._async_recalculate_thermodynamics()
+                self._async_notify_outdoor_b516_energy_listeners()
             self._async_verify_custom_csv_after_hydration()
             return
 
@@ -4778,7 +4911,7 @@ class SaunierGeniaCoordinator:
                         message in HMUX0_EXCLUSIVE_MESSAGES
                         or (
                             message in HMU_DEFERRED_B516_MESSAGES
-                            and not self._outdoor_b516_energy_detected
+                            and not self.has_outdoor_b516_energy()
                         )
                     )
                 ):
@@ -4799,6 +4932,7 @@ class SaunierGeniaCoordinator:
             if self._outdoor_b516_probe_pending:
                 self._outdoor_b516_probe_pending = False
                 self._async_recalculate_thermodynamics()
+                self._async_notify_outdoor_b516_energy_listeners()
         _LOGGER.info("Completed initial staggered eBUSd hydration queue")
         self._async_verify_custom_csv_after_hydration()
 
@@ -6086,18 +6220,23 @@ class SaunierGeniaCoordinator:
         if wh is not None and wh > 0.0:
             return round(wh, 1)
 
-        env_wh = self.get_float(CIRCUIT_HMUX0, env_msg, "energy")
-        if env_wh is not None and env_wh > 0.0:
-            if elec_msg is None:
-                return round(env_wh, 1)
-            elec_wh = self.get_float(CIRCUIT_HMUX0, elec_msg, "energy")
-            if elec_wh is not None and elec_wh >= 0.0:
-                return round(env_wh + elec_wh, 1)
-
-        if wh is not None:
-            return round(wh, 1)
+        # Only derive from EnvYield + Electric when PrEnergyThermal* is explicitly
+        # reported as 0.0 (e.g. HMU00 SW=0522 Split units where PrEnergyThermal* stays 0).
+        # Never derive while PrEnergyThermal* is simply missing (None) during hydration,
+        # otherwise b5 16 units spike by ~+780 kWh until PrEnergyThermal* arrives.
+        if wh is not None and wh == 0.0:
+            env_wh = self.get_float(CIRCUIT_HMUX0, env_msg, "energy")
+            if env_wh is not None and env_wh > 0.0:
+                if elec_msg is None:
+                    return round(env_wh, 1)
+                elec_wh = self.get_float(CIRCUIT_HMUX0, elec_msg, "energy")
+                if elec_wh is not None and elec_wh >= 0.0:
+                    return round(env_wh + elec_wh, 1)
+            return 0.0
 
         if self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+            if self.should_suppress_legacy_hmu_energy_fallback():
+                return None
             yield_kwh = self.get_float(CIRCUIT_HMU, legacy_yield_msg, "value")
             if yield_kwh is None:
                 return None
@@ -6146,22 +6285,14 @@ class SaunierGeniaCoordinator:
 
         # 4 & 5. Per-Mode & Combined System Cumulative Electrical Energy (Wh) & Efficiency (COP / EER)
         is_split_hmu = self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
-        has_outdoor_b516 = any(
-            self.get_float(CIRCUIT_HMUX0, msg_name, "energy") is not None
-            for msg_name in (
-                "PrEnergyElectricHc",
-                "PrEnergyElectricHwc",
-                "PrEnergyThermalHc",
-                "PrEnergyThermalHwc",
-            )
-        )
+        has_outdoor_b516 = self.has_outdoor_b516_energy()
         vwzio_elec_hc = self.get_float(CIRCUIT_VWZIO, "PrEnergyElectricHc", "energy")
         vwzio_elec_hwc = self.get_float(CIRCUIT_VWZIO, "PrEnergyElectricHwc", "energy")
         vwzio_therm_hc = self.get_float(CIRCUIT_VWZIO, "PrEnergyThermalHc", "energy")
         vwzio_therm_hwc = self.get_float(CIRCUIT_VWZIO, "PrEnergyThermalHwc", "energy")
 
         if is_split_hmu and not has_outdoor_b516:
-            if self._outdoor_b516_probe_pending:
+            if self.should_suppress_legacy_hmu_energy_fallback():
                 # Wait for initial PrEnergyElectricHc probe before emitting coarse kWh fallback
                 # so HMU00 HW=5103 never oscillates kWh -> Wh on Home Assistant restart.
                 return

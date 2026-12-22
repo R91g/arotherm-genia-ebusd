@@ -1173,6 +1173,14 @@ def _get_thermal_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
     return coord.get_outdoor_thermal_energy_wh("cool")
 
 
+def _should_use_legacy_hmu_yield(coord: SaunierGeniaCoordinator) -> bool:
+    """Return True when legacy HMU kWh yield fallback is safe to emit."""
+    if coord.active_outdoor_circuit not in (CIRCUIT_HMU, CIRCUIT_HMU00):
+        return False
+    suppress_fn = getattr(coord, "should_suppress_legacy_hmu_energy_fallback", None)
+    return not (callable(suppress_fn) and suppress_fn())
+
+
 def _get_env_yield_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     """Return cumulative heating environmental energy yield in Wh.
 
@@ -1182,7 +1190,7 @@ def _get_env_yield_hc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldHc", "energy")
     if wh is not None:
         return round(wh, 1)
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+    if _should_use_legacy_hmu_yield(coord):
         kwh = coord.get_float(CIRCUIT_HMU, "YieldHc", "value")
         return round(kwh * 1000.0, 1) if kwh is not None else None
     return None
@@ -1197,7 +1205,7 @@ def _get_env_yield_hwc_wh(coord: SaunierGeniaCoordinator) -> float | None:
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldHwc", "energy")
     if wh is not None:
         return round(wh, 1)
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+    if _should_use_legacy_hmu_yield(coord):
         kwh = coord.get_float(CIRCUIT_HMU, "YieldHwc", "value")
         return round(kwh * 1000.0, 1) if kwh is not None else None
     return None
@@ -1212,7 +1220,7 @@ def _get_env_yield_cool_wh(coord: SaunierGeniaCoordinator) -> float | None:
     wh = coord.get_float(CIRCUIT_HMUX0, "PrEnergyEnvYieldCool", "energy")
     if wh is not None:
         return round(wh, 1)
-    if coord.active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+    if _should_use_legacy_hmu_yield(coord):
         kwh = coord.get_float(CIRCUIT_HMU, "YieldCooling", "value")
         return round(kwh * 1000.0, 1) if kwh is not None else None
     return None
