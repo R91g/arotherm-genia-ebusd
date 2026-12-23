@@ -274,12 +274,17 @@ def _get_hmu_fault_status(coord: SaunierGeniaCoordinator) -> str | None:
     return s_lower if s_lower in HMU_FAULT_STATUS_CODES else None
 
 
+_VR7X_PUMP_ON_VALUES: frozenset[str] = frozenset(
+    {"on", "1", "2", "cooling", "true", "yes"}
+)
+
+
 def _check_vr70_mc1_pump(coord: SaunierGeniaCoordinator) -> bool | None:
     """Return True if VR 70 mixer circuit 1 pump is running."""
     val = coord.get_str(CIRCUIT_VR70, "Mc1Operation", "pump")
     if val is None:
         return None
-    return val.lower() in ("on", "1", "true", "yes")
+    return val.lower() in _VR7X_PUMP_ON_VALUES
 
 
 def _check_vr70_mc2_pump(coord: SaunierGeniaCoordinator) -> bool | None:
@@ -287,7 +292,7 @@ def _check_vr70_mc2_pump(coord: SaunierGeniaCoordinator) -> bool | None:
     val = coord.get_str(CIRCUIT_VR70, "Mc2Operation", "pump")
     if val is None:
         return None
-    return val.lower() in ("on", "1", "true", "yes")
+    return val.lower() in _VR7X_PUMP_ON_VALUES
 
 
 def _make_vr71_mc_pump_checker(
@@ -299,7 +304,7 @@ def _make_vr71_mc_pump_checker(
         val = coord.get_str(CIRCUIT_VR71, f"Mc{mc_idx}Operation", "pump")
         if val is None:
             return None
-        return val.lower() in ("on", "1", "true", "yes")
+        return val.lower() in _VR7X_PUMP_ON_VALUES
 
     return _checker
 

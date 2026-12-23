@@ -2213,6 +2213,78 @@ class TestMultiZoneAndVr71(unittest.TestCase):
 
         asyncio.run(_run())
 
+    def test_issue38_vr70_vr71_mc_operation_pump_field_and_vwz_ai_model(self) -> None:
+        """Issue #38: McXOperation maps master byte 3 to pump (not slave status), and VWZ AI is listed."""
+        from custom_components.arotherm_genia_ebusd.binary_sensor import (
+            _check_vr70_mc1_pump,
+            _make_vr71_mc_pump_checker,
+        )
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_VR70,
+            CIRCUIT_VR71,
+            INDOOR_MODEL_SPECS,
+            INDOOR_MODELS_VAILLANT,
+        )
+
+        # 1. VWZ AI present in Vaillant indoor model list & specs
+        self.assertIn("VWZ AI", INDOOR_MODELS_VAILLANT)
+        self.assertIn("VWZ AI", INDOOR_MODEL_SPECS)
+
+        # 2. 26.vr_71.csv and 52.vr_70.csv put pump on master byte 3 and status on slave byte 1
+        for csv_name, expected_msgs in (
+            ("26.vr_71.csv", ("Mc1Operation", "Mc2Operation", "Mc3Operation")),
+            ("52.vr_70.csv", ("Mc1Operation", "Mc2Operation")),
+        ):
+            csv_text = (CSV_DIR / csv_name).read_text(encoding="utf-8")
+            for msg_name in expected_msgs:
+                line = next(
+                    (
+                        ln
+                        for ln in csv_text.splitlines()
+                        if ln.startswith(f"uw,,,{msg_name},")
+                    ),
+                    None,
+                )
+                self.assertIsNotNone(line, f"{msg_name} missing in {csv_name}")
+                assert line is not None
+                self.assertIn(
+                    ",pump,,UCH,0=off;1=on;2=cooling;4=keep_operable,",
+                    line,
+                )
+                self.assertIn(",status,s,UCH,0=off;1=on,", line)
+
+        # 3. Pump binary sensor checker: OFF when master pump=off even if slave status=on; ON for on/cooling
+        entry = _make_entry(heating_circuits=1, mixer_module=MIXER_MODULE_VR71)
+        _hass, coord = _make_hass_and_coord(entry)
+        mc1_vr71 = _make_vr71_mc_pump_checker(1)
+
+        coord._state[(CIRCUIT_VR71, "Mc1Operation")] = {
+            "pump": "off",
+            "flowtempdesired": 0.0,
+            "status": "on",
+            "mixer": -100,
+        }
+        self.assertFalse(mc1_vr71(coord))
+
+        coord._state[(CIRCUIT_VR71, "Mc1Operation")]["pump"] = "on"
+        self.assertTrue(mc1_vr71(coord))
+
+        coord._state[(CIRCUIT_VR71, "Mc1Operation")]["pump"] = "cooling"
+        self.assertTrue(mc1_vr71(coord))
+
+        coord._state[(CIRCUIT_VR71, "Mc1Operation")]["pump"] = "keep_operable"
+        self.assertFalse(mc1_vr71(coord))
+
+        coord._state[(CIRCUIT_VR70, "Mc1Operation")] = {
+            "pump": "off",
+            "flowtempdesired": 0.0,
+            "status": "on",
+            "mixer": -100,
+        }
+        self.assertFalse(_check_vr70_mc1_pump(coord))
+        coord._state[(CIRCUIT_VR70, "Mc1Operation")]["pump"] = "cooling"
+        self.assertTrue(_check_vr70_mc1_pump(coord))
+
 
 if __name__ == "__main__":
     unittest.main()

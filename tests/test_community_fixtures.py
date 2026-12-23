@@ -686,6 +686,172 @@ class TestCommunityFixtures(unittest.TestCase):
         self.assertEqual(_val("stats_compressor_hwc_hours"), 366.7)
         self.assertEqual(_val("stats_compressor_hwc_starts"), 159)
 
+    def test_mxh1098_issue38_vwz_ai_vr71_hmu_sw0607_fixture(self) -> None:
+        """Verify Issue #38 real VWZ AI (HW=0103) + VR 71 + HMU00 SW=0607 + CTLV2 fixture."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_VR71,
+            MANUFACTURER_VAILLANT,
+            MIXER_MODULE_VR71,
+        )
+
+        fixture_path = os.path.join(
+            self.fixtures_dir,
+            "vaillant_arotherm_plus_75_6_vwz_ai_vr71_ctlv2_mxh1098.json",
+        )
+        self.assertTrue(os.path.isfile(fixture_path))
+        with open(fixture_path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+
+        entry = MagicMock()
+        entry.entry_id = data["entry_id"]
+        entry.data = {
+            CONF_MQTT_PREFIX: "ebusd",
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: data["outdoor_model"],
+            CONF_INDOOR_MODEL: data["indoor_model"],
+            CONF_MIXER_MODULE: MIXER_MODULE_VR71,
+        }
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+        coord._active_outdoor_circuit = data["active_outdoor_circuit"]
+        coord._active_controller_circuit = data["active_controller_circuit"]
+        coord._record_detected_outdoor_sw("0607")
+        self.assertFalse(coord._is_hmu_flow_pressure_supported())
+
+        for circuit, messages in data["values"].items():
+            c_key = circuit.lower()
+            target_circuits = [c_key]
+            if c_key in CONTROLLER_CIRCUITS:
+                target_circuits = list(CONTROLLER_CIRCUITS)
+            elif c_key in OUTDOOR_CIRCUITS:
+                target_circuits = list(OUTDOOR_CIRCUITS)
+            for msg_name, payload in messages.items():
+                for circ in target_circuits:
+                    coord._canonical_names[(circ, msg_name.lower())] = msg_name
+                    coord._state[(circ, msg_name)] = payload
+
+        coord._last_telemetry_time = 1000000000.0
+        coord._async_recalculate_thermodynamics()
+
+        def _val(key: str) -> Any:
+            desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == key)
+            return SaunierGeniaSensor(coord, desc).native_value
+
+        self.assertEqual(coord.get_float(CIRCUIT_VR71, "SensorData1", "s1"), 37.5)
+        self.assertIsNone(coord.get_float(CIRCUIT_VR71, "SensorData1", "s4"))
+        self.assertEqual(coord.get_float(CIRCUIT_VR71, "Mc3Operation", "mixer"), -100.0)
+        self.assertAlmostEqual(_val("calculated_hc_cop"), 4.21, places=2)
+        self.assertAlmostEqual(_val("calculated_live_cop"), 5.02, places=2)
+
+    def test_gigatexel_issue34_vr71_vr92_2zone_fixture(self) -> None:
+        """Verify Issue #34 real 2-zone CTLV2 + VR 71 + VR 92 (Zone 2) + HMU00 SW=0905 fixture."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            MANUFACTURER_VAILLANT,
+            MIXER_MODULE_VR71,
+        )
+
+        fixture_path = os.path.join(
+            self.fixtures_dir,
+            "vaillant_arotherm_plus_75_6_vr71_vr92_2zone_ctlv2_gigatexel.json",
+        )
+        self.assertTrue(os.path.isfile(fixture_path))
+        with open(fixture_path, "r", encoding="utf-8") as fp:
+            data = json.load(fp)
+
+        entry = MagicMock()
+        entry.entry_id = data["entry_id"]
+        entry.data = {
+            CONF_MQTT_PREFIX: "ebusd",
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: data["outdoor_model"],
+            CONF_INDOOR_MODEL: data["indoor_model"],
+            CONF_HEATING_CIRCUITS: 2,
+            CONF_MIXER_MODULE: MIXER_MODULE_VR71,
+        }
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+        for msg_name, payload in data["values"]["ctlv2"].items():
+            for circ in CONTROLLER_CIRCUITS:
+                coord._canonical_names[(circ, msg_name.lower())] = msg_name
+                coord._state[(circ, msg_name)] = payload
+
+        self.assertEqual(coord.get_str(CIRCUIT_BASS3, "Z2RoomZoneMapping"), "VR91_2")
+        self.assertAlmostEqual(
+            coord.get_float(CIRCUIT_BASS3, "Z2RoomTemp") or 0.0, 19.2875, places=4
+        )
+        self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z2RoomHumidity"), 53.0)
+
+    def test_xuniverse_and_rama1981_beta1_vrc700_fixtures(self) -> None:
+        """Verify Issue #29 real beta.1 VRC 700/6 (SW=0614, HMU00 SW=0904) and VRC 700/2 (SW=0110) dumps."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BASS3,
+            CIRCUIT_HMU,
+            CONTROLLER_FAMILY_VRC700,
+            MANUFACTURER_VAILLANT,
+        )
+
+        # 1. @xUniverse: VRC 700/6 SW=0614 + HMU00 SW=0904 (FlowPressure supported)
+        xu_path = os.path.join(
+            self.fixtures_dir, "vaillant_vrc700_sw0614_hmu00_sw0904_xuniverse.json"
+        )
+        with open(xu_path, "r", encoding="utf-8") as fp:
+            xu_data = json.load(fp)
+        entry_xu = MagicMock()
+        entry_xu.entry_id = xu_data["entry_id"]
+        entry_xu.data = {
+            CONF_MQTT_PREFIX: "ebusd",
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: xu_data["outdoor_model"],
+            CONF_INDOOR_MODEL: xu_data["indoor_model"],
+            CONF_CONTROLLER_FAMILY: CONTROLLER_FAMILY_VRC700,
+        }
+        entry_xu.options = {}
+        coord_xu = SaunierGeniaCoordinator(self.hass, entry_xu)
+        coord_xu._record_detected_outdoor_sw("0904")
+        self.assertTrue(coord_xu._is_hmu_flow_pressure_supported())
+        for msg_name, payload in xu_data["values"]["700"].items():
+            for circ in coord_xu._controller_state_targets:
+                coord_xu._canonical_names[(circ, msg_name.lower())] = msg_name
+                coord_xu._state[(circ, msg_name)] = payload
+        for msg_name, payload in xu_data["values"]["hmu"].items():
+            for circ in OUTDOOR_CIRCUITS:
+                coord_xu._canonical_names[(circ, msg_name.lower())] = msg_name
+                coord_xu._state[(circ, msg_name)] = payload
+        self.assertEqual(coord_xu.get_float(CIRCUIT_BASS3, "Z1RoomHumidity"), 32.0)
+        self.assertEqual(coord_xu.get_float(CIRCUIT_HMU, "FlowPressure"), 1.61)
+
+        # 2. @rama1981 beta.1 live dump with our 15.700.csv
+        r_path = os.path.join(
+            self.fixtures_dir,
+            "vaillant_vrc700_sw0110_vr70_2zone_rama1981_beta1.json",
+        )
+        with open(r_path, "r", encoding="utf-8") as fp:
+            r_data = json.load(fp)
+        entry_r = MagicMock()
+        entry_r.entry_id = r_data["entry_id"]
+        entry_r.data = {
+            CONF_MQTT_PREFIX: "ebusd",
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: r_data["outdoor_model"],
+            CONF_INDOOR_MODEL: r_data["indoor_model"],
+            CONF_CONTROLLER_FAMILY: CONTROLLER_FAMILY_VRC700,
+            CONF_HEATING_CIRCUITS: 2,
+        }
+        entry_r.options = {}
+        coord_r = SaunierGeniaCoordinator(self.hass, entry_r)
+        for msg_name, payload in r_data["values"]["700"].items():
+            for circ in coord_r._controller_state_targets:
+                coord_r._canonical_names[(circ, msg_name.lower())] = msg_name
+                coord_r._state[(circ, msg_name)] = payload
+        self.assertEqual(
+            coord_r.get_str(CIRCUIT_BASS3, "SystemOperatingState"), "heating"
+        )
+        self.assertEqual(coord_r.get_str(CIRCUIT_BASS3, "Z1Status"), "auto")
+        self.assertEqual(coord_r.get_float(CIRCUIT_BASS3, "Z1DayTemp"), 22.5)
+
 
 if __name__ == "__main__":
     unittest.main()

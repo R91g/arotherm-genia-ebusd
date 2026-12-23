@@ -1,0 +1,1147 @@
+{
+  "domain": "arotherm_genia_ebusd",
+  "entry_id": "fixture_vaillant_vrc700_sw0614_hmu00_sw0904_xuniverse",
+  "anonymized": true,
+  "source_issue": "https://github.com/R91g/arotherm-genia-ebusd/issues/29#issuecomment-7994499495",
+  "mqtt_prefix": "ebusd",
+  "manufacturer": "Vaillant",
+  "controller_family": "vrc700",
+  "is_ebus_operational": true,
+  "outdoor_model": "aroTHERM plus VWL 75/6 A 230V",
+  "indoor_model": "VWZ MEH 97/6",
+  "heating_circuits": 1,
+  "mixer_module": "none",
+  "has_vr70": false,
+  "has_migo_link": true,
+  "has_wireless_room_unit": false,
+  "active_outdoor_circuit": "hmu",
+  "active_controller_circuit": "700",
+  "device_versions": {
+    "outdoor_unit": {
+      "sw": "0904",
+      "hw": "5103",
+      "id": "HMU00"
+    },
+    "climate_controller": {
+      "sw": "0614",
+      "hw": "6903",
+      "id": "70000"
+    },
+    "hydraulic_interface": {
+      "sw": "0902",
+      "hw": "5103",
+      "id": "VWZIO"
+    },
+    "wireless_thermostat": {
+      "sw": "4041",
+      "hw": "5703",
+      "id": "NETX2"
+    }
+  },
+  "ebusd_info": [
+    "version: ebusd 26.1.26.1",
+    "address 03: master #11",
+    "address 08: slave #11, scanned \"MF=Vaillant;ID=HMU00;SW=0904;HW=5103\", loaded \"vaillant/08.hmu.HW5103.csv\"",
+    "address 10: master #2",
+    "address 15: slave #2, scanned \"MF=Vaillant;ID=70000;SW=0614;HW=6903\", loaded \"vaillant/15.700.csv\"",
+    "address 31: master #8, ebusd",
+    "address 36: slave #8, ebusd",
+    "address 71: master #9",
+    "address 76: slave #9, scanned \"MF=Vaillant;ID=VWZIO;SW=0902;HW=5103\", loaded \"vaillant/76.vwzio.csv\"",
+    "address f1: master #10",
+    "address f6: slave #10, scanned \"MF=Vaillant;ID=NETX2;SW=4041;HW=5703\", loaded \"vaillant/f6.netx2.csv\""
+  ],
+  "values": {
+    "global": {
+      "version": {
+        "value": "ebusd 26.1.26.1"
+      },
+      "symbol_rate": {
+        "value": 65
+      },
+      "arbitration_latency": {
+        "value": 0.1
+      },
+      "symbol_latency": {
+        "value": 50
+      },
+      "scan": {
+        "value": "finished"
+      },
+      "reconnects": {
+        "value": 0
+      },
+      "masters": {
+        "value": 5
+      },
+      "missing_csv_devices": {
+        "value": "OK",
+        "missing_count": 0,
+        "missing_devices": [],
+        "loaded_devices": null,
+        "total_scanned": 4
+      },
+      "signal": {
+        "value": true
+      },
+      "updatecheck": {
+        "value": ">-"
+      },
+      "running": {
+        "value": true
+      },
+      "uptime": {
+        "value": 56034
+      }
+    },
+    "broadcast": {
+      "CoolingStatus": {
+        "status": "off"
+      },
+      "Vdatetime": {
+        "time": "14:28:26",
+        "date": "23.12.2026"
+      },
+      "Outsidetemp": {
+        "temp": 5.879
+      },
+      "SystemStatus": {
+        "status": 0
+      }
+    },
+    "700": {
+      "HwcOpMode": {
+        "value": "auto"
+      },
+      "HwcTempDesired": {
+        "value": 46
+      },
+      "WaterPressure": {
+        "value": 1.6
+      },
+      "DisplayedOutsideTemp": {
+        "value": 5.93359
+      },
+      "OutsideTempAvg": {
+        "value": 2.73828
+      },
+      "MaxRoomHumidity": {
+        "value": 40
+      },
+      "RoomHumidity": {
+        "value": 32
+      },
+      "Z1RoomHumidity": {
+        "value": 32
+      },
+      "Z1OpMode": {
+        "value": "day"
+      },
+      "Z1RoomTemp": {
+        "value": 25.9375
+      },
+      "Z1OpModeCooling": {
+        "value": "auto"
+      },
+      "Hc1MinFlowTempDesired": {
+        "value": 28
+      },
+      "Currenterror": {
+        "error": null,
+        "error_1": null,
+        "error_2": null,
+        "error_3": null,
+        "error_4": null
+      },
+      "HwcHolidayEndPeriod": {
+        "value": "01.01.2015"
+      },
+      "HwcHolidayStartPeriod": {
+        "value": "01.01.2015"
+      },
+      "HwcStorageTemp": {
+        "value": 43.5
+      },
+      "YieldTotal": {
+        "value": 10861
+      },
+      "HwcStatus": {
+        "value": "auto"
+      },
+      "Z1Status": {
+        "value": "auto"
+      },
+      "SolarYieldTotal": {
+        "value": 0
+      },
+      "PrEnergySumHc": {
+        "value": 2724
+      },
+      "PrEnergySumHwc": {
+        "value": 1103
+      },
+      "Z1DayTemp": {
+        "value": 21
+      },
+      "Z1CoolingTemp": {
+        "value": 18
+      },
+      "Z1CoolingTempDesired": {
+        "value": 18
+      },
+      "Z1NightTemp": {
+        "value": 5
+      },
+      "Hc1CircuitType": {
+        "mctype": "mixer"
+      },
+      "Z1RoomZoneMapping": {
+        "value": "VRC700"
+      },
+      "Z1HolidayStartPeriod": {
+        "value": "01.01.2015"
+      },
+      "Z1HolidayEndPeriod": {
+        "value": "01.01.2015"
+      },
+      "Z1QuickVetoTemp": {
+        "value": 5.5
+      },
+      "Z1SFMode": {
+        "value": "auto"
+      },
+      "Z1ActualRoomTempDesired": {
+        "value": 21
+      },
+      "HwcSFMode": {
+        "value": "auto"
+      },
+      "Hc1Status": {
+        "value": 1
+      },
+      "Hc1MaxFlowTempDesired": {
+        "value": 38
+      },
+      "Hc1FlowTemp": {
+        "value": 28
+      },
+      "Hc1CoolingEnabled": {
+        "value": "on"
+      },
+      "Z1TimeSlotActive": {
+        "value": "no"
+      },
+      "Z1CoolingTimeSlotActive": {
+        "value": "no"
+      },
+      "ManualCooling": {
+        "value": 0
+      },
+      "SystemOperatingState": {
+        "value": "heating"
+      },
+      "HwcFlowTemp": {
+        "value": 0
+      },
+      "Hc1ActualFlowTempDesired": {
+        "value": 28
+      },
+      "CoolingReleaseStatus": {
+        "value": "on"
+      },
+      "Hc1PumpStatus": {
+        "value": 1
+      },
+      "HwcLegionellaDay": {
+        "day": "off"
+      },
+      "HwcLegionellaTime": {
+        "time": "13:00"
+      },
+      "HydraulicScheme": {
+        "value": 8
+      },
+      "HolidayTemp": {
+        "value": 15
+      },
+      "HolidayStartPeriod": {
+        "value": "01.01.2015"
+      },
+      "HolidayEndPeriod": {
+        "value": "01.01.2015"
+      },
+      "Hc1HeatCurve": {
+        "value": 0.15
+      },
+      "Hc1ExcessTemp": {
+        "value": 0
+      },
+      "Hc1SummerTempLimit": {
+        "value": 14
+      },
+      "CoolingFlowTempDesiredMin": {
+        "value": 17
+      },
+      "EmergencyFlowTempDesired": {
+        "value": 20
+      },
+      "Hc1AutoOffMode": {
+        "value": "night"
+      },
+      "Hc1RoomTempSwitchOn": {
+        "value": "off"
+      },
+      "HwcMaxFlowTempDesired": {
+        "value": 80
+      },
+      "CylinderChargeHyst": {
+        "value": 6
+      },
+      "CylinderChargeOffset": {
+        "value": 8
+      },
+      "MaxCylinderChargeTime": {
+        "value": 120
+      },
+      "HwcLockTime": {
+        "value": 120
+      },
+      "HwcParallelLoading": {
+        "value": "off"
+      },
+      "AdaptHeatCurve": {
+        "value": "no"
+      },
+      "BufferChargeOffset": {
+        "value": 10
+      },
+      "BivalencePointHc": {
+        "value": -15
+      },
+      "BivalencePointHwc": {
+        "value": -15
+      },
+      "AlternativePoint": {
+        "value": -21
+      },
+      "CoolingOutsideTempThreshold": {
+        "value": 21
+      },
+      "DewPointMonitoring": {
+        "value": "on"
+      },
+      "Hc1DewPointOffset": {
+        "value": 2
+      },
+      "OffsetOutsideTemp": {
+        "value": 0
+      },
+      "ContinuosHeating": {
+        "value": -10
+      },
+      "FrostOverRideTime": {
+        "value": 4
+      },
+      "MultiRelaySetting": {
+        "value": "circulation"
+      },
+      "MultiInputSetting": {
+        "value": "circulation"
+      },
+      "MaintenanceDue": {
+        "value": "no"
+      },
+      "MaintenanceDate": {
+        "value": "01.01.2015"
+      },
+      "Hc1MixerMovement": {
+        "value": 0
+      },
+      "Hc1HeatCurveAdaption": {
+        "value": 0
+      },
+      "PrEnergySumHcThisMonth": {
+        "value": 296
+      },
+      "PrEnergySumHcLastMonth": {
+        "value": 269
+      },
+      "PrEnergySumHwcThisMonth": {
+        "value": 63
+      },
+      "PrEnergySumHwcLastMonth": {
+        "value": 82
+      },
+      "Z1Timer_Monday": {
+        "0": "08:00",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1Timer_Tuesday": {
+        "0": "08:00",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1Timer_Wednesday": {
+        "0": "08:00",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1Timer_Thursday": {
+        "0": "08:00",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1Timer_Friday": {
+        "0": "08:00",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1Timer_Saturday": {
+        "0": "08:00",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1Timer_Sunday": {
+        "0": "08:00",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "HwcTimer_Monday": {
+        "0": "07:30",
+        "1": "19:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "HwcTimer_Tuesday": {
+        "0": "07:30",
+        "1": "19:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "HwcTimer_Wednesday": {
+        "0": "07:30",
+        "1": "19:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "HwcTimer_Thursday": {
+        "0": "07:30",
+        "1": "19:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "HwcTimer_Friday": {
+        "0": "07:30",
+        "1": "19:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "HwcTimer_Saturday": {
+        "0": "07:30",
+        "1": "19:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "GatewayLpcSignal": {
+        "value": "absent"
+      },
+      "HwcTimer_Sunday": {
+        "0": "07:30",
+        "1": "19:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1CoolingTimer_Monday": {
+        "0": "13:00",
+        "1": "18:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1CoolingTimer_Tuesday": {
+        "0": "09:00",
+        "1": "20:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1CoolingTimer_Wednesday": {
+        "0": "13:00",
+        "1": "18:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1CoolingTimer_Thursday": {
+        "0": "09:00",
+        "1": "20:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1CoolingTimer_Friday": {
+        "0": "13:00",
+        "1": "18:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1CoolingTimer_Saturday": {
+        "0": "09:00",
+        "1": "20:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "Z1CoolingTimer_Sunday": {
+        "0": "09:00",
+        "1": "20:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "CcTimer_Monday": {
+        "0": "-:-",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "CcTimer_Tuesday": {
+        "0": "-:-",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "CcTimer_Wednesday": {
+        "0": "-:-",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "CcTimer_Thursday": {
+        "0": "-:-",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "CcTimer_Friday": {
+        "0": "-:-",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "CcTimer_Saturday": {
+        "0": "-:-",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "CcTimer_Sunday": {
+        "0": "-:-",
+        "1": "-:-",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "NoiseReductionTimer_Monday": {
+        "0": "06:00",
+        "1": "22:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "NoiseReductionTimer_Tuesday": {
+        "0": "06:00",
+        "1": "22:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "NoiseReductionTimer_Wednesday": {
+        "0": "06:00",
+        "1": "22:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "NoiseReductionTimer_Thursday": {
+        "0": "06:00",
+        "1": "22:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "NoiseReductionTimer_Friday": {
+        "0": "06:00",
+        "1": "22:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "NoiseReductionTimer_Saturday": {
+        "0": "07:30",
+        "1": "23:30",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "NoiseReductionTimer_Sunday": {
+        "0": "07:30",
+        "1": "22:00",
+        "2": "-:-",
+        "3": "-:-",
+        "4": "-:-",
+        "5": "-:-"
+      },
+      "GlobalSystemOff": {
+        "value": "no"
+      },
+      "PrEnergySolarTotal": {
+        "energy": 0
+      },
+      "FM5Config": {
+        "value": 3
+      },
+      "Time": {
+        "value": "13:35:15"
+      },
+      "Date": {
+        "value": "23.12.2026"
+      },
+      "Z1HolidayTemp": {
+        "value": 15
+      }
+    },
+    "hmu": {
+      "CurrentConsumedPower": {
+        "value": 0.5
+      },
+      "CurrentYieldPower": {
+        "value": 2.3
+      },
+      "TotalEnergyUsage": {
+        "value": 3966
+      },
+      "YieldHc": {
+        "value": 8663
+      },
+      "YieldHwc": {
+        "value": 2227
+      },
+      "YieldCooling": {
+        "value": 0
+      },
+      "YieldHcDay": {
+        "value": 26.7
+      },
+      "YieldHwcDay": {
+        "value": 2.8
+      },
+      "YieldCoolDay": {
+        "value": 0
+      },
+      "YieldHcMonth": {
+        "value": 1001.4
+      },
+      "YieldHwcMonth": {
+        "value": 112.2
+      },
+      "YieldCoolingMonth": {
+        "value": 0
+      },
+      "CopHc": {
+        "value": 3.7
+      },
+      "CopHcMonth": {
+        "value": 3.6
+      },
+      "CopHwc": {
+        "value": 2.9
+      },
+      "CopHwcMonth": {
+        "value": 2.6
+      },
+      "CopCooling": {
+        "value": 5.5
+      },
+      "CopCoolingMonth": {
+        "value": 1
+      },
+      "Status01": {
+        "flow_temp": 28,
+        "return_temp": 25,
+        "outside_temp": null,
+        "hwc_temp": null,
+        "storage_temp": null,
+        "pumpstate": "on"
+      },
+      "Status07": {
+        "power": 0,
+        "dailyenvyield": 29.7,
+        "display_b0_heaterenabled": "on",
+        "display_b1": "off",
+        "display_b2_backupheater": "off",
+        "display_b3": "off",
+        "display_b4": "off",
+        "display_b5_noisereduction": "off",
+        "display_b6_dhwecomode": "on",
+        "display_b7": "on",
+        "heatermain_b0": "off",
+        "heatermain_b1_error": "off",
+        "heatermain_b2": "off",
+        "heatermain_b3_heating": "on",
+        "heatermain_b4_cooling": "off",
+        "heatermain_b5_pressureloss": "off",
+        "heatermain_b6": "off",
+        "heatermain_b7_warmwater": "off",
+        "pressure": 1.6,
+        "heaterbackup_b0": "off",
+        "heaterbackup_b1_error": "off",
+        "heaterbackup_b2": "off",
+        "heaterbackup_b3_heating": "off",
+        "heaterbackup_b4_cooling": "off",
+        "heaterbackup_b5_pressureloss": "off",
+        "heaterbackup_b6": "off",
+        "heaterbackup_b7_warmwater": "off"
+      },
+      "EnergyIntegral": {
+        "value": -43
+      },
+      "Currenterror": {
+        "error": null,
+        "error_1": null,
+        "error_2": null,
+        "error_3": null,
+        "error_4": null
+      },
+      "RunDataCompressorSpeed": {
+        "value": 29.995
+      },
+      "CurrentCompressorUtil": {
+        "value": 24.94
+      },
+      "RunDataAirInletTemp": {
+        "value": 4.19913
+      },
+      "RunDataBuildingCPumpPower": {
+        "value": 60
+      },
+      "RunStatsCompressorHours": {
+        "value": 4749
+      },
+      "RunStatsCompressorStarts": {
+        "value": 1079
+      },
+      "RunStatsHMUHours": {
+        "value": 10585
+      },
+      "RunStatsHcHours": {
+        "value": 4155
+      },
+      "RunStatsHwcHours": {
+        "value": 689
+      },
+      "RunStatsBuildingPumpHours": {
+        "value": 5481
+      },
+      "RunStatsBuildingCPumpStarts": {
+        "value": 2033
+      },
+      "RunStatsFan1Hours": {
+        "value": 4675
+      },
+      "RunStatsFan1Starts": {
+        "value": 2815
+      },
+      "RunStats4PortValveHours": {
+        "value": 461
+      },
+      "RunStats4PortValveSwitches": {
+        "value": 1846
+      },
+      "RunDataCompressorInletTemp": {
+        "value": 0.757576
+      },
+      "SetMode": {
+        "hcmode": "auto",
+        "flowtempdesired": 28,
+        "hwctempdesired": null,
+        "hwcflowtempdesired": null,
+        "disablehc": 0,
+        "disablehwctapping": 1,
+        "disablehwcload": 1,
+        "remotecontrolhcpump": 0,
+        "releasebackup": 0,
+        "releasecooling": 0
+      },
+      "StateCompressor": {
+        "flow_temp": 28.12,
+        "modulation": 25,
+        "mode_flags": 4,
+        "state_bytes": "09 00 00 00"
+      },
+      "RunDataCompressorOutletTemp": {
+        "value": 36.2136
+      },
+      "RunDataEEVOutletTemp": {
+        "value": 2.21053
+      },
+      "RunDataHighPressure": {
+        "value": 9.63126
+      },
+      "RunDataFan1Speed": {
+        "value": 560.952
+      },
+      "RunDataEEVPositionAbs": {
+        "value": 89
+      },
+      "CompressorBlocktime": {
+        "value": 0
+      },
+      "FlowPressure": {
+        "value": 1.61
+      },
+      "PrEnergyElectricHc": {
+        "energy": 2645450
+      },
+      "RunDataFlowRate": {
+        "value": 900
+      },
+      "RunDataFourWayValve": {
+        "value": "off"
+      },
+      "RunDataFan2Speed": {
+        "value": 0
+      },
+      "RunDataCondensationTemp": {
+        "value": 29.3992
+      },
+      "RunDataEvaporationTemp": {
+        "value": 0.890839
+      },
+      "RunDataSuperheatTarget": {
+        "value": 0
+      },
+      "RunDataSuperheat": {
+        "value": -0.133263
+      },
+      "SubcoolingTemp": {
+        "value": 4.39923
+      },
+      "RunDataSubcoolingTarget": {
+        "value": 4.5
+      },
+      "HMUStatusCode": {
+        "status": "heat_compressor_active"
+      },
+      "PowerStatus": {
+        "status": "heating",
+        "power": 504.768,
+        "fuel_power": 0
+      },
+      "RunDataElectricPowerConsumption": {
+        "power": 505.886
+      },
+      "CompressorSilentOperationLevel": {
+        "value": 60
+      },
+      "HwcOperatingMode": {
+        "value": "eco"
+      },
+      "RunDataFlowTemp": {
+        "value": 28.06
+      },
+      "RunDataReturnTemp": {
+        "value": 25.4885
+      },
+      "RunDataFlowTempDesired": {
+        "value": 28
+      },
+      "RunDataHeatOutput": {
+        "value": 2788.35
+      },
+      "RunDataEnergyIntegral": {
+        "value": -86
+      },
+      "RunDataCondensateTemp": {
+        "value": 25
+      },
+      "RunStatsCoolingHours": {
+        "value": 359
+      },
+      "RunDataHighPressureSwitch": {
+        "value": "yes"
+      },
+      "RunStatsFan2Hours": {
+        "value": 0
+      },
+      "RunStatsFan2Starts": {
+        "value": 0
+      },
+      "RunStatsCondensateTrayHeaterHours": {
+        "value": 258
+      },
+      "RunStatsCondensateTrayHeaterSwitches": {
+        "value": 1278
+      },
+      "CompressorHours": {
+        "value": 4749
+      },
+      "StatusCirPump": {
+        "value": "off"
+      },
+      "CompressorStarts": {
+        "value": 1079
+      },
+      "CompressorHc": {
+        "runtime": 225749,
+        "cycles": 496
+      },
+      "CompressorHwc": {
+        "runtime": 40164,
+        "cycles": 443
+      },
+      "CompressorCool": {
+        "runtime": 19051,
+        "cycles": 138
+      },
+      "PrEnergyElectricHwc": {
+        "energy": 1094870
+      },
+      "PrEnergyElectricCool": {
+        "energy": 225931
+      },
+      "PrEnergyThermalHc": {
+        "energy": 10026300
+      },
+      "PrEnergyThermalHwc": {
+        "energy": 3266720
+      },
+      "PrEnergyThermalCool": {
+        "energy": 1262120
+      },
+      "PrEnergyEnvYieldHc": {
+        "energy": 8663840
+      },
+      "PrEnergyEnvYieldHwc": {
+        "energy": 2227300
+      },
+      "PrEnergyEnvYieldCool": {
+        "energy": 0
+      },
+      "Currentstatus": {
+        "status": 104,
+        "status_1": null,
+        "status_2": null,
+        "status_3": null,
+        "status_4": null
+      },
+      "RunDataReqOpMode": {
+        "status": 1
+      },
+      "RunDataCurOpMode": {
+        "status": "heating"
+      },
+      "RunDataInverterCurrentLimit": {
+        "value": 14.4
+      },
+      "RunDataBuildingCircuitFlow": {
+        "value": 903.243
+      },
+      "RunDataWaterPressure": {
+        "value": 1.6565
+      },
+      "PrEnergyFuelHc": {
+        "energy": 0
+      },
+      "PrEnergyFuelHwc": {
+        "energy": 0
+      },
+      "RunDataNoiseReductionDemand": {
+        "value": "no"
+      },
+      "RunStatsCompressorSafetyRelaySwitches": {
+        "value": 479
+      },
+      "RunStatsCrankCaseHeaterHours": {
+        "value": 9
+      },
+      "RunStatsCrankCaseHeaterSwitches": {
+        "value": 13
+      },
+      "RunStatsCompressorSafetyRelayHours": {
+        "value": 6756
+      },
+      "LpcPowerLimit": {
+        "value": null
+      },
+      "LpcNominalPowerRange": {
+        "min_power": 500,
+        "max_power": 3300
+      }
+    },
+    "vwzio": {
+      "Status01": {
+        "flow_temp": 29,
+        "return_temp": null,
+        "outside_temp": 5.879,
+        "hwc_temp": null,
+        "storage_temp": 43.5,
+        "pumpstate": "off"
+      },
+      "SecondaryCircuitStatus": {
+        "pump_mode": 0,
+        "valve_mode": 1,
+        "storage_temp": 43.88,
+        "sg_ready_status": "normal",
+        "buffer_temp": 29.25,
+        "pressure": 1.6
+      },
+      "SetMode": {
+        "hcmode": "auto",
+        "flowtempdesired": 0,
+        "hwctempdesired": null,
+        "hwcflowtempdesired": null,
+        "flags": "ff 01"
+      },
+      "Currenterror": {
+        "error": null,
+        "error_1": null,
+        "error_2": null,
+        "error_3": null,
+        "error_4": null
+      },
+      "PowerStatus": {
+        "status": "standby",
+        "power": 3,
+        "fuel_power": 0
+      },
+      "RunStatsAuxHeaterSwitches": {
+        "value": 7
+      },
+      "RunStatsHwcValveSwitches": {
+        "value": 2054
+      },
+      "RunDataHeaterFlowTemp": {
+        "value": 29.2529
+      },
+      "RunStatsHeaterEnergy": {
+        "value": 84
+      },
+      "RunStatsHeaterHc": {
+        "runtime": 17,
+        "cycles": 5
+      },
+      "RunStatsHeaterHwc": {
+        "runtime": 130,
+        "cycles": 2
+      },
+      "PrEnergyElectricHc": {
+        "energy": 73867.8
+      },
+      "PrEnergyElectricHwc": {
+        "energy": 11000
+      },
+      "PrEnergyThermalHc": {
+        "energy": 73867.8
+      },
+      "PrEnergyThermalHwc": {
+        "energy": 11000
+      },
+      "RunDataBackupHeaterPower": {
+        "value": 0
+      },
+      "RunDataFaultList": {
+        "code1": null,
+        "code2": null,
+        "code3": null,
+        "code4": null,
+        "code5": null
+      },
+      "RunDataReqOpMode": {
+        "status": 0
+      },
+      "RunDataCurOpMode": {
+        "status": 0
+      },
+      "RunDataFlowOutdoor": {
+        "value": 905
+      },
+      "RunStatsBackupHeaterHours": {
+        "value": 2
+      },
+      "RunDataBackupHeaterMaxPower": {
+        "value": 6
+      },
+      "LpcPowerLimit": {
+        "value": null
+      },
+      "LpcNominalPowerRange": {
+        "min_power": 690,
+        "max_power": 5390
+      }
+    }
+  }
+}

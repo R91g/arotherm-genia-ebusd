@@ -14,9 +14,9 @@ r;u,,,SensorData2,VR 71 temperature sensors S8-S12 and Sx,,,b523,07,s8,,D2C,,°C
 # 2. MIXER CIRCUITS (MC1/MC2/MC3) AND RELAY OUTPUTS (CONTROLLER -> 26)
 # ==============================================================================
 uw,,,SetActorState,relay and actor states from controller,,,b523,05,r1,,UCH,0=off;20=on,,,r2,,UCH,0=off;20=on,,,r3,,UCH,0=off;20=on,,,r4,,UCH,0=off;20=on,,,r5,,UCH,0=off;20=on,,,r6,,UCH,0=off;20=on,,,r7,,UCH,0=off;20=on,,,r8,,UCH,0=off;20=on,,,r9,,UCH,0=off;20=on,,,r10,,UCH,0=off;20=on,,,r11,,UCH,0=off;20=on,,,r12,,UCH,0=off;20=on,,,rx,,HEX:2,,,
-uw,,,Mc1Operation,mixer circuit 1 operation,,,b523,0200,status,,UCH,0=off;1=on,,,flowtempdesired,,D1C,,°C,desired flow temperature,pump,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
-uw,,,Mc2Operation,mixer circuit 2 operation,,,b523,0201,status,,UCH,0=off;1=on,,,flowtempdesired,,D1C,,°C,desired flow temperature,pump,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
-uw,,,Mc3Operation,mixer circuit 3 operation,,,b523,0202,status,,UCH,0=off;1=on,,,flowtempdesired,,D1C,,°C,desired flow temperature,pump,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
+uw,,,Mc1Operation,mixer circuit 1 operation,,,b523,0200,pump,,UCH,0=off;1=on;2=cooling;4=keep_operable,,,flowtempdesired,,D1C,,°C,desired flow temperature,status,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
+uw,,,Mc2Operation,mixer circuit 2 operation,,,b523,0201,pump,,UCH,0=off;1=on;2=cooling;4=keep_operable,,,flowtempdesired,,D1C,,°C,desired flow temperature,status,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
+uw,,,Mc3Operation,mixer circuit 3 operation,,,b523,0202,pump,,UCH,0=off;1=on;2=cooling;4=keep_operable,,,flowtempdesired,,D1C,,°C,desired flow temperature,status,s,UCH,0=off;1=on,,,mixer,s,SCH,,%,mixer position
 
 # ==============================================================================
 # 3. DIAGNOSTICS AND ERROR LOGGING
