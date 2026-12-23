@@ -503,8 +503,13 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
             if cmd == "find Hc3CircuitType":
                 return ["700 Hc3CircuitType = inactive"]
             if cmd == "find -f HwcSFMode":
+                # Real ebusd omits write-only ('w') definitions unless -w is passed
                 return [
-                    "r;u,700,HwcSFMode,hwc SF mode,,15,b524,020001000d00,...",
+                    "u,700,HwcSFMode,hwc SF mode,,15,b524,020001000d00,...",
+                    "r,700,HwcSFMode,hwc SF mode,,15,b524,020001000d00,...",
+                ]
+            if cmd == "find -w -f HwcSFMode":
+                return [
                     f"w,700,HwcSFMode,hwc SF mode,,15,b524,{hwc_write_id},...",
                 ]
             return []
@@ -512,6 +517,7 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
         devices = [{"address": "15", "id": "70000", "csv": "vaillant/15.700.csv"}]
         with patch.object(coord, "_async_read_tcp_block", side_effect=_fake_read):
             await coord._async_verify_csvs_via_tcp(reader, writer, devices)
+            self.assertIn("find -w -f HwcSFMode", sent_cmds)
             self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
             self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z1DayTemp"), 22.0)
 

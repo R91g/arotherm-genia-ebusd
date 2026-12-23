@@ -5638,8 +5638,11 @@ class SaunierGeniaCoordinator:
                 return None
             return resp[0]
 
-        async def _tcp_find_defs(msg_name: str) -> tuple[list[str], bool]:
-            writer.write(f"find -f {msg_name}\n".encode("ascii"))
+        async def _tcp_find_defs(
+            msg_name: str, *, write_only: bool = False
+        ) -> tuple[list[str], bool]:
+            cmd = f"find -w -f {msg_name}\n" if write_only else f"find -f {msg_name}\n"
+            writer.write(cmd.encode("ascii"))
             await writer.drain()
             resp = await self._async_read_tcp_block(reader, timeout=2.0)
             missing = any(self._is_missing_element_err(line) for line in resp)
@@ -5717,7 +5720,7 @@ class SaunierGeniaCoordinator:
                     sig_msg,
                     expected_hex,
                 ) in self._controller_profile.tcp_required_write_signatures:
-                    defs, missing_sig = await _tcp_find_defs(sig_msg)
+                    defs, missing_sig = await _tcp_find_defs(sig_msg, write_only=True)
                     marker = f"{sig_msg.lower()}_write_sig"
                     has_expected_write = any(
                         parts[0].strip().lower().startswith("w")
@@ -6085,7 +6088,11 @@ class SaunierGeniaCoordinator:
             return list(lines)
         sanitized: list[str] = []
         for line in lines:
-            clean = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "**REDACTED_IP**", line)
+            clean = (
+                line
+                if line.lstrip().lower().startswith("version:")
+                else re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "**REDACTED_IP**", line)
+            )
             clean = re.sub(
                 r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b",
                 "**REDACTED_MAC**",

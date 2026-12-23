@@ -1006,7 +1006,7 @@ class TestDiagnosticServices(unittest.TestCase):
             "serial_number": "21244100100353470001001234",
         }
         sample_info = (
-            "version: ebusd 25.1\n"
+            "version: ebusd 26.1.26.1\n"
             "device: enh:192.168.1.45:9999, enhanced 1.0\n"
             'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0502;HW=5103", loaded "vaillant/08.hmux0.csv"\n'
             "serial: 21244100100353470001001234\n"
@@ -1031,6 +1031,7 @@ class TestDiagnosticServices(unittest.TestCase):
         )
         self.assertIn("ebusd_info", result)
         joined = "\n".join(result["ebusd_info"])
+        self.assertIn("version: ebusd 26.1.26.1", joined)
         self.assertIn("enh:**REDACTED_IP**:9999", joined)
         self.assertIn("**REDACTED_SERIAL**", joined)
         self.assertNotIn("192.168.1.45", joined)
