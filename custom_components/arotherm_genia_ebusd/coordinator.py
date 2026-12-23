@@ -124,6 +124,7 @@ from .const import (
     FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
     FALLBACK_SLOW_VWZIO_MESSAGES,
     HEATING_VETO_SFMODE_FRESHNESS_SECONDS,
+    HMU_COMPRESSOR_MODE_STATS_MIN_SW,
     HMU_DEFERRED_B516_MESSAGES,
     HMU_EXCLUSIVE_MESSAGES,
     HMU_FLOW_PRESSURE_MIN_SW,
@@ -204,8 +205,8 @@ _EARLY_CANCEL_LIVE_FRESHNESS_SECONDS = 30.0
 _EARLY_CANCEL_MAX_RETRIES = 6
 _EARLY_CANCEL_RETRY_DELAY_SECONDS = 30.0
 
-_HMU_SW902_MESSAGES: frozenset[str] = frozenset(
-    {"FlowPressure", "CompressorHc", "CompressorHwc", "CompressorCool"}
+_HMU_SW902_COMPRESSOR_MESSAGES: frozenset[str] = frozenset(
+    {"CompressorHc", "CompressorHwc", "CompressorCool"}
 )
 
 _OUTDOOR_B516_ENERGY_MESSAGES_LOWER: frozenset[str] = frozenset(
@@ -4480,26 +4481,43 @@ class SaunierGeniaCoordinator:
                 ent_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
             return
 
-    def _is_hmu_flow_pressure_supported(self) -> bool:
-        """Return True unless outdoor SW is confirmed below 0902 ([id_sw>=902])."""
+    def _is_outdoor_sw_at_least(self, min_sw: int) -> bool:
+        """Return True unless outdoor SW is confirmed numerically below min_sw."""
         if self._detected_outdoor_sw is None:
             return True
         sw_str = self._detected_outdoor_sw.strip()
         if not sw_str.isdigit():
             return True
-        return int(sw_str) >= HMU_FLOW_PRESSURE_MIN_SW
+        return int(sw_str) >= min_sw
+
+    def _is_hmu_flow_pressure_supported(self) -> bool:
+        """Return True unless outdoor SW is confirmed below 0903 ([id_sw>=903])."""
+        return self._is_outdoor_sw_at_least(HMU_FLOW_PRESSURE_MIN_SW)
+
+    def _is_hmu_compressor_mode_stats_supported(self) -> bool:
+        """Return True unless outdoor SW is confirmed below 0902 ([id_sw>=902])."""
+        return self._is_outdoor_sw_at_least(HMU_COMPRESSOR_MODE_STATS_MIN_SW)
+
+    def _is_hmu_message_supported_for_sw(self, message: str) -> bool:
+        """Return False when message is gated by an HMU SW threshold higher than detected SW."""
+        if message == "FlowPressure":
+            return self._is_hmu_flow_pressure_supported()
+        if message in _HMU_SW902_COMPRESSOR_MESSAGES:
+            return self._is_hmu_compressor_mode_stats_supported()
+        return True
 
     def _record_detected_outdoor_sw(self, sw_ver: str | None) -> None:
-        """Record confirmed outdoor SW version and drop SW>=902 registers if SW < 902."""
+        """Record confirmed outdoor SW version and drop SW-gated registers unsupported by it."""
         if not sw_ver or not sw_ver.strip():
             return
         self._detected_outdoor_sw = sw_ver.strip()
-        if not self._is_hmu_flow_pressure_supported():
-            self._pending_hydration = [
-                (c, m)
-                for (c, m) in self._pending_hydration
-                if not (c in OUTDOOR_CIRCUITS and m in _HMU_SW902_MESSAGES)
-            ]
+        self._pending_hydration = [
+            (c, m)
+            for (c, m) in self._pending_hydration
+            if not (
+                c in OUTDOOR_CIRCUITS and not self._is_hmu_message_supported_for_sw(m)
+            )
+        ]
 
     @callback
     def _async_enqueue_missing_hmu_b516_hydration(self) -> None:
@@ -4628,8 +4646,7 @@ class SaunierGeniaCoordinator:
                 and not (c == CIRCUIT_HMUX0 and m == "PrEnergyElectricHc")
                 and not (
                     c in OUTDOOR_CIRCUITS
-                    and m in _HMU_SW902_MESSAGES
-                    and not self._is_hmu_flow_pressure_supported()
+                    and not self._is_hmu_message_supported_for_sw(m)
                 )
             ]
             # 2. Find missing HMU specific messages
@@ -4641,10 +4658,7 @@ class SaunierGeniaCoordinator:
                 and not (
                     m == "PrEnergyElectricHc" and self._outdoor_b516_energy_unsupported
                 )
-                and (
-                    m not in _HMU_SW902_MESSAGES
-                    or self._is_hmu_flow_pressure_supported()
-                )
+                and self._is_hmu_message_supported_for_sw(m)
             ]
             if missing_hmu:
                 has_b516_probe = (
@@ -4752,10 +4766,7 @@ class SaunierGeniaCoordinator:
                     and self._outdoor_b516_energy_unsupported
                 ):
                     continue
-                if (
-                    message in _HMU_SW902_MESSAGES
-                    and not self._is_hmu_flow_pressure_supported()
-                ):
+                if not self._is_hmu_message_supported_for_sw(message):
                     continue
                 if (
                     not self.has_message(circuit, message)
@@ -4918,8 +4929,7 @@ class SaunierGeniaCoordinator:
                     continue
                 if (
                     circuit in OUTDOOR_CIRCUITS
-                    and message in _HMU_SW902_MESSAGES
-                    and not self._is_hmu_flow_pressure_supported()
+                    and not self._is_hmu_message_supported_for_sw(message)
                 ):
                     continue
                 await self.async_request_get(circuit, message)
@@ -5158,7 +5168,7 @@ class SaunierGeniaCoordinator:
                         (CIRCUIT_HMU, "CompressorStarts"),
                     ]
                 )
-            if self._is_hmu_flow_pressure_supported():
+            if self._is_hmu_compressor_mode_stats_supported():
                 slow_outdoor.extend(
                     [
                         (CIRCUIT_HMU, "CompressorHc"),

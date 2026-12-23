@@ -1804,7 +1804,11 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         value_fn=_get_thermal_hc_wh,
         native_unit_of_measurement=UnitOfEnergy.WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
-        state_class=SensorStateClass.TOTAL_INCREASING,
+        # Net cumulative heating thermal energy: Vaillant HMU00 subtracts defrost heat
+        # extracted from the heating circuit (-80..-584 Wh per defrost), so the register
+        # can dip slightly without resetting to 0. SensorStateClass.TOTAL avoids false
+        # "not strictly increasing" Recorder warnings while keeping full LTS/Energy support.
+        state_class=SensorStateClass.TOTAL,
         suggested_display_precision=1,
     ),
     SaunierGeniaSensorEntityDescription(

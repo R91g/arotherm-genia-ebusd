@@ -2082,10 +2082,10 @@ class TestCoordinatorLogic(unittest.TestCase):
         mock_task.done.return_value = False
         coord._hydration_task = mock_task
 
-        # Late detection occurs via scan.08 packet
+        # Late detection occurs via scan.08 packet (SW=0904 supports all HW5103 registers incl. FlowPressure)
         msg = MagicMock()
         msg.topic = "ebusd/scan.08"
-        msg.payload = '{"MF": "Vaillant", "ID": "HMU00", "SW": "0902", "HW": "5103"}'
+        msg.payload = '{"MF": "Vaillant", "ID": "HMU00", "SW": "0904", "HW": "5103"}'
         coord._async_on_mqtt_message(msg)
 
         self.assertEqual(coord.active_outdoor_circuit, CIRCUIT_HMU)
@@ -6805,8 +6805,8 @@ class TestCoordinatorLogic(unittest.TestCase):
 
         asyncio.run(_run())
 
-    def test_flow_pressure_skipped_when_hmu_sw_below_902(self) -> None:
-        """Verify FlowPressure is skipped in hydration and poll when HMU SW < 0902."""
+    def test_flow_pressure_skipped_when_hmu_sw_below_903(self) -> None:
+        """Verify FlowPressure is skipped when HMU SW < 0903 while CompressorHc stays >= 0902."""
         hass = MagicMock()
         hass.async_create_background_task.side_effect = lambda coro, name=None: (
             coro.close()
@@ -6824,6 +6824,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         coord_legacy._pending_hydration = [
             (CIRCUIT_HMUX0, "RunDataFlowTemp"),
             (CIRCUIT_HMU, "FlowPressure"),
+            (CIRCUIT_HMU, "CompressorHc"),
         ]
         mock_task = MagicMock()
         mock_task.done.return_value = False
@@ -6837,6 +6838,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
         self.assertEqual(coord_legacy.active_outdoor_circuit, CIRCUIT_HMU)
         self.assertNotIn((CIRCUIT_HMU, "FlowPressure"), coord_legacy._pending_hydration)
+        self.assertNotIn((CIRCUIT_HMU, "CompressorHc"), coord_legacy._pending_hydration)
         self.assertIn((CIRCUIT_HMU, "YieldHc"), coord_legacy._pending_hydration)
 
         # 2. Initial hydration with SW=0804 skips FlowPressure
@@ -6859,7 +6861,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             self.assertNotIn((CIRCUIT_HMU, "FlowPressure"), poll_queue)
             self.assertIn((CIRCUIT_HMU, "YieldHc"), poll_queue)
 
-        # 4. Updating SW to 0902 enables FlowPressure in hydration and poll
+        # 4. SW=0902 (rama1981 real hardware) still skips FlowPressure, but enables CompressorHc
         coord_legacy._async_on_mqtt_message(
             MagicMock(
                 topic="ebusd/scan.08",
@@ -6868,17 +6870,45 @@ class TestCoordinatorLogic(unittest.TestCase):
         )
         with patch.object(coord_legacy, "_async_run_hydration_queue") as mock_run_902:
             coord_legacy._async_start_initial_hydration(datetime.now())
-            self.assertIn((CIRCUIT_HMU, "FlowPressure"), mock_run_902.call_args[0][0])
+            self.assertNotIn(
+                (CIRCUIT_HMU, "FlowPressure"), mock_run_902.call_args[0][0]
+            )
+            self.assertIn((CIRCUIT_HMU, "CompressorHc"), mock_run_902.call_args[0][0])
 
         with patch.object(
             coord_legacy, "_async_force_poll_queue", return_value=None
         ) as mock_poll_902:
             asyncio.run(coord_legacy._async_run_fallback_poll(datetime.now()))
-            self.assertIn((CIRCUIT_HMU, "FlowPressure"), mock_poll_902.call_args[0][0])
+            self.assertNotIn(
+                (CIRCUIT_HMU, "FlowPressure"), mock_poll_902.call_args[0][0]
+            )
 
-        # 5. _async_run_hydration_queue skips pre-queued FlowPressure when SW < 902
+        with patch.object(
+            coord_legacy, "_async_force_poll_queue", return_value=None
+        ) as mock_slow_902:
+            asyncio.run(coord_legacy._async_run_fallback_slow_poll(datetime.now()))
+            self.assertIn((CIRCUIT_HMU, "CompressorHc"), mock_slow_902.call_args[0][0])
+
+        # 5. Updating SW to 0904 (xUniverse real hardware) enables FlowPressure in hydration and poll
+        coord_legacy._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/scan.08",
+                payload='{"MF": "Vaillant", "ID": "HMU00", "SW": "0904", "HW": "5103"}',
+            )
+        )
+        with patch.object(coord_legacy, "_async_run_hydration_queue") as mock_run_904:
+            coord_legacy._async_start_initial_hydration(datetime.now())
+            self.assertIn((CIRCUIT_HMU, "FlowPressure"), mock_run_904.call_args[0][0])
+
+        with patch.object(
+            coord_legacy, "_async_force_poll_queue", return_value=None
+        ) as mock_poll_904:
+            asyncio.run(coord_legacy._async_run_fallback_poll(datetime.now()))
+            self.assertIn((CIRCUIT_HMU, "FlowPressure"), mock_poll_904.call_args[0][0])
+
+        # 6. _async_run_hydration_queue skips pre-queued FlowPressure when SW=0902 (< 903)
         coord_queue = SaunierGeniaCoordinator(hass, entry)
-        coord_queue._record_detected_outdoor_sw("0804")
+        coord_queue._record_detected_outdoor_sw("0902")
         requested: list[tuple[str, str]] = []
 
         async def _capture_get(circuit: str, message: str) -> None:
@@ -6897,6 +6927,17 @@ class TestCoordinatorLogic(unittest.TestCase):
                 )
             )
         self.assertEqual(requested, [(CIRCUIT_HMU, "YieldHc")])
+
+    def test_energy_thermal_hc_uses_total_state_class_for_defrost_dips(self) -> None:
+        """energy_thermal_hc uses TOTAL so HMU defrost energy dips do not trigger Recorder warnings."""
+        from homeassistant.components.sensor import (
+            SensorDeviceClass,
+            SensorStateClass,
+        )
+
+        desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == "energy_thermal_hc")
+        self.assertEqual(desc.state_class, SensorStateClass.TOTAL)
+        self.assertEqual(desc.device_class, SensorDeviceClass.ENERGY)
 
     def test_flow_pressure_skipped_when_tcp_info_reports_sw_below_902(self) -> None:
         """Verify TCP info SW<902 on address 08 also gates FlowPressure polling."""
