@@ -755,6 +755,9 @@
       },
       "vr71_mc3_pump": {
         "name": "VR 71 Mischerkreis 3 Pumpe"
+      },
+      "hwc_enabled": {
+        "name": "Warmwasserspeicher aktiviert"
       }
     },
     "sensor": {
@@ -799,7 +802,6 @@
           "frequency_converter_fault_overheating": "Inverter: Überhitzungsfehler (S.282)",
           "deicing_time_too_long": "Abtauzeit überschritten (S.283)",
           "deicing_flow_temp_too_low": "Vorlauftemperatur beim Abtauen zu niedrig (S.284)",
-          "compressor_outlet_temp_too_high": "Verdichterauslass-Temperatur zu hoch (S.285)",
           "hot_gas_temp_switch_open": "Heißgas-Thermoschalter offen (S.286)",
           "fan1_wind": "Hohe Windlast an Lüfter 1 (S.287)",
           "fan2_wind": "Hohe Windlast an Lüfter 2 (S.288)",
@@ -817,7 +819,15 @@
           "deicing": "Abtauung aktiv (S.516)",
           "frequency_converter_fault": "Fehler Frequenzumrichter (S.575)",
           "connection_fault_frequency_converter": "Kommunikationsfehler Frequenzumrichter (S.581)",
-          "four_port_valve_position_fault": "Fehler 4-Wege-Umschaltventil (S.590)"
+          "four_port_valve_position_fault": "Fehler 4-Wege-Umschaltventil (S.590)",
+          "utility_supply_lockout": "S.173: EVU-Sperre aktiv",
+          "external_power_limitation_active": "S.176: Externe Leistungsbegrenzung aktiv (§14a / LPC)",
+          "actuator_test_active": "S.203: Aktorentest aktiv",
+          "system_controller_connection_lost": "S.212: Verbindung zum Systemregler unterbrochen",
+          "building_circuit_flow_temp_too_low": "S.273: Vorlauftemperatur Gebäudekreis zu niedrig",
+          "building_circuit_lockout_contact_open": "S.276: Sperrkontakt Gebäudekreis offen",
+          "compressor_outlet_temp_too_low": "S.285: Kompressoraustrittstemperatur zu niedrig",
+          "compressor_start_delay_active": "S.290: Kompressor-Startverzögerung aktiv"
         }
       },
       "hmu_current_error": {
@@ -1623,6 +1633,27 @@
       },
       "vr71_current_error": {
         "name": "VR 71 Aktiver Fehler"
+      },
+      "superheat_target": {
+        "name": "Soll-Überhitzung"
+      },
+      "subcooling_target": {
+        "name": "Soll-Unterkühlung"
+      },
+      "inverter_current_limit": {
+        "name": "Wechselrichter-Strombegrenzung"
+      },
+      "stats_crank_case_heater_hours": {
+        "name": "Kurbelwannenheizung Betriebsstunden"
+      },
+      "stats_crank_case_heater_switches": {
+        "name": "Kurbelwannenheizung Schaltspiele"
+      },
+      "stats_compressor_safety_relay_hours": {
+        "name": "Kompressor-Sicherheitsrelais Betriebsstunden"
+      },
+      "stats_compressor_safety_relay_switches": {
+        "name": "Kompressor-Sicherheitsrelais Schaltspiele"
       }
     },
     "button": {

@@ -129,6 +129,7 @@ from .const import (
     HMU_EXCLUSIVE_MESSAGES,
     HMU_FLOW_PRESSURE_MIN_SW,
     HMU_HW5103_HYDRATION_MESSAGES,
+    HMU_OUTDOOR_WIRE_MESSAGE_MAP,
     HMUX0_CUSTOM_SIGNATURE_MESSAGES,
     HMUX0_EXCLUSIVE_MESSAGES,
     HMUX0_ONLY_SENSOR_UNIQUE_ID_SUFFIXES,
@@ -155,7 +156,6 @@ from .const import (
     MIXER_MODULE_VR71,
     OPTIONAL_ENERGY_POLL_INTERVAL_SECONDS,
     OPTIONAL_HMUX0_EXCLUSIVE_MESSAGES,
-    OPTIONAL_OUTDOOR_LIVE_MESSAGES,
     OUTDOOR_B516_ENERGY_MESSAGES,
     OUTDOOR_CIRCUITS,
     PASSIVE_AUTO_ENABLE_UID_SUFFIXES,
@@ -3988,6 +3988,8 @@ class SaunierGeniaCoordinator:
         target_circuit = validate_ebus_identifier(
             "circuit", self.resolve_circuit(circuit)
         )
+        if target_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
+            message = HMU_OUTDOOR_WIRE_MESSAGE_MAP.get(message, message)
         msg_lower = message.lower()
         if msg_lower in EXTERNAL_SWEEP_CANARY_MESSAGES:
             now_mono = time.monotonic()
@@ -5246,7 +5248,6 @@ class SaunierGeniaCoordinator:
             return (
                 message in HMUX0_EXCLUSIVE_MESSAGES
                 or message in OPTIONAL_HMUX0_EXCLUSIVE_MESSAGES
-                or message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
             )
         return message in HMU_EXCLUSIVE_MESSAGES
 
@@ -5344,18 +5345,10 @@ class SaunierGeniaCoordinator:
                 self._async_run_optional_live_poll,
                 timedelta(seconds=interval),
             )
-        is_unsupported_hmux0_msg = (
-            circuit in OUTDOOR_CIRCUITS
-            and (
-                message in HMUX0_EXCLUSIVE_MESSAGES
-                or message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
-            )
-            and self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
-        )
         if (
             self._initial_hydration_started
             and not self._unloaded
-            and not is_unsupported_hmux0_msg
+            and not self._is_unsupported_optional_outdoor_message(circuit, message)
             and not self._is_unsupported_optional_controller_message(circuit, message)
             and not self.has_message(circuit, message)
             and self.is_ebus_operational
@@ -5399,14 +5392,7 @@ class SaunierGeniaCoordinator:
         for circuit, message in self._optional_live_poll_counts:
             if self._is_unsupported_optional_controller_message(circuit, message):
                 continue
-            if (
-                circuit in OUTDOOR_CIRCUITS
-                and (
-                    message in HMUX0_EXCLUSIVE_MESSAGES
-                    or message in OPTIONAL_OUTDOOR_LIVE_MESSAGES
-                )
-                and self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
-            ):
+            if self._is_unsupported_optional_outdoor_message(circuit, message):
                 continue
             last_ts = self.get_live_message_timestamp(circuit, message)
             if last_ts is None or (now - last_ts) >= (interval * 0.85):

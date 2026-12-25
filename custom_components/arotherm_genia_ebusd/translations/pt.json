@@ -755,6 +755,9 @@
       },
       "vr71_mc3_pump": {
         "name": "Bomba circuladora VR 71 MC3"
+      },
+      "hwc_enabled": {
+        "name": "Acumulador AQS ativado"
       }
     },
     "sensor": {
@@ -799,7 +802,6 @@
           "frequency_converter_fault_overheating": "Sobreaquecimento do inversor (S.282)",
           "deicing_time_too_long": "Tempo de descongelação excedido (S.283)",
           "deicing_flow_temp_too_low": "Temperatura de ida demasiado baixa durante a descongelação (S.284)",
-          "compressor_outlet_temp_too_high": "Temperatura de descarga do compressor demasiado elevada (S.285)",
           "hot_gas_temp_switch_open": "Termóstato de gás quente aberto (S.286)",
           "fan1_wind": "Carga elevada de vento no ventilador 1 (S.287)",
           "fan2_wind": "Carga elevada de vento no ventilador 2 (S.288)",
@@ -817,7 +819,15 @@
           "deicing": "Descongelação ativa (S.516)",
           "frequency_converter_fault": "Avaria no variador de frequência (S.575)",
           "connection_fault_frequency_converter": "Falha de comunicação com o variador de frequência (S.581)",
-          "four_port_valve_position_fault": "Falha de posição da válvula inversora de 4 vias (S.590)"
+          "four_port_valve_position_fault": "Falha de posição da válvula inversora de 4 vias (S.590)",
+          "utility_supply_lockout": "S.173: Bloqueio da rede elétrica (EVU)",
+          "external_power_limitation_active": "S.176: Limitação externa de potência ativa (§14a / LPC)",
+          "actuator_test_active": "S.203: Teste de atuadores ativo",
+          "system_controller_connection_lost": "S.212: Ligação ao controlador perdida",
+          "building_circuit_flow_temp_too_low": "S.273: Temp. ida circuito edifício demasiado baixa",
+          "building_circuit_lockout_contact_open": "S.276: Contacto de bloqueio circuito edifício aberto",
+          "compressor_outlet_temp_too_low": "S.285: Temp. saída compressor demasiado baixa",
+          "compressor_start_delay_active": "S.290: Atraso de arranque do compressor ativo"
         }
       },
       "hmu_current_error": {
@@ -1623,6 +1633,27 @@
       },
       "vr71_current_error": {
         "name": "VR 71 Erro ativo"
+      },
+      "superheat_target": {
+        "name": "Sobreaquecimento alvo"
+      },
+      "subcooling_target": {
+        "name": "Subarrefecimento alvo"
+      },
+      "inverter_current_limit": {
+        "name": "Limite de corrente do inversor"
+      },
+      "stats_crank_case_heater_hours": {
+        "name": "Horas resistência do cárter"
+      },
+      "stats_crank_case_heater_switches": {
+        "name": "Arranques resistência do cárter"
+      },
+      "stats_compressor_safety_relay_hours": {
+        "name": "Horas relé de segurança compressor"
+      },
+      "stats_compressor_safety_relay_switches": {
+        "name": "Comutações relé de segurança compressor"
       }
     },
     "button": {

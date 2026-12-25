@@ -350,11 +350,20 @@ VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = (
     | VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES
 )
 
-VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
+VRC700_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES: frozenset[str] = frozenset(
     {
-        "number_700_manualcooling_value",
-        *(f"number_700_z{z}daytemp_value" for z in (1, 2, 3)),
+        "binary_bass3_hwcenabled_value",
     }
+)
+
+VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = (
+    frozenset(
+        {
+            "number_700_manualcooling_value",
+            *(f"number_700_z{z}daytemp_value" for z in (1, 2, 3)),
+        }
+    )
+    | VRC700_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES
 )
 
 VRC700_DAY_TEMP_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
@@ -383,6 +392,7 @@ class ControllerProfile:
     has_heating_state_register: bool
     has_holiday_time_registers: bool
     has_extended_energy_counters: bool
+    has_hwc_enabled_register: bool
     multi_zone_humidity: bool
     has_manual_heating_temp_register: bool
     has_day_temp_register: bool
@@ -725,6 +735,7 @@ VRC720_PROFILE = ControllerProfile(
     has_heating_state_register=True,
     has_holiday_time_registers=True,
     has_extended_energy_counters=True,
+    has_hwc_enabled_register=False,
     multi_zone_humidity=True,
     has_manual_heating_temp_register=True,
     has_day_temp_register=False,
@@ -770,7 +781,7 @@ VRC700_PROFILE = ControllerProfile(
     family=ControllerFamily.VRC700,
     default_circuit=CIRCUIT_700,
     controller_circuits=VRC700_CONTROLLER_CIRCUITS,
-    scan_id_prefixes=("700",),
+    scan_id_prefixes=("700", "b7s"),
     schedule_protocol="b524",
     has_weekly_schedule_backend=True,
     supports_per_slot_temperature=False,
@@ -784,6 +795,7 @@ VRC700_PROFILE = ControllerProfile(
     has_heating_state_register=False,
     has_holiday_time_registers=False,
     has_extended_energy_counters=False,
+    has_hwc_enabled_register=True,
     multi_zone_humidity=False,
     has_manual_heating_temp_register=False,
     has_day_temp_register=True,
@@ -818,7 +830,8 @@ VRC700_PROFILE = ControllerProfile(
     ),
     blocked_write_timer_circuit_types=frozenset({"circulation", "silent"}),
     optional_controller_energy_messages=_VRC700_OPTIONAL_ENERGY_MESSAGES,
-    optional_controller_slow_messages=OPTIONAL_CONTROLLER_SLOW_MESSAGES,
+    optional_controller_slow_messages=OPTIONAL_CONTROLLER_SLOW_MESSAGES
+    | frozenset({"HwcEnabled"}),
     optional_controller_live_messages=OPTIONAL_CONTROLLER_LIVE_MESSAGES,
     tcp_required_find_messages=("SystemOperatingState", "Z1Status", "Hc3CircuitType"),
     tcp_required_write_signatures=(("HwcSFMode", "020101ff0d00"),),

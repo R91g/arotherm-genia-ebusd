@@ -755,6 +755,9 @@
       },
       "vr71_mc3_pump": {
         "name": "VR 71 MC3 Circulation Pump"
+      },
+      "hwc_enabled": {
+        "name": "DHW Cylinder Enabled"
       }
     },
     "sensor": {
@@ -799,7 +802,6 @@
           "frequency_converter_fault_overheating": "Inverter overheating fault (S.282)",
           "deicing_time_too_long": "Defrosting time exceeded (S.283)",
           "deicing_flow_temp_too_low": "Flow temperature too low during defrost (S.284)",
-          "compressor_outlet_temp_too_high": "Compressor discharge temperature too high (S.285)",
           "hot_gas_temp_switch_open": "Hot gas thermal switch open (S.286)",
           "fan1_wind": "High wind load on Fan 1 (S.287)",
           "fan2_wind": "High wind load on Fan 2 (S.288)",
@@ -817,7 +819,15 @@
           "deicing": "Defrosting active (S.516)",
           "frequency_converter_fault": "Frequency converter fault (S.575)",
           "connection_fault_frequency_converter": "Frequency converter communication fault (S.581)",
-          "four_port_valve_position_fault": "4-port reversing valve position fault (S.590)"
+          "four_port_valve_position_fault": "4-port reversing valve position fault (S.590)",
+          "utility_supply_lockout": "S.173: Utility Supply Lockout (EVU)",
+          "external_power_limitation_active": "S.176: External Power Limitation Active (§14a / LPC)",
+          "actuator_test_active": "S.203: Actuator Test Active",
+          "system_controller_connection_lost": "S.212: System Controller Connection Lost",
+          "building_circuit_flow_temp_too_low": "S.273: Building Circuit Flow Temp Too Low",
+          "building_circuit_lockout_contact_open": "S.276: Building Circuit Lockout Contact Open",
+          "compressor_outlet_temp_too_low": "S.285: Compressor Outlet Temp Too Low",
+          "compressor_start_delay_active": "S.290: Compressor Start Delay Active"
         }
       },
       "hmu_current_error": {
@@ -1623,6 +1633,27 @@
       },
       "vr71_current_error": {
         "name": "VR 71 Active Error"
+      },
+      "superheat_target": {
+        "name": "Superheat Target"
+      },
+      "subcooling_target": {
+        "name": "Subcooling Target"
+      },
+      "inverter_current_limit": {
+        "name": "Inverter Input Current Limit"
+      },
+      "stats_crank_case_heater_hours": {
+        "name": "Crankcase Heater Hours"
+      },
+      "stats_crank_case_heater_switches": {
+        "name": "Crankcase Heater Starts"
+      },
+      "stats_compressor_safety_relay_hours": {
+        "name": "Compressor Safety Relay Hours"
+      },
+      "stats_compressor_safety_relay_switches": {
+        "name": "Compressor Safety Relay Switches"
       }
     },
     "button": {

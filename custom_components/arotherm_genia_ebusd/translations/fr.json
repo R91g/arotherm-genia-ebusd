@@ -755,6 +755,9 @@
       },
       "vr71_mc3_pump": {
         "name": "Circulateur VR 71 MC3"
+      },
+      "hwc_enabled": {
+        "name": "Ballon ECS activé"
       }
     },
     "sensor": {
@@ -799,7 +802,6 @@
           "frequency_converter_fault_overheating": "Surchauffe du convertisseur de fréquence (S.282)",
           "deicing_time_too_long": "Durée de dégivrage dépassée (S.283)",
           "deicing_flow_temp_too_low": "Température de départ trop basse pendant le dégivrage (S.284)",
-          "compressor_outlet_temp_too_high": "Température de refoulement compresseur trop élevée (S.285)",
           "hot_gas_temp_switch_open": "Thermostat de sécurité gaz chauds ouvert (S.286)",
           "fan1_wind": "Forte charge de vent sur le ventilateur 1 (S.287)",
           "fan2_wind": "Forte charge de vent sur le ventilateur 2 (S.288)",
@@ -817,7 +819,15 @@
           "deicing": "Dégivrage actif (S.516)",
           "frequency_converter_fault": "Défaut du convertisseur de fréquence (S.575)",
           "connection_fault_frequency_converter": "Défaut de communication convertisseur de fréquence (S.581)",
-          "four_port_valve_position_fault": "Défaut de position vanne d'inversion 4 voies (S.590)"
+          "four_port_valve_position_fault": "Défaut de position vanne d'inversion 4 voies (S.590)",
+          "utility_supply_lockout": "S.173 : Verrouillage fournisseur électrique (EVU)",
+          "external_power_limitation_active": "S.176 : Limitation de puissance externe active (§14a / LPC)",
+          "actuator_test_active": "S.203 : Test d'actionneurs actif",
+          "system_controller_connection_lost": "S.212 : Perte de connexion avec le régulateur",
+          "building_circuit_flow_temp_too_low": "S.273 : Temp. départ circuit bâtiment trop basse",
+          "building_circuit_lockout_contact_open": "S.276 : Contact de verrouillage circuit bâtiment ouvert",
+          "compressor_outlet_temp_too_low": "S.285 : Temp. sortie compresseur trop basse",
+          "compressor_start_delay_active": "S.290 : Temporisation démarrage compresseur active"
         }
       },
       "hmu_current_error": {
@@ -1623,6 +1633,27 @@
       },
       "vr71_current_error": {
         "name": "Erreur active VR 71"
+      },
+      "superheat_target": {
+        "name": "Surchauffe cible"
+      },
+      "subcooling_target": {
+        "name": "Sous-refroidissement cible"
+      },
+      "inverter_current_limit": {
+        "name": "Limite de courant onduleur"
+      },
+      "stats_crank_case_heater_hours": {
+        "name": "Heures résistance de carter"
+      },
+      "stats_crank_case_heater_switches": {
+        "name": "Démarrages résistance de carter"
+      },
+      "stats_compressor_safety_relay_hours": {
+        "name": "Heures relais sécurité compresseur"
+      },
+      "stats_compressor_safety_relay_switches": {
+        "name": "Commutations relais sécurité compresseur"
       }
     },
     "button": {

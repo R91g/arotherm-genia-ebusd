@@ -1038,6 +1038,119 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn((CIRCUIT_BASS3, "Z2RoomHumidity"), clim2._subscriptions)
         self.assertNotIn((CIRCUIT_BASS3, "CoolingTimer_Monday"), clim2._subscriptions)
 
+    async def test_b7s00_mipro_r_detection_routing_and_optional_diagnostics(
+        self,
+    ) -> None:
+        """Verify B7S00 (Saunier Duval MiPro R) auto-detection, MQTT routing, HwcEnabled, and optional outdoor polls."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_B7S,
+            MANUFACTURER_SAUNIER_DUVAL,
+        )
+        from custom_components.arotherm_genia_ebusd.ebusd_tcp import (
+            parse_ebusd_info_hardware,
+        )
+
+        # 1. eBUSd TCP info auto-detects B7S00 as Saunier Duval + VRC700 family
+        detected = parse_ebusd_info_hardware(
+            [
+                "version: ebusd 26.1",
+                "signal: acquired",
+                'address 15: slave #2, scanned "MF=Vaillant;ID=B7S00;SW=0422;HW=5503", loaded "vaillant/15.b7s.csv"',
+            ],
+            ("127.0.0.1", 8888),
+        )
+        self.assertEqual(detected.controller_family, CONTROLLER_FAMILY_VRC700)
+        self.assertEqual(detected.manufacturer, MANUFACTURER_SAUNIER_DUVAL)
+
+        # 2. MQTT topics on circuit 'b7s' route cleanly into VRC 700 coordinator and HwcEnabled binary sensor
+        hass = MagicMock()
+        entry = _make_entry(entry_id="b7s_test", family=CONTROLLER_FAMILY_VRC700)
+        coord = SaunierGeniaCoordinator(hass, entry)
+        hass.data = {DOMAIN: {entry.entry_id: coord}}
+
+        coord._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/b7s/HwcEnabled",
+                payload=json.dumps({"value": "yes"}),
+                retain=False,
+            )
+        )
+        self.assertEqual(coord.active_controller_circuit, CIRCUIT_B7S)
+
+        hwc_desc = next(d for d in BINARY_SENSOR_DESCRIPTIONS if d.key == "hwc_enabled")
+        hwc_ent = SaunierGeniaBinarySensor(coord, hwc_desc)
+        hwc_ent.hass = hass
+        hwc_ent.async_on_remove = MagicMock()
+        self.assertTrue(hwc_ent.is_on)
+        self.assertFalse(hwc_ent.entity_description.entity_registry_enabled_default)
+        with patch.object(
+            coord, "async_register_optional_poll", return_value=MagicMock()
+        ) as reg_slow:
+            await hwc_ent.async_added_to_hass()
+            reg_slow.assert_called_once_with(CIRCUIT_BASS3, "HwcEnabled")
+
+        # 3. SubcoolingTargetTemp translates dynamically to RunDataSubcoolingTarget on HMU,
+        # while RunDataSuperheatTarget stays allowed on HMU and BuildingPumpModulation stays HMUX0-only
+        coord._active_outdoor_circuit = CIRCUIT_HMU
+        self.assertFalse(
+            coord._is_unsupported_optional_outdoor_message(
+                CIRCUIT_HMUX0, "RunDataSuperheatTarget"
+            )
+        )
+        self.assertFalse(
+            coord._is_unsupported_optional_outdoor_message(
+                CIRCUIT_HMUX0, "SubcoolingTargetTemp"
+            )
+        )
+        self.assertTrue(
+            coord._is_unsupported_optional_outdoor_message(
+                CIRCUIT_HMUX0, "BuildingPumpModulation"
+            )
+        )
+        coord._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/hmu/RunDataSubcoolingTarget",
+                payload=json.dumps({"value": 4.5}),
+                retain=False,
+            )
+        )
+        sub_desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == "subcooling_target")
+        sub_ent = SaunierGeniaSensor(coord, sub_desc)
+        sub_ent.hass = hass
+        sub_ent.async_on_remove = MagicMock()
+        self.assertEqual(sub_ent.native_value, 4.5)
+        self.assertFalse(sub_ent.entity_description.entity_registry_enabled_default)
+        with patch.object(
+            coord, "async_register_optional_live_poll", return_value=MagicMock()
+        ) as reg_live:
+            await sub_ent.async_added_to_hass()
+            reg_live.assert_called_once_with(CIRCUIT_HMUX0, "SubcoolingTargetTemp")
+
+        with patch(
+            "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+            new_callable=AsyncMock,
+        ) as mock_get_pub:
+            await coord.async_request_get(CIRCUIT_HMUX0, "SubcoolingTargetTemp")
+            mock_get_pub.assert_awaited_once_with(
+                hass,
+                "ebusd/hmu/RunDataSubcoolingTarget/get",
+                "",
+                qos=0,
+                retain=False,
+            )
+
+        # 4. RunDataHwcOperationMode passive alias feeds HwcOperatingMode cleanly
+        coord._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/hmu/RunDataHwcOperationMode",
+                payload=json.dumps({"value": "balance"}),
+                retain=False,
+            )
+        )
+        self.assertEqual(
+            coord.get_str(CIRCUIT_HMUX0, "HwcOperatingMode", "value"), "balance"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

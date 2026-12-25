@@ -85,13 +85,13 @@ r;u,,,PrFuelSum,total fuel consumption,,,b524,020000005d00,ign,,IGN:4,,,,value,,
 w,,,PrFuelSum,total fuel consumption,,,b524,020100005d00,value,,ULG,,kWh,Dieses Jahr Brennstoffverbrauch gesamt
 r;u,,,OpModeEffect,OpModeEffect,,,b524,020000006900,ign,,IGN:4,,,,value,,UIN,0=alle;1=1;2=2;3=3;4=4;5=5;6=6,,selection which heating circuit is affected by changing parameters in the basic display
 w,,,OpModeEffect,OpModeEffect,,,b524,020100006900,value,,UIN,0=alle;1=1;2=2;3=3;4=4;5=5;6=6,,selection which heating circuit is affected by changing parameters in the basic display
-r;u,,,Installer1,installer name 1,,,b524,020000006c00,ign,,IGN:4,,,,value,,STR:6,,,installer's name
+r;u,,,Installer1,installer name 1,,,b524,020000006c00,ign,,IGN:4,,,,value,,STR:*,,,installer's name
 w,,,Installer1,installer name 1,,,b524,020100006c00,value,,STR:6,,,installer's name
-r;u,,,Installer2,installer name 2,,,b524,020000006d00,ign,,IGN:4,,,,value,,STR:6,,,installer's name
+r;u,,,Installer2,installer name 2,,,b524,020000006d00,ign,,IGN:4,,,,value,,STR:*,,,installer's name
 w,,,Installer2,installer name 2,,,b524,020100006d00,value,,STR:6,,,installer's name
-r;u,,,PhoneNumber1,phone number 1,,,b524,020000006f00,ign,,IGN:4,,,,value,,STR:6,,,installer's telephone number
+r;u,,,PhoneNumber1,phone number 1,,,b524,020000006f00,ign,,IGN:4,,,,value,,STR:*,,,installer's telephone number
 w,,,PhoneNumber1,phone number 1,,,b524,020100006f00,value,,STR:6,,,installer's telephone number
-r;u,,,PhoneNumber2,phone number 2,,,b524,020000007000,ign,,IGN:4,,,,value,,STR:6,,,installer's telephone number
+r;u,,,PhoneNumber2,phone number 2,,,b524,020000007000,ign,,IGN:4,,,,value,,STR:*,,,installer's telephone number
 w,,,PhoneNumber2,phone number 2,,,b524,020100007000,value,,STR:6,,,installer's telephone number
 r;u,,,HolidayStartPeriod,holiday start period,,,b524,020000007100,ign,,IGN:4,,,,value,,HDA:3,,,start date of holidays
 w,,,HolidayStartPeriod,holiday start period,,,b524,020100007100,value,,HDA:3,,,start date of holidays
@@ -121,6 +121,7 @@ r;u,,,HwcStorageTempTop,hwc storage temperature top,,,b524,020000009d00,ign,,IGN
 r;u,,,HwcStorageTempBottom,storage temperature bottom,,,b524,020000009e00,ign,,IGN:4,,,,value,,EXP,,°C,"Temp.fühler WW, unten"
 r;u,,,HcStorageTempTop,hc storage temperature top,,,b524,020000009f00,ign,,IGN:4,,,,value,,EXP,,°C,"Temp.fühler Hz, oben"
 r;u,,,HcStorageTempBottom,hc storage temperature bottom,,,b524,02000000a000,ign,,IGN:4,,,,value,,EXP,,°C,"Temp.fühler Hz, unten"
+r;u,,,HwcEnabled,DHW storage cylinder enabled,,,b524,020001000100,ign,,IGN:4,,,,value,,UIN,0=no;1=yes,,
 r;u,,,HwcOpMode,hwc operation mode,,,b524,020001000300,ign,,IGN:4,,,,value,,UIN,0=off;1=auto;2=day;3=night,,operation mode of Hwc
 w,,,HwcOpMode,hwc operation mode,,,b524,020101000300,value,,UIN,0=off;1=auto;2=day;3=night,,operation mode of Hwc
 r;u,,,HwcTempDesired,hwc temperature desired,,,b524,020001000400,ign,,IGN:4,,,,value,,EXP,,°C,setpoint of domestic hot water circuit
@@ -237,11 +238,11 @@ r;u,,,Z1RoomZoneMapping,room zone mapping zone 1,,,b524,020003001300,ign,,IGN:4,
 w,,,Z1RoomZoneMapping,room zone mapping zone 1,,,b524,020103001300,value,,UIN,0=none;1=VRC700;2=VR91_1;3=VR91_2;4=VR91_3,,configures which room temperature is assigned to zone 1
 r;u,,,Z1ActualRoomTempDesired,room temperature desired zone 1,,,b524,020003001400,ign,,IGN:4,,,,value,,EXP,,°C,current room setpoint considering all basic conditions passed to the control algorithms
 w,,,Z1ActualRoomTempDesired,room temperature desired zone 1,,,b524,020103001400,value,,EXP,,°C,current room setpoint considering all basic conditions passed to the control algorithms
-r;u,,,Z1Shortname,Kurzbezeichnung zone 1,,,b524,020003001600,ign,,IGN:4,,,,value,,STR:6,,,short name of zone 1
+r;u,,,Z1Shortname,Kurzbezeichnung zone 1,,,b524,020003001600,ign,,IGN:4,,,,value,,STR:*,,,short name of zone 1
 w,,,Z1Shortname,Kurzbezeichnung zone 1,,,b524,020103001600,value,,STR:6,,,short name of zone 1
-r;u,,,Z1Name1,zone 1 label (first part),,,b524,020003001700,ign,,IGN:4,,,,value,,STR:5,,,name of zone 1
+r;u,,,Z1Name1,zone 1 label (first part),,,b524,020003001700,ign,,IGN:4,,,,value,,STR:*,,,name of zone 1
 w,,,Z1Name1,zone 1 label (first part),,,b524,020103001700,value,,STR:5,,,name of zone 1
-r;u,,,Z1Name2,zone 1 label (second part),,,b524,020003001800,ign,,IGN:4,,,,value,,STR:5,,,name of zone 1
+r;u,,,Z1Name2,zone 1 label (second part),,,b524,020003001800,ign,,IGN:4,,,,value,,STR:*,,,name of zone 1
 w,,,Z1Name2,zone 1 label (second part),,,b524,020103001800,value,,STR:5,,,name of zone 1
 r;u,,,Z2OpModeCooling,cooling operation mode zone 2,,,b524,020003010100,ign,,IGN:4,,,,value,,UIN,0=off;1=auto;2=day;3=night,,operation mode for cooling of zone 2
 w,,,Z2OpModeCooling,cooling operation mode zone 2,,,b524,020103010100,value,,UIN,0=off;1=auto;2=day;3=night,,operation mode for cooling of zone 2
@@ -274,11 +275,11 @@ r;u,,,Z2RoomZoneMapping,room zone mapping zone 2,,,b524,020003011300,ign,,IGN:4,
 w,,,Z2RoomZoneMapping,room zone mapping zone 2,,,b524,020103011300,value,,UIN,0=none;1=VRC700;2=VR91_1;3=VR91_2;4=VR91_3,,configures which room temperature is assigned to zone 2
 r;u,,,Z2ActualRoomTempDesired,room temperature desired zone 2,,,b524,020003011400,ign,,IGN:4,,,,value,,EXP,,°C,current room setpoint considering all basic conditions passed to the control algorithms
 w,,,Z2ActualRoomTempDesired,room temperature desired zone 2,,,b524,020103011400,value,,EXP,,°C,current room setpoint considering all basic conditions passed to the control algorithms
-r;u,,,Z2Shortname,Kurzbezeichnung zone 2,,,b524,020003011600,ign,,IGN:4,,,,value,,STR:6,,,short name of zone 2
+r;u,,,Z2Shortname,Kurzbezeichnung zone 2,,,b524,020003011600,ign,,IGN:4,,,,value,,STR:*,,,short name of zone 2
 w,,,Z2Shortname,Kurzbezeichnung zone 2,,,b524,020103011600,value,,STR:6,,,short name of zone 2
-r;u,,,Z2Name1,zone 2 label (first part),,,b524,020003011700,ign,,IGN:4,,,,value,,STR:5,,,name of zone 2
+r;u,,,Z2Name1,zone 2 label (first part),,,b524,020003011700,ign,,IGN:4,,,,value,,STR:*,,,name of zone 2
 w,,,Z2Name1,zone 2 label (first part),,,b524,020103011700,value,,STR:5,,,name of zone 2
-r;u,,,Z2Name2,zone 2 label (second part),,,b524,020003011800,ign,,IGN:4,,,,value,,STR:5,,,name of zone 2
+r;u,,,Z2Name2,zone 2 label (second part),,,b524,020003011800,ign,,IGN:4,,,,value,,STR:*,,,name of zone 2
 w,,,Z2Name2,zone 2 label (second part),,,b524,020103011800,value,,STR:5,,,name of zone 2
 r;u,,,Z3OpModeCooling,cooling operation mode zone 3,,,b524,020003020100,ign,,IGN:4,,,,value,,UIN,0=off;1=auto;2=day;3=night,,operation mode for cooling of zone 3
 w,,,Z3OpModeCooling,cooling operation mode zone 3,,,b524,020103020100,value,,UIN,0=off;1=auto;2=day;3=night,,operation mode for cooling of zone 3
@@ -311,11 +312,11 @@ r;u,,,Z3RoomZoneMapping,room zone mapping zone 3,,,b524,020003021300,ign,,IGN:4,
 w,,,Z3RoomZoneMapping,room zone mapping zone 3,,,b524,020103021300,value,,UIN,0=none;1=VRC700;2=VR91_1;3=VR91_2;4=VR91_3,,configures which room temperature is assigned to zone 3
 r;u,,,Z3ActualRoomTempDesired,room temperature desired zone 3,,,b524,020003021400,ign,,IGN:4,,,,value,,EXP,,°C,current room setpoint considering all basic conditions passed to the control algorithms
 w,,,Z3ActualRoomTempDesired,room temperature desired zone 3,,,b524,020103021400,value,,EXP,,°C,current room setpoint considering all basic conditions passed to the control algorithms
-r;u,,,Z3Shortname,shortlabel zone 3,,,b524,020003021600,ign,,IGN:4,,,,value,,STR:6,,,short name of zone 3
+r;u,,,Z3Shortname,shortlabel zone 3,,,b524,020003021600,ign,,IGN:4,,,,value,,STR:*,,,short name of zone 3
 w,,,Z3Shortname,shortlabel zone 3,,,b524,020103021600,value,,STR:6,,,short name of zone 3
-r;u,,,Z3Name1,label zone 3 part 1,,,b524,020003021700,ign,,IGN:4,,,,value,,STR:5,,,name of zone 3
+r;u,,,Z3Name1,label zone 3 part 1,,,b524,020003021700,ign,,IGN:4,,,,value,,STR:*,,,name of zone 3
 w,,,Z3Name1,label zone 3 part 1,,,b524,020103021700,value,,STR:5,,,name of zone 3
-r;u,,,Z3Name2,label zone 3 part 2,,,b524,020003021800,ign,,IGN:4,,,,value,,STR:5,,,name of zone 3
+r;u,,,Z3Name2,label zone 3 part 2,,,b524,020003021800,ign,,IGN:4,,,,value,,STR:*,,,name of zone 3
 w,,,Z3Name2,label zone 3 part 2,,,b524,020103021800,value,,STR:5,,,name of zone 3
 r;u,,,VentilationTimer_Monday,timer air monday,,,b524,0300000100,ign,,IGN:1,,,,from,,TTM,,,from,to,,TTM,,,to,from,,TTM,,,from,to,,TTM,,,to,from,,TTM,,,from,to,,TTM,,,to
 w,,,VentilationTimer_Monday,timer air monday,,,b524,0400000100,from,,TTM,,,from,to,,TTM,,,to,from,,TTM,,,from,to,,TTM,,,to,from,,TTM,,,from,to,,TTM,,,to
@@ -472,7 +473,7 @@ w,,,Z3CoolingTimer_Saturday,timer cooling saturday,,,b524,0403020105,from,,TTM,,
 r;u,,,Z3CoolingTimer_Sunday,timer cooling sunday,,,b524,0303020106,ign,,IGN:1,,,,from,,TTM,,,from,to,,TTM,,,to,from,,TTM,,,from,to,,TTM,,,to,from,,TTM,,,from,to,,TTM,,,to
 w,,,Z3CoolingTimer_Sunday,timer cooling sunday,,,b524,0403020106,from,,TTM,,,from,to,,TTM,,,to,from,,TTM,,,from,to,,TTM,,,to,from,,TTM,,,from,to,,TTM,,,to
 r;u,,,Currenterror,Current errors,,,b503,0001,error,,UIN,,,error number,error_1,,UIN,,,error number,error_2,,UIN,,,error number,error_3,,UIN,,,error number,error_4,,UIN,,,error number
-r;u,,,Errorhistory,Error_History,,,b503,0101,index,m,UCH,,,,status,,UCH,,,Status,time,,VTM,,,time,date,,HDA:3,,,date,error,,UIN,,,error number
+r;u,,,Errorhistory,Error_History,,,b503,0101,index,m,UCH,,,,status,,UCH,,,Status,time,,BTM,,,"BCD minutes, hours",date,,BDA:3,,,"BCD day, month, year",error,,UIN,,,error number
 w,,install,Clearerrorhistory,Clear error history,,,b503,0201,cleared,s,UCH,0=no;1=yes,,
 
 # ==============================================================================

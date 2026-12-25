@@ -527,10 +527,19 @@ def parse_ebusd_info_hardware(
     elif ctrl_id in ("BASV3", "BASV2", "CTLV2", "CTLV3", "72000", "720"):
         manufacturer = MANUFACTURER_VAILLANT
         controller_family = CONTROLLER_FAMILY_VRC720
-    elif ctrl_id.startswith("700") or "15.700" in ctrl_csv:
+    elif (
+        ctrl_id.startswith(("700", "B7S"))
+        or "15.700" in ctrl_csv
+        or "15.b7s" in ctrl_csv
+    ):
         controller_family = CONTROLLER_FAMILY_VRC700
         ctrl_mf = scanned_manufacturers.get("15", "")
-        if "saunier" in ctrl_mf or ctrl_mf in ("sd", "protherm", "bulex"):
+        if (
+            ctrl_id.startswith("B7S")
+            or "15.b7s" in ctrl_csv
+            or "saunier" in ctrl_mf
+            or ctrl_mf in ("sd", "protherm", "bulex")
+        ):
             manufacturer = MANUFACTURER_SAUNIER_DUVAL
         elif "vaillant" in ctrl_mf:
             manufacturer = MANUFACTURER_VAILLANT

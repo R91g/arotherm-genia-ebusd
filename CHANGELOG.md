@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Saunier Duval `MiPro R` (`B7S00` / `vaillant/15.b7s.csv`) Support:** Bundled `15.b7s.csv` as a byte-for-byte twin of `15.700.csv` (23 CSVs in `scripts/install_ebusd_csvs.sh` with safe 404 skip on tags `<= v1.6.0-beta.2`), added automatic eBUSd TCP detection (`ID=B7S00` → `Saunier Duval` + `vrc700`), and enabled MQTT routing for `ebusd/b7s/*` — credit to [@rf-dev-lab](https://github.com/rf-dev-lab) ([john30/ebusd-configuration#760](https://github.com/john30/ebusd-configuration/pull/760)).
+- **`VRC 700` / `MiPro` `HwcEnabled` Diagnostic Binary Sensor:** Added `r;u,,,HwcEnabled` (`b524,020001000100`) to `15.700.csv` & `15.b7s.csv` and exposed disabled-by-default `binary_sensor.*_hwc_enabled` (VRC 700-only, 6-hour optional poll only when explicitly enabled; zero extra default bus traffic) — credit to [@vsychov](https://github.com/vsychov) ([john30/ebusd-configuration#773](https://github.com/john30/ebusd-configuration/issues/773)).
+- **Optional Outdoor Diagnostic Registers & 7 Disabled-by-Default Diagnostic Sensors (`HMU` / `HMUX0`):**
+  - Upgraded passive outdoor diagnostic registers to `r;u` (queryable on demand with zero eBUSd auto-polling) and added `MaxResidualHeadSetting`, `RunDataHwcOperationMode` (aliased to `HwcOperatingMode`), `RunDataBackupHeaterFlowSetpoint`, `RunDataMaintenanceList`/`EmergencyList`/`FaultList` (`r;u`), and passive `RegisterAvailability` (`b51a 04`) to `08.hmu.csv` & `08.hmu.HW5103.csv` — credit to [@pdailis](https://github.com/pdailis) ([john30/ebusd-configuration#745](https://github.com/john30/ebusd-configuration/pull/745)) and [@moozaad](https://github.com/moozaad) ([john30/ebusd-configuration#775](https://github.com/john30/ebusd-configuration/pull/775)).
+  - Added 7 disabled-by-default outdoor diagnostic sensors (`superheat_target`, `subcooling_target` with dynamic `SubcoolingTargetTemp` ↔ `RunDataSubcoolingTarget` wire mapping on `HMU`, `inverter_current_limit`, `stats_crank_case_heater_hours`, `stats_crank_case_heater_switches`, `stats_compressor_safety_relay_hours`, `stats_compressor_safety_relay_switches`) polled only on demand if enabled, with icons and translations across all 6 locales.
+
+### Fixed
+- **Outdoor `HMUStatusCode` `S.285` & 7 Missing Vaillant Manual Status Codes:** Fixed `S.285` (`compressor_outlet_temp_too_high` → `compressor_outlet_temp_too_low`) and added `S.173`, `S.176`, `S.203`, `S.212`, `S.273`, `S.276`, and `S.290` across `08.hmux0.csv`, `08.hmu.csv`, `08.hmu.HW5103.csv`, `const.py`, `icons.json`, and all 6 locales — credit to [@MarcelT87](https://github.com/MarcelT87) ([john30/ebusd-configuration#754](https://github.com/john30/ebusd-configuration/issues/754)).
+- **Controller `Errorhistory` BCD Timestamp Decoding:** Fixed `Errorhistory` fields from `VTM`/`HDA:3` to BCD `BTM`/`BDA:3` across all 10 controller CSVs (`15.700.csv`, `15.b7s.csv`, and all `VRC 720` twins) — credit to [@vinc91600](https://github.com/vinc91600) ([john30/ebusd-configuration#740](https://github.com/john30/ebusd-configuration/issues/740)).
+- **`VRC 700` Variable-Length Zone & Installer Strings:** Updated the 13 read-only string fields (`Installer1/2`, `PhoneNumber1/2`, `Z1..Z3Shortname/Name1/Name2`) in `15.700.csv` & `15.b7s.csv` from fixed `STR:5`/`STR:6` to `STR:*` so shorter NUL-terminated names decode without errors — credit to [@rf-dev-lab](https://github.com/rf-dev-lab) ([john30/ebusd-configuration#693](https://github.com/john30/ebusd-configuration/issues/693), [#760](https://github.com/john30/ebusd-configuration/pull/760)).
+
+---
+
 ## [1.6.0-beta.2] - 2026-12-25
 
 🎄 **Merry Christmas & Happy Holidays!** Thank you to everyone in the community testing `VRC 700` / `MiPro`, `VR 70`/`VR 71`, and `HMU00` dumps and helping shape `v1.6.0`.

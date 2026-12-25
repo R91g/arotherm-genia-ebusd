@@ -15,6 +15,7 @@ import setup_mocks  # noqa: F401
 from custom_components.arotherm_genia_ebusd.config_flow import SaunierGeniaConfigFlow
 from custom_components.arotherm_genia_ebusd.const import (
     CIRCUIT_700,
+    CIRCUIT_B7S,
     CIRCUIT_BASS3,
     CONF_CONTROLLER_FAMILY,
     CONF_HAS_MIGO_LINK,
@@ -225,7 +226,7 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
         coord700 = SaunierGeniaCoordinator(
             hass, _make_entry(family=CONTROLLER_FAMILY_VRC700)
         )
-        self.assertEqual(coord700.controller_circuits, (CIRCUIT_700,))
+        self.assertEqual(coord700.controller_circuits, (CIRCUIT_700, CIRCUIT_B7S))
         self.assertEqual(coord700.active_controller_circuit, CIRCUIT_700)
         self.assertEqual(coord700.resolve_circuit(CIRCUIT_BASS3), CIRCUIT_700)
         self.assertEqual(coord700.resolve_circuit("15"), CIRCUIT_700)

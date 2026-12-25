@@ -282,7 +282,7 @@ exit 0
         finally:
             shutil.rmtree(target_dir.parent, ignore_errors=True)
 
-        # 5. Transient 503 on first try recovers cleanly on retry 2 and installs all 22 CSVs
+        # 5. Transient 503 on first try recovers cleanly on retry 2 and installs all 23 CSVs
         proc, target_dir, attempts = _run_case(
             ref="v1.5.0", fail_file="vaillant/76.vwz.csv", mode="flaky_503"
         )
@@ -290,7 +290,7 @@ exit 0
             self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
             self.assertEqual(len(attempts.read_text(encoding="utf-8").splitlines()), 2)
             installed = list(target_dir.rglob("*.csv"))
-            self.assertEqual(len(installed), 22)
+            self.assertEqual(len(installed), 23)
         finally:
             shutil.rmtree(target_dir.parent, ignore_errors=True)
 
@@ -305,7 +305,7 @@ exit 0
                 )
                 self.assertIn("[skipped]   vaillant/15.700.csv", proc.stdout)
                 self.assertFalse((target_dir / "vaillant" / "15.700.csv").exists())
-                self.assertEqual(len(list(target_dir.rglob("*.csv"))), 21)
+                self.assertEqual(len(list(target_dir.rglob("*.csv"))), 22)
             finally:
                 shutil.rmtree(target_dir.parent, ignore_errors=True)
 
@@ -320,6 +320,28 @@ exit 0
                 self.assertEqual(list(target_dir.iterdir()), [])
             finally:
                 shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+        # 8. Confirmed 404 on v1.6.0-beta.2 for vaillant/15.b7s.csv -> skipped cleanly; on main -> MUST fail
+        proc, target_dir, attempts = _run_case(
+            ref="v1.6.0-beta.2", fail_file="vaillant/15.b7s.csv", mode="404"
+        )
+        try:
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            self.assertIn("[skipped]   vaillant/15.b7s.csv", proc.stdout)
+            self.assertFalse((target_dir / "vaillant" / "15.b7s.csv").exists())
+            self.assertEqual(len(list(target_dir.rglob("*.csv"))), 22)
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
+
+        proc, target_dir, attempts = _run_case(
+            ref="main", fail_file="vaillant/15.b7s.csv", mode="404"
+        )
+        try:
+            self.assertNotEqual(proc.returncode, 0, "main")
+            self.assertIn("HTTP 404", proc.stderr)
+            self.assertEqual(list(target_dir.iterdir()), [])
+        finally:
+            shutil.rmtree(target_dir.parent, ignore_errors=True)
 
     def test_csv_install_one_liner_pins_script_and_data_ref_on_prereleases(
         self,

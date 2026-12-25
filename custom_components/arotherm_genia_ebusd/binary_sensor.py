@@ -33,6 +33,7 @@ from .const import (
     EBUS_HEALTH_OK,
     HMU_FAULT_STATUS_CODES,
     OPTIONAL_CONTROLLER_LIVE_MESSAGES,
+    OPTIONAL_CONTROLLER_SLOW_MESSAGES,
     OUTDOOR_CIRCUITS,
     WATER_PRESSURE_HIGH_BAR,
     WATER_PRESSURE_LOW_BAR,
@@ -160,6 +161,14 @@ def _check_cooling_release(coord: SaunierGeniaCoordinator) -> bool | None:
     if status is None:
         return None
     return status.lower() in ("on", "1", "true")
+
+
+def _check_hwc_enabled(coord: SaunierGeniaCoordinator) -> bool | None:
+    """Return True if DHW storage cylinder is enabled (HwcEnabled on VRC 700 / MiPro)."""
+    val = coord.get_str(CIRCUIT_BASS3, "HwcEnabled", "value")
+    if val is None:
+        return None
+    return val.lower() in ("yes", "on", "1", "true")
 
 
 def _check_broadcast_cooling(coord: SaunierGeniaCoordinator) -> bool | None:
@@ -517,6 +526,18 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         is_on_fn=_check_cooling_release,
     ),
     SaunierGeniaBinarySensorEntityDescription(
+        key="hwc_enabled",
+        translation_key="hwc_enabled",
+        device_key=DEVICE_CLIMATE_CONTROLLER,
+        circuit=CIRCUIT_BASS3,
+        message="HwcEnabled",
+        field="value",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        is_on_fn=_check_hwc_enabled,
+        required_capability="has_hwc_enabled_register",
+    ),
+    SaunierGeniaBinarySensorEntityDescription(
         key="broadcast_cooling_active",
         translation_key="broadcast_cooling_active",
         device_key=DEVICE_CLIMATE_CONTROLLER,
@@ -853,7 +874,7 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
         self.entity_description = description
 
     async def async_added_to_hass(self) -> None:
-        """Subscribe to updates and register optional live solar binary sensors when enabled."""
+        """Subscribe to updates and register optional live/slow binary sensors when enabled."""
         await super().async_added_to_hass()
         desc = self.entity_description
         profile = getattr(self.coordinator, "controller_profile", None)
@@ -862,9 +883,20 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
             if profile is not None
             else OPTIONAL_CONTROLLER_LIVE_MESSAGES
         )
+        slow_msgs = (
+            profile.optional_controller_slow_messages
+            if profile is not None
+            else OPTIONAL_CONTROLLER_SLOW_MESSAGES
+        )
         if desc.circuit == CIRCUIT_BASS3 and desc.message in live_msgs:
             self.async_on_remove(
                 self.coordinator.async_register_optional_live_poll(
+                    desc.circuit, desc.message
+                )
+            )
+        elif desc.circuit == CIRCUIT_BASS3 and desc.message in slow_msgs:
+            self.async_on_remove(
+                self.coordinator.async_register_optional_poll(
                     desc.circuit, desc.message
                 )
             )

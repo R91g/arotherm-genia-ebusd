@@ -76,6 +76,7 @@ from .const import (
 )
 from .controller_profiles import (
     VRC700_DAY_TEMP_UNIQUE_ID_SUFFIXES,
+    VRC700_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES,
     VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES,
     WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES,
     WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES,
@@ -523,7 +524,10 @@ def _async_sync_profile_entities(
         elif (
             suffix in active_exclusive or suffix in reopened_schedule_suffixes
         ) and disabled_by == er.RegistryEntryDisabler.INTEGRATION:
-            if suffix in VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES:
+            if (
+                suffix in VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES
+                or suffix in VRC700_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES
+            ):
                 continue
             if suffix in WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES and (
                 not calendars_enabled or suffix not in default_enabled_calendar_suffixes

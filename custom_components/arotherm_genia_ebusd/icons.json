@@ -515,6 +515,13 @@
           "on": "mdi:bus-alert",
           "off": "mdi:check-network-outline"
         }
+      },
+      "hwc_enabled": {
+        "default": "mdi:water-boiler",
+        "state": {
+          "on": "mdi:water-boiler",
+          "off": "mdi:water-boiler-off"
+        }
       }
     },
     "sensor": {
@@ -567,7 +574,6 @@
           "building_circuit_pump_fault": "mdi:pump-off",
           "building_circuit_return_temp_too_low": "mdi:snowflake-alert",
           "building_circuit_return_temp_too_high": "mdi:thermometer-alert",
-          "compressor_outlet_temp_too_high": "mdi:thermometer-alert",
           "compressor_outlet_temp_too_high_1": "mdi:thermometer-alert",
           "hot_gas_temp_switch_open": "mdi:thermometer-alert",
           "current_limt_active": "mdi:current-ac",
@@ -577,7 +583,15 @@
           "evaporation_temp_too_high": "mdi:thermometer-alert",
           "condensation_temp_too_high": "mdi:thermometer-alert",
           "immersion_heater_flow_temp_too_high": "mdi:thermometer-alert",
-          "four_port_valve_position_fault": "mdi:valve"
+          "four_port_valve_position_fault": "mdi:valve",
+          "utility_supply_lockout": "mdi:transmission-tower-off",
+          "external_power_limitation_active": "mdi:flash-alert",
+          "actuator_test_active": "mdi:wrench-clock",
+          "system_controller_connection_lost": "mdi:lan-disconnect",
+          "building_circuit_flow_temp_too_low": "mdi:thermometer-chevron-down",
+          "building_circuit_lockout_contact_open": "mdi:electric-switch",
+          "compressor_outlet_temp_too_low": "mdi:thermometer-alert",
+          "compressor_start_delay_active": "mdi:timer-sand"
         }
       },
       "system_operating_state": {
@@ -1339,6 +1353,27 @@
       },
       "ebusd_symbol_latency": {
         "default": "mdi:timer-outline"
+      },
+      "superheat_target": {
+        "default": "mdi:thermometer-lines"
+      },
+      "subcooling_target": {
+        "default": "mdi:thermometer-lines"
+      },
+      "inverter_current_limit": {
+        "default": "mdi:current-ac"
+      },
+      "stats_crank_case_heater_hours": {
+        "default": "mdi:heating-coil"
+      },
+      "stats_crank_case_heater_switches": {
+        "default": "mdi:counter"
+      },
+      "stats_compressor_safety_relay_hours": {
+        "default": "mdi:electric-switch-closed"
+      },
+      "stats_compressor_safety_relay_switches": {
+        "default": "mdi:counter"
       }
     },
     "number": {

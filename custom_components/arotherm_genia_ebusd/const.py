@@ -342,6 +342,7 @@ CIRCUIT_HMU = "hmu"
 CIRCUIT_HMU00 = "hmu00"
 OUTDOOR_CIRCUITS: tuple[str, ...] = (CIRCUIT_HMUX0, CIRCUIT_HMU, CIRCUIT_HMU00)
 CIRCUIT_700 = "700"
+CIRCUIT_B7S = "b7s"
 CIRCUIT_720 = "720"
 CIRCUIT_BASS2 = "bass2"
 CIRCUIT_BASS3 = "bass3"
@@ -362,8 +363,11 @@ CONTROLLER_CIRCUITS: tuple[str, ...] = (
     CIRCUIT_CTLS3,
     CIRCUIT_720,
 )
-VRC700_CONTROLLER_CIRCUITS: tuple[str, ...] = (CIRCUIT_700,)
-ALL_CONTROLLER_CIRCUITS: tuple[str, ...] = (*CONTROLLER_CIRCUITS, CIRCUIT_700)
+VRC700_CONTROLLER_CIRCUITS: tuple[str, ...] = (CIRCUIT_700, CIRCUIT_B7S)
+ALL_CONTROLLER_CIRCUITS: tuple[str, ...] = (
+    *CONTROLLER_CIRCUITS,
+    *VRC700_CONTROLLER_CIRCUITS,
+)
 # Controllers whose b5 55 schedule firmware enforces 10-minute time increments
 TEN_MINUTE_STEP_CONTROLLER_CIRCUITS: frozenset[str] = frozenset(
     {CIRCUIT_720, CIRCUIT_CTLV2, CIRCUIT_CTLS2, CIRCUIT_BASS2, CIRCUIT_BASV2}
@@ -393,6 +397,8 @@ MESSAGE_ALIASES: dict[str, str] = {
     "runstatshcstarts": "RunStatsAuxHeaterSwitches",
     "rundatanominalflowrate": "RunDataMaxResidualHead",
     "coolingflowtempdesiredmax": "EmergencyFlowTempDesired",
+    "rundatahwcoperationmode": "HwcOperatingMode",
+    "rundatasubcoolingtarget": "SubcoolingTargetTemp",
 }
 
 # Weekly timer passive update aliases for eavesdropping MiGo Link / gateway writes
@@ -884,6 +890,8 @@ OPTIONAL_CONTROLLER_LIVE_MESSAGES: frozenset[str] = frozenset(
 OPTIONAL_OUTDOOR_LIVE_MESSAGES: frozenset[str] = frozenset(
     {
         "BuildingPumpModulation",
+        "RunDataSuperheatTarget",
+        "SubcoolingTargetTemp",
     }
 )
 
@@ -896,6 +904,11 @@ OPTIONAL_OUTDOOR_SLOW_MESSAGES: frozenset[str] = frozenset(
         "RunDataScopHwcTotal",
         "CopHcMonth",
         "CopHwcMonth",
+        "RunDataInverterCurrentLimit",
+        "RunStatsCrankCaseHeaterHours",
+        "RunStatsCrankCaseHeaterSwitches",
+        "RunStatsCompressorSafetyRelayHours",
+        "RunStatsCompressorSafetyRelaySwitches",
     }
 )
 
@@ -923,6 +936,8 @@ def format_climate_controller_model(
     """Return the Device Registry model label for the detected climate controller circuit."""
     if active_circuit == CIRCUIT_700:
         return "multiMATIC VRC 700 (70000)" if is_vaillant else "MiPro (70000)"
+    if active_circuit == CIRCUIT_B7S:
+        return "multiMATIC VRC 700 (B7S00)" if is_vaillant else "MiPro R (B7S00)"
     if active_circuit == CIRCUIT_720:
         return "sensoCOMFORT VRC 720 (72000)"
     if active_circuit in (CIRCUIT_CTLV2, CIRCUIT_CTLV3):
@@ -1181,12 +1196,18 @@ HMUX0_EXCLUSIVE_MESSAGES: frozenset[str] = frozenset(
 # Optional disabled-by-default outdoor messages exclusive to Monobloc (08.hmux0.csv)
 OPTIONAL_HMUX0_EXCLUSIVE_MESSAGES: frozenset[str] = frozenset(
     {
+        "BuildingPumpModulation",
         "RunDataScopHcMonth",
         "RunDataScopHcTotal",
         "RunDataScopHwcMonth",
         "RunDataScopHwcTotal",
     }
 )
+
+# Logical HMUX0 outdoor message name -> wire HMU00 message name (08.hmu*.csv)
+HMU_OUTDOOR_WIRE_MESSAGE_MAP: dict[str, str] = {
+    "SubcoolingTargetTemp": "RunDataSubcoolingTarget",
+}
 
 # Messages exclusive to HMU00 units (08.hmu*.csv) that do not exist on Monobloc (08.hmux0.csv)
 HMU_EXCLUSIVE_MESSAGES: frozenset[str] = frozenset(
@@ -1232,7 +1253,7 @@ HMU_HW5103_HYDRATION_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_HMU, "CompressorCool"),
 ]
 
-# All 52 HMUStatusCode values (plus normalized aliases)
+# All 61 HMUStatusCode values (plus normalized aliases)
 HMU_STATUS_CODES: list[str] = [
     "frost_protect",
     "standby",
@@ -1258,25 +1279,32 @@ HMU_STATUS_CODES: list[str] = [
     "heat_immersion_heater_blocked",
     "hwc_immersion_heater_shutdown",
     "hwc_immersion_heater_blocked",
+    "utility_supply_lockout",
+    "external_power_limitation_active",
     "air_purging_program_active",
+    "actuator_test_active",
+    "system_controller_connection_lost",
     "compressor_oil_heating_active",
     "fan1_blocked",
     "fan1_airinlet_too_high",
     "fan1_airinlet_too_low",
     "fan2_blocked",
     "building_circuit_head_limit_active",
+    "building_circuit_flow_temp_too_low",
     "building_circuit_flow_too_low",
+    "building_circuit_lockout_contact_open",
     "building_circuit_pump_fault",
     "frequency_converter_fault_compressor",
     "frequency_converter_fault_mains_voltage",
     "frequency_converter_fault_overheating",
     "deicing_time_too_long",
     "deicing_flow_temp_too_low",
-    "compressor_outlet_temp_too_high",
+    "compressor_outlet_temp_too_low",
     "hot_gas_temp_switch_open",
     "fan1_wind",
     "fan2_wind",
     "current_limt_active",
+    "compressor_start_delay_active",
     "high_pressure_switch_open",
     "compressor_outlet_temp_too_high_1",
     "evaporation_temp_too_low",
@@ -1294,21 +1322,24 @@ HMU_STATUS_CODES: list[str] = [
 ]
 
 # Subset of HMUStatusCode values representing genuine outdoor faults or protective shutdowns
-# (S.252..S.590; excludes normal ambient throttling such as fan wind load or current limitation)
+# (S.212, S.252..S.590; excludes normal ambient throttling/delays such as wind load, EVU/LPC, or start delay)
 HMU_FAULT_STATUS_CODES: frozenset[str] = frozenset(
     {
+        "system_controller_connection_lost",
         "fan1_blocked",
         "fan1_airinlet_too_high",
         "fan1_airinlet_too_low",
         "fan2_blocked",
+        "building_circuit_flow_temp_too_low",
         "building_circuit_flow_too_low",
+        "building_circuit_lockout_contact_open",
         "building_circuit_pump_fault",
         "frequency_converter_fault_compressor",
         "frequency_converter_fault_mains_voltage",
         "frequency_converter_fault_overheating",
         "deicing_time_too_long",
         "deicing_flow_temp_too_low",
-        "compressor_outlet_temp_too_high",
+        "compressor_outlet_temp_too_low",
         "hot_gas_temp_switch_open",
         "high_pressure_switch_open",
         "compressor_outlet_temp_too_high_1",

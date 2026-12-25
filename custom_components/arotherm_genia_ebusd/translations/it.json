@@ -755,6 +755,9 @@
       },
       "vr71_mc3_pump": {
         "name": "Circolatore VR 71 MC3"
+      },
+      "hwc_enabled": {
+        "name": "Bollitore ACS abilitato"
       }
     },
     "sensor": {
@@ -799,7 +802,6 @@
           "frequency_converter_fault_overheating": "Surriscaldamento inverter (S.282)",
           "deicing_time_too_long": "Durata sbrinamento eccessiva (S.283)",
           "deicing_flow_temp_too_low": "Temperatura di mandata troppo bassa durante lo sbrinamento (S.284)",
-          "compressor_outlet_temp_too_high": "Temperatura mandata compressore troppo alta (S.285)",
           "hot_gas_temp_switch_open": "Termostato gas caldo aperto (S.286)",
           "fan1_wind": "Carico vento elevato su Ventilatore 1 (S.287)",
           "fan2_wind": "Carico vento elevato su Ventilatore 2 (S.288)",
@@ -817,7 +819,15 @@
           "deicing": "Sbrinamento attivo (S.516)",
           "frequency_converter_fault": "Anomalia convertitore di frequenza (S.575)",
           "connection_fault_frequency_converter": "Anomalia comunicazione convertitore di frequenza (S.581)",
-          "four_port_valve_position_fault": "Anomalia posizione valvola d'inversione a 4 vie (S.590)"
+          "four_port_valve_position_fault": "Anomalia posizione valvola d'inversione a 4 vie (S.590)",
+          "utility_supply_lockout": "S.173: Blocco fornitore elettrico (EVU)",
+          "external_power_limitation_active": "S.176: Limitazione di potenza esterna attiva (§14a / LPC)",
+          "actuator_test_active": "S.203: Test attuatori attivo",
+          "system_controller_connection_lost": "S.212: Connessione al regolatore persa",
+          "building_circuit_flow_temp_too_low": "S.273: Temp. mandata circuito edificio troppo bassa",
+          "building_circuit_lockout_contact_open": "S.276: Contatto blocco circuito edificio aperto",
+          "compressor_outlet_temp_too_low": "S.285: Temp. mandata compressore troppo bassa",
+          "compressor_start_delay_active": "S.290: Ritardo avvio compressore attivo"
         }
       },
       "hmu_current_error": {
@@ -1623,6 +1633,27 @@
       },
       "vr71_current_error": {
         "name": "Errore attivo VR 71"
+      },
+      "superheat_target": {
+        "name": "Surriscaldamento obiettivo"
+      },
+      "subcooling_target": {
+        "name": "Sottoraffreddamento obiettivo"
+      },
+      "inverter_current_limit": {
+        "name": "Limite di corrente inverter"
+      },
+      "stats_crank_case_heater_hours": {
+        "name": "Ore resistenza carter"
+      },
+      "stats_crank_case_heater_switches": {
+        "name": "Avvii resistenza carter"
+      },
+      "stats_compressor_safety_relay_hours": {
+        "name": "Ore relè sicurezza compressore"
+      },
+      "stats_compressor_safety_relay_switches": {
+        "name": "Commutazioni relè sicurezza compressore"
       }
     },
     "button": {

@@ -445,6 +445,7 @@ sys.modules["homeassistant.const"].ATTR_TEMPERATURE = "temperature"
 sys.modules["homeassistant.const"].UnitOfTemperature = MagicMock(CELSIUS="°C")
 sys.modules["homeassistant.const"].UnitOfPressure = MagicMock(BAR="bar")
 sys.modules["homeassistant.const"].UnitOfPower = MagicMock(WATT="W", KILO_WATT="kW")
+sys.modules["homeassistant.const"].UnitOfElectricCurrent = MagicMock(AMPERE="A")
 sys.modules["homeassistant.const"].UnitOfEnergy = MagicMock(
     WATT_HOUR="Wh", KILO_WATT_HOUR="kWh", MEGA_WATT_HOUR="MWh"
 )

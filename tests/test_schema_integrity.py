@@ -1099,12 +1099,101 @@ class TestSchemaIntegrity(unittest.TestCase):
             "TariffTimer_Monday",
             "VentilationTimer_Monday",
             "OpModeVentilation",
+            "HwcEnabled",
         ):
             self.assertIn(
                 required_name,
                 all_names,
                 f"15.700.csv missing required register {required_name}",
             )
+
+        # 15.b7s.csv (Saunier Duval MiPro R, ID=B7S00) must be byte-for-byte identical to 15.700.csv
+        b7s_path = os.path.join(
+            self.root_dir, "ebusd-configuration", "vaillant", "15.b7s.csv"
+        )
+        self.assertTrue(os.path.isfile(b7s_path), "vaillant/15.b7s.csv missing")
+        with open(b7s_path, "rb") as fp:
+            self.assertEqual(
+                raw_bytes,
+                fp.read(),
+                "15.b7s.csv must be byte-for-byte identical to 15.700.csv",
+            )
+
+        # Upstream #740 (BCD Errorhistory) & #760 (variable-length STR:* names)
+        self.assertIn("time,,BTM,", text)
+        self.assertIn("date,,BDA:3,", text)
+        self.assertNotIn("time,,VTM,", text)
+        for name_reg in (
+            "Installer1",
+            "Installer2",
+            "PhoneNumber1",
+            "PhoneNumber2",
+            "Z1Shortname",
+            "Z1Name1",
+            "Z1Name2",
+            "Z2Shortname",
+            "Z2Name1",
+            "Z2Name2",
+            "Z3Shortname",
+            "Z3Name1",
+            "Z3Name2",
+        ):
+            self.assertIn(f"r;u,,,{name_reg},", text)
+            matched = [
+                line
+                for line in text.splitlines()
+                if line.startswith(f"r;u,,,{name_reg},")
+            ]
+            self.assertTrue(
+                matched and ",STR:*," in matched[0], f"{name_reg} must use STR:*"
+            )
+
+    def test_upstream_hmu_status_codes_bcd_errorhistory_and_hw5103_additions(
+        self,
+    ) -> None:
+        """Verify #754 HMUStatusCode fixes, #740 controller BCD Errorhistory, and #745/#775 HMU registers."""
+        vaillant_dir = os.path.join(self.root_dir, "ebusd-configuration", "vaillant")
+
+        for fname in ("08.hmux0.csv", "08.hmu.csv", "08.hmu.HW5103.csv"):
+            with open(os.path.join(vaillant_dir, fname), encoding="utf-8") as fp:
+                content = fp.read()
+            self.assertIn("285=compressor_outlet_temp_too_low;", content, fname)
+            self.assertNotIn("285=compressor_outlet_temp_too_high;", content, fname)
+            for code_token in (
+                "173=utility_supply_lockout;",
+                "176=external_power_limitation_active;",
+                "203=actuator_test_active;",
+                "212=system_controller_connection_lost;",
+                "273=building_circuit_flow_temp_too_low;",
+                "276=building_circuit_lockout_contact_open;",
+                "290=compressor_start_delay_active;",
+            ):
+                self.assertIn(code_token, content, f"{fname} missing {code_token}")
+
+        for fname in ("08.hmu.csv", "08.hmu.HW5103.csv"):
+            with open(os.path.join(vaillant_dir, fname), encoding="utf-8") as fp:
+                content = fp.read()
+            for token in (
+                "r;u,,,RunDataHwcOperationMode,",
+                "r;u,,,RunDataBackupHeaterFlowSetpoint,",
+                "r;u,,,MaxResidualHeadSetting,",
+                "r;u,,,RunDataMaintenanceList,",
+                "r;u,,,RunDataEmergencyList,",
+                "r;u,,,RunDataFaultList,",
+                "u,,,RegisterAvailability,",
+                "r;u,,,RunDataWaterPressure,",
+                "r;u,,,RunDataSuperheatTarget,",
+                "r;u,,,RunDataSubcoolingTarget,",
+                "r;u,,,RunDataInverterCurrentLimit,",
+            ):
+                self.assertIn(token, content, f"{fname} missing {token}")
+
+        with open(os.path.join(vaillant_dir, "15.bass3.csv"), encoding="utf-8") as fp:
+            bass3_text = fp.read()
+        self.assertIn("Errorhistory,", bass3_text)
+        self.assertIn("time,,BTM,", bass3_text)
+        self.assertIn("date,,BDA:3,", bass3_text)
+        self.assertNotIn("time,,VTM,", bass3_text)
 
 
 if __name__ == "__main__":
