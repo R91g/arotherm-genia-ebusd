@@ -494,6 +494,7 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
         reader = MagicMock()
 
         hwc_write_id = "020101000d00"
+        has_hwc_enabled = True
 
         async def _fake_read(_reader: Any, timeout: float = 2.0) -> list[str]:
             cmd = sent_cmds[-1]
@@ -503,6 +504,12 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
                 return ["700 Z1Status = auto"]
             if cmd == "find Hc3CircuitType":
                 return ["700 Hc3CircuitType = inactive"]
+            if cmd == "find HwcEnabled":
+                return (
+                    ["700 HwcEnabled = yes"]
+                    if has_hwc_enabled
+                    else ["ERR: element not found"]
+                )
             if cmd == "find -f HwcSFMode":
                 # Real ebusd omits write-only ('w') definitions unless -w is passed
                 return [
@@ -523,10 +530,30 @@ class TestVrc700Phase1Profiles(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z1DayTemp"), 22.0)
 
             hwc_write_id = "020101ff0d00"
+            has_hwc_enabled = False
+            await coord._async_verify_csvs_via_tcp(reader, writer, devices)
+            self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+
+            has_hwc_enabled = True
             await coord._async_verify_csvs_via_tcp(reader, writer, devices)
             self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
             # Z1DayTemp MUST remain intact in VRC 700 state!
             self.assertEqual(coord.get_float(CIRCUIT_BASS3, "Z1DayTemp"), 22.0)
+
+        # 5. MQTT-only check: missing HwcEnabled raises and clears controller repair on VRC 700 / B7S00
+        err_hwc = MagicMock()
+        err_hwc.topic = "ebusd/b7s/HwcEnabled"
+        err_hwc.payload = "ERR: element not found"
+        err_hwc.retain = False
+        coord._async_on_mqtt_message(err_hwc)
+        self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+
+        ok_hwc = MagicMock()
+        ok_hwc.topic = "ebusd/b7s/HwcEnabled"
+        ok_hwc.payload = '{"value": {"value": "yes"}}'
+        ok_hwc.retain = False
+        coord._async_on_mqtt_message(ok_hwc)
+        self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
 
     async def test_config_flow_and_reconfigure_keep_controller_family_separate_from_indoor_model(
         self,

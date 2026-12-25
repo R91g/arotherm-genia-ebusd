@@ -1,5 +1,6 @@
-# Local archive (personal media, research, logs, manuals)
+# Local archive & agent rules (personal media, research, logs, manuals)
 _archive/
+.agents/
 scratch/
 *.zip
 

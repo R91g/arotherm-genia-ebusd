@@ -3341,6 +3341,22 @@ class SaunierGeniaCoordinator:
                             ISSUE_OUTDATED_HMUX0_CSV, active=False
                         )
 
+            elif msg_lower == "hmustatuscode" and not is_any_err:
+                status_val = (
+                    str(parsed.get("status", "")).strip().lower()
+                    if isinstance(parsed, dict)
+                    else ""
+                )
+                if not is_retained and status_val == "compressor_outlet_temp_too_high":
+                    self._missing_hmux0_registers.add("hmustatuscode_s285")
+                    self._async_set_repair_issue(ISSUE_OUTDATED_HMUX0_CSV, active=True)
+                elif status_val == "compressor_outlet_temp_too_low":
+                    self._missing_hmux0_registers.discard("hmustatuscode_s285")
+                    if not self._has_hmux0_csv_incompatibility():
+                        self._async_set_repair_issue(
+                            ISSUE_OUTDATED_HMUX0_CSV, active=False
+                        )
+
             elif msg_lower in (
                 "runstatsauxheaterswitches",
                 "runstatscondensatetrayheaterhours",
@@ -3348,6 +3364,13 @@ class SaunierGeniaCoordinator:
                 "runstatscoolinghours",
                 "rundatafourwayvalve",
                 "rundatahighpressureswitch",
+                "rundatasuperheattarget",
+                "subcoolingtargettemp",
+                "rundatainvertercurrentlimit",
+                "runstatscrankcaseheaterhours",
+                "runstatscrankcaseheaterswitches",
+                "runstatscompressorsafetyrelayhours",
+                "runstatscompressorsafetyrelayswitches",
                 "rundatascophcmonth",
                 "rundatascophctotal",
                 "rundatascophwcmonth",
@@ -3397,11 +3420,34 @@ class SaunierGeniaCoordinator:
                             ISSUE_OUTDATED_HMU_CSV, active=False
                         )
 
+            elif msg_lower == "hmustatuscode" and not is_any_err:
+                status_val = (
+                    str(parsed.get("status", "")).strip().lower()
+                    if isinstance(parsed, dict)
+                    else ""
+                )
+                if not is_retained and status_val == "compressor_outlet_temp_too_high":
+                    self._missing_hmu_registers.add("hmustatuscode_s285")
+                    self._async_set_repair_issue(ISSUE_OUTDATED_HMU_CSV, active=True)
+                elif status_val == "compressor_outlet_temp_too_low":
+                    self._missing_hmu_registers.discard("hmustatuscode_s285")
+                    if not self._has_hmu_csv_incompatibility(circuit_key):
+                        self._async_set_repair_issue(
+                            ISSUE_OUTDATED_HMU_CSV, active=False
+                        )
+
             elif msg_lower in (
                 "runstatscondensatetrayheaterhours",
                 "runstatscoolinghours",
                 "rundatafourwayvalve",
                 "rundatahighpressureswitch",
+                "rundatasuperheattarget",
+                "rundatasubcoolingtarget",
+                "rundatainvertercurrentlimit",
+                "runstatscrankcaseheaterhours",
+                "runstatscrankcaseheaterswitches",
+                "runstatscompressorsafetyrelayhours",
+                "runstatscompressorsafetyrelayswitches",
                 "prenergyelectrichc",
                 "subcoolingtemp",
                 "hwcoperatingmode",
@@ -5678,22 +5724,39 @@ class SaunierGeniaCoordinator:
                     self._async_set_repair_issue(
                         ISSUE_OUTDATED_CONTROLLER_CSV, active=True
                     )
-                elif (
-                    vr71_ok
-                    and ctrl_resp is not None
-                    and not ctrl_resp.startswith("ERR:")
-                ):
-                    self._missing_controller_registers.clear()
-                    for c in self.controller_circuits:
-                        self._state.pop((c, "Z1HolidayTemp"), None)
-                        self._state.pop((c, "z1holidaytemp"), None)
-                        self._state.pop((c, "Z1DayTemp"), None)
-                        self._state.pop((c, "z1daytemp"), None)
-                        self._canonical_names.pop((c, "z1holidaytemp"), None)
-                        self._canonical_names.pop((c, "z1daytemp"), None)
-                    self._async_set_repair_issue(
-                        ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                elif ctrl_resp is not None and not ctrl_resp.startswith("ERR:"):
+                    self._missing_controller_registers.discard("hc3circuittype")
+                    errhist_defs, _missing_errhist = await _tcp_find_defs(
+                        "Errorhistory"
                     )
+                    ctrl_errhist_defs = [
+                        line.lower()
+                        for line in errhist_defs
+                        if len(parts := line.split(",", 3)) >= 4
+                        and parts[1].strip().lower() in self.controller_circuits
+                        and parts[2].strip().lower() == "errorhistory"
+                    ]
+                    has_legacy_hda = any(
+                        "hda:3" in line and "bda:3" not in line
+                        for line in ctrl_errhist_defs
+                    )
+                    if has_legacy_hda:
+                        self._missing_controller_registers.add("errorhistory_bcd")
+                        self._async_set_repair_issue(
+                            ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                        )
+                    elif vr71_ok:
+                        self._missing_controller_registers.clear()
+                        for c in self.controller_circuits:
+                            self._state.pop((c, "Z1HolidayTemp"), None)
+                            self._state.pop((c, "z1holidaytemp"), None)
+                            self._state.pop((c, "Z1DayTemp"), None)
+                            self._state.pop((c, "z1daytemp"), None)
+                            self._canonical_names.pop((c, "z1holidaytemp"), None)
+                            self._canonical_names.pop((c, "z1daytemp"), None)
+                        self._async_set_repair_issue(
+                            ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                        )
             else:
                 vrc700_ctrl_ok = True
                 for req_msg in self._controller_profile.tcp_required_find_messages:
@@ -5750,16 +5813,17 @@ class SaunierGeniaCoordinator:
         elif check_vr71 and vr71_ok and not self._missing_controller_registers:
             self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
 
-        # 2. Outdoor (08.hmux0 / 08.hmu*) CSVs — verify RunDataHighPressureSwitch is
-        #    defined as readable (`r;u` / `r`) on the active outdoor circuit (catches both
-        #    v1.4.1 and pre-final v1.5.0 betas where it was passive `u`-only).
+        # 2. Outdoor (08.hmux0 / 08.hmu*) CSVs — verify RunDataSuperheatTarget is
+        #    defined as readable (`r;u` / `r`) on the active outdoor circuit (catches
+        #    all pre-v1.6.0-beta.3 CSVs where it was passive `u`-only and S.285/HW5103
+        #    updates were not yet present).
         if has_outdoor_csv:
-            hp_defs, missing_hp = await _tcp_find_defs("RunDataHighPressureSwitch")
-            readable_hp_circuits = {
+            sh_defs, missing_sh = await _tcp_find_defs("RunDataSuperheatTarget")
+            readable_sh_circuits = {
                 parts[1].strip().lower()
-                for line in hp_defs
+                for line in sh_defs
                 if len(parts := line.split(",", 3)) >= 4
-                and parts[2].strip().lower() == "rundatahighpressureswitch"
+                and parts[2].strip().lower() == "rundatasuperheattarget"
                 and any(
                     tok.strip().startswith("r")
                     for tok in parts[0].strip().lower().split(";")
@@ -5780,13 +5844,13 @@ class SaunierGeniaCoordinator:
                 if is_hmux0_csv
                 else self._missing_hmu_registers
             )
-            if missing_hp or (
-                hp_defs
-                and not any(c in readable_hp_circuits for c in active_out_circuits)
+            if missing_sh or (
+                sh_defs
+                and not any(c in readable_sh_circuits for c in active_out_circuits)
             ):
-                target_missing_set.add("rundatahighpressureswitch")
+                target_missing_set.add("rundatasuperheattarget")
                 self._async_set_repair_issue(outdoor_issue, active=True)
-            elif any(c in readable_hp_circuits for c in active_out_circuits):
+            elif any(c in readable_sh_circuits for c in active_out_circuits):
                 target_missing_set.clear()
                 for c_out in active_out_circuits:
                     self._missing_outdoor_silent_circuits.discard(c_out)

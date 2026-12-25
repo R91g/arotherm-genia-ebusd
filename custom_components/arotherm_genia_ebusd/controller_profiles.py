@@ -833,7 +833,12 @@ VRC700_PROFILE = ControllerProfile(
     optional_controller_slow_messages=OPTIONAL_CONTROLLER_SLOW_MESSAGES
     | frozenset({"HwcEnabled"}),
     optional_controller_live_messages=OPTIONAL_CONTROLLER_LIVE_MESSAGES,
-    tcp_required_find_messages=("SystemOperatingState", "Z1Status", "Hc3CircuitType"),
+    tcp_required_find_messages=(
+        "SystemOperatingState",
+        "Z1Status",
+        "Hc3CircuitType",
+        "HwcEnabled",
+    ),
     tcp_required_write_signatures=(("HwcSFMode", "020101ff0d00"),),
     mqtt_missing_register_markers=frozenset(
         {
@@ -842,6 +847,7 @@ VRC700_PROFILE = ControllerProfile(
             "z1coolingtempdesired",
             "z1timeslotactive",
             "z1coolingtimeslotactive",
+            "hwcenabled",
         }
     ),
 )

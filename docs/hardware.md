@@ -6,7 +6,7 @@ Vaillant and Saunier Duval aerothermal heat pumps share the same eBUS electronic
 
 ## Validation Status
 
-The developer's reference installation is a `15.bass3` controller with an `08.hmux0` outdoor unit, `76.vwzio` hydraulic module and `04.netx3` / `f6.netx3` wireless receiver; those CSV definitions are exercised daily on that live hardware. The remaining boards (`15.720`, `15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `15.700` *(beta)*, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `76.vwz`, `52.vr_70`, `26.vr_71`, `f6.netx2`) are supported from their register maps and from community tester reports, and their definitions track the reference ones register by register. If you run any of these variants and something does not decode correctly, please open an issue with an anonymized [`dump_mqtt_values`](services.md#8-arotherm_genia_ebusddump_mqtt_values) capture.
+The developer's reference installation is a `15.bass3` controller with an `08.hmux0` outdoor unit, `76.vwzio` hydraulic module and `04.netx3` / `f6.netx3` wireless receiver; those CSV definitions are exercised daily on that live hardware. The remaining boards (`15.720`, `15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `15.700` / `15.b7s` *(beta)*, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `76.vwz`, `52.vr_70`, `26.vr_71`, `f6.netx2`) are supported from their register maps and from community tester reports, and their definitions track the reference ones register by register. If you run any of these variants and something does not decode correctly, please open an issue with an anonymized [`dump_mqtt_values`](services.md#8-arotherm_genia_ebusddump_mqtt_values) capture.
 
 ## Outdoor Units - Heat Pumps (`08.hmux0` / `08.hmu` / `08.hmu.HW5103`)
 
@@ -32,7 +32,7 @@ The developer's reference installation is a `15.bass3` controller with an `08.hm
 | Component Role | Vaillant Models | Saunier Duval Models | eBUS Address |
 | :--- | :--- | :--- | :---: |
 | **System Climate Controller (Required)** | `sensoCOMFORT VRC 720` (Gen 1 `72000`, `720/2`, `720/3`) | `MiPro Sense SRC 720` (`720/2`, `720/3`) | `15` (`720` / `BASS3` / `BASS2` / `BASV3` / `BASV2` / `CTLV3` / `CTLV2` / `CTLS3` / `CTLS2`) |
-| **System Climate Controller — `b5 24` Family *(Beta in `v1.6.0-beta.2`)*** | `multiMATIC VRC 700` (`70000`, `700/2`–`700/6`) | `MiPro` (`VRC 700`) | `15` (`700` · `vaillant/15.700.csv`) |
+| **System Climate Controller — `b5 24` Family *(Beta in `v1.6.0-beta.2`)*** | `multiMATIC VRC 700` (`70000`, `700/2`–`700/6`) | `MiPro` (`70000`) / `MiPro R` (`B7S00`) | `15` (`700` / `B7S` · `vaillant/15.700.csv`, `vaillant/15.b7s.csv`) |
 | **Mixer / Solar Expansion Module — 2 Circuits (Optional)** | `VR 70` (`FM3`) *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `RED-3` *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `52` (`VR_70`) |
 | **Mixer / Solar Expansion Module — 3 Circuits (Optional)** | `VR 71` (`FM5`) *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `RED-5` *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `26` (`VR_71`) |
 | **Wireless Room Thermostat / RF Receiver (Optional)** | `sensoCOMFORT RF VRC 720f` (`NETX3` / `NETX2`) | `MiPro Sense RF SRC 720f` (`NETX3` / `NETX2`) | `04` / `f6` |

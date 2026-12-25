@@ -4347,7 +4347,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         entry.options = {CONF_ENABLE_EBUSD_TCP: True}
         coord = SaunierGeniaCoordinator(MagicMock(), entry)
 
-        # 1. Missing v1.5.0 signatures in controller & outdoor CSVs -> repairs raised
+        # 1. Missing signatures in controller & outdoor CSVs -> repairs raised
         tcp_responses_outdated = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
@@ -4357,7 +4357,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             # find Hc3CircuitType -> missing (pre-v1.5.0)
             b"ERR: element not found\n",
             b"\n",
-            # find -f RunDataHighPressureSwitch -> missing (pre-v1.5.0)
+            # find -f RunDataSuperheatTarget -> missing (legacy)
             b"ERR: element not found\n",
             b"\n",
         ]
@@ -4374,10 +4374,10 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         mock_writer.write.assert_any_call(b"find Hc3CircuitType\n")
-        mock_writer.write.assert_any_call(b"find -f RunDataHighPressureSwitch\n")
+        mock_writer.write.assert_any_call(b"find -f RunDataSuperheatTarget\n")
         mock_writer.write.assert_any_call(b"quit\n")
 
-        # 2. After user updates CSVs to v1.5.0 -> TCP find returns valid messages -> repairs auto-cleared
+        # 2. After user updates CSVs -> TCP find returns BCD Errorhistory & r;u RunDataSuperheatTarget -> repairs auto-cleared
         tcp_responses_updated = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
@@ -4386,7 +4386,9 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"bass3 Hc3CircuitType = inactive\n",
             b"\n",
-            b"r;u,hmux0,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,\n",
+            b"r;u,bass3,Errorhistory,err,,15,b503,0101,status,,UCH,,,time,,BTM,,,date,,BDA:3,,,\n",
+            b"\n",
+            b"r;u,hmux0,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
             b"\n",
         ]
         mock_reader2 = AsyncMock()
@@ -4403,8 +4405,8 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
 
-        # 3. Only RunDataHighPressureSwitch still passive `u`-only on hmux0 -> outdated_hmux0_csv raised, controller stays clear
-        tcp_responses_only_hmux0_missing = [
+        # 3. Legacy HDA:3 Errorhistory on controller & passive `u` RunDataSuperheatTarget on hmux0 -> both repairs raised
+        tcp_responses_legacy_both = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
@@ -4412,11 +4414,13 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"bass3 Hc3CircuitType = inactive\n",
             b"\n",
-            b"u,hmux0,RunDataHighPressureSwitch,hp,,08,b509,540200f709,ign,,IGN:4,,,,value,,UCH,,,\n",
+            b"r;u,bass3,Errorhistory,err,,15,b503,0101,status,,UCH,,,time,,VTM,,,date,,HDA:3,,,\n",
+            b"\n",
+            b"u,hmux0,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
             b"\n",
         ]
         mock_reader3 = AsyncMock()
-        mock_reader3.readline = AsyncMock(side_effect=tcp_responses_only_hmux0_missing)
+        mock_reader3.readline = AsyncMock(side_effect=tcp_responses_legacy_both)
         mock_writer3 = MagicMock()
         mock_writer3.drain = AsyncMock()
         mock_writer3.wait_closed = AsyncMock()
@@ -4426,7 +4430,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         ):
             asyncio.run(coord._async_fetch_ebusd_tcp_info())
 
-        self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+        self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
 
     def test_real_coordinator_dhw_boost_persistence_across_restart(self) -> None:

@@ -6,7 +6,7 @@ Las bombas aerotérmicas de Vaillant y Saunier Duval comparten las mismas placas
 
 ## Estado de Validación
 
-La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`, módulo hidráulico `76.vwzio` y receptor inalámbrico `04.netx3` / `f6.netx3`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.720`, `15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `15.700` *(beta)*, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `76.vwz`, `52.vr_70`, `26.vr_71`, `f6.netx2`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
+La instalación de referencia del desarrollador es un regulador `15.bass3` con unidad exterior `08.hmux0`, módulo hidráulico `76.vwzio` y receptor inalámbrico `04.netx3` / `f6.netx3`; esas definiciones CSV se ejercitan a diario sobre ese hardware real. El resto de placas (`15.720`, `15.bass2`, `15.basv3`, `15.basv2`, `15.ctlv2`, `15.ctlv3`, `15.ctls2`, `15.ctls3`, `15.700` / `15.b7s` *(beta)*, `08.hmu`, `08.hmu.HW5103`, `76.vwzio.HW0504`, `76.vwz`, `52.vr_70`, `26.vr_71`, `f6.netx2`) se soportan a partir de sus mapas de registros y de los informes de testers de la comunidad, y sus definiciones siguen registro a registro a las de referencia. Si usas alguna de estas variantes y algo no decodifica bien, abre un issue con una captura anonimizada de [`dump_mqtt_values`](services_es.md#8-arotherm_genia_ebusddump_mqtt_values).
 
 ## Unidades Exteriores - Bombas de Calor (`08.hmux0` / `08.hmu` / `08.hmu.HW5103`)
 
@@ -32,7 +32,7 @@ La instalación de referencia del desarrollador es un regulador `15.bass3` con u
 | Rol del Componente | Modelos Vaillant | Modelos Saunier Duval | Dirección eBUS |
 | :--- | :--- | :--- | :---: |
 | **Regulador Climático (Obligatorio)** | `sensoCOMFORT VRC 720` (Gen 1 `72000`, `720/2`, `720/3`) | `MiPro Sense SRC 720` (`720/2`, `720/3`) | `15` (`720` / `BASS3` / `BASS2` / `BASV3` / `BASV2` / `CTLV3` / `CTLV2` / `CTLS3` / `CTLS2`) |
-| **Regulador Climático — Familia `b5 24` *(Beta en `v1.6.0-beta.2`)*** | `multiMATIC VRC 700` (`70000`, `700/2`–`700/6`) | `MiPro` (`VRC 700`) | `15` (`700` · `vaillant/15.700.csv`) |
+| **Regulador Climático — Familia `b5 24` *(Beta en `v1.6.0-beta.2`)*** | `multiMATIC VRC 700` (`70000`, `700/2`–`700/6`) | `MiPro` (`70000`) / `MiPro R` (`B7S00`) | `15` (`700` / `B7S` · `vaillant/15.700.csv`, `vaillant/15.b7s.csv`) |
 | **Módulo Mezclador / Expansión Solar — 2 Circuitos (Opcional)** | `VR 70` (`FM3`) *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `RED-3` *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `52` (`VR_70`) |
 | **Módulo Mezclador / Expansión Solar — 3 Circuitos (Opcional)** | `VR 71` (`FM5`) *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `RED-5` *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `26` (`VR_71`) |
 | **Termostato Ambiente Inalámbrico / Receptor RF (Opcional)** | `sensoCOMFORT RF VRC 720f` (`NETX3` / `NETX2`) | `MiPro Sense RF SRC 720f` (`NETX3` / `NETX2`) | `04` / `f6` |
