@@ -805,6 +805,7 @@
           "hot_gas_temp_switch_open": "Heißgas-Thermoschalter offen (S.286)",
           "fan1_wind": "Hohe Windlast an Lüfter 1 (S.287)",
           "fan2_wind": "Hohe Windlast an Lüfter 2 (S.288)",
+          "current_limit_active": "Strombegrenzung aktiv (S.289)",
           "current_limt_active": "Strombegrenzung aktiv (S.289)",
           "high_pressure_switch_open": "Hochdruckschalter offen (S.302)",
           "compressor_outlet_temp_too_high_1": "Verdichterauslass-Grenztemperatur (S.303)",

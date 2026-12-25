@@ -1159,6 +1159,8 @@ class TestSchemaIntegrity(unittest.TestCase):
                 content = fp.read()
             self.assertIn("285=compressor_outlet_temp_too_low;", content, fname)
             self.assertNotIn("285=compressor_outlet_temp_too_high;", content, fname)
+            self.assertIn("289=current_limit_active;", content, fname)
+            self.assertNotIn("289=current_limt_active;", content, fname)
             for code_token in (
                 "173=utility_supply_lockout;",
                 "176=external_power_limitation_active;",
@@ -1177,6 +1179,7 @@ class TestSchemaIntegrity(unittest.TestCase):
                 "r;u,,,RunDataHwcOperationMode,",
                 "r;u,,,RunDataBackupHeaterFlowSetpoint,",
                 "r;u,,,MaxResidualHeadSetting,",
+                "r;u,,,BuildingPumpConfigHeating,",
                 "r;u,,,RunDataMaintenanceList,",
                 "r;u,,,RunDataEmergencyList,",
                 "r;u,,,RunDataFaultList,",
@@ -1187,6 +1190,34 @@ class TestSchemaIntegrity(unittest.TestCase):
                 "r;u,,,RunDataInverterCurrentLimit,",
             ):
                 self.assertIn(token, content, f"{fname} missing {token}")
+
+        # Verify #715 passive dated b516 decoders across all outdoor & hydraulic CSVs
+        for fname in (
+            "08.hmux0.csv",
+            "08.hmu.csv",
+            "08.hmu.HW5103.csv",
+            "76.vwzio.csv",
+            "76.vwzio.HW0504.csv",
+            "76.vwz.csv",
+        ):
+            with open(os.path.join(vaillant_dir, fname), encoding="utf-8") as fp:
+                content = fp.read()
+            for passive_b516 in (
+                "u,,,StatEnergySumTotal,",
+                "u,,,StatEnergySumDay,",
+                "u,,,StatEnergySumMonth,",
+                "u,,,StatEnergySumYear,",
+            ):
+                self.assertIn(passive_b516, content, f"{fname} missing {passive_b516}")
+
+        # Verify #708 passive broadcast OutsideTempAvg (b516/04)
+        with open(
+            os.path.join(self.root_dir, "ebusd-configuration", "broadcast.csv"),
+            encoding="utf-8",
+        ) as fp:
+            bc_text = fp.read()
+        self.assertIn("u,Broadcast,,OutsideTempAvg,", bc_text)
+        self.assertIn(",fe,b516,04,temp,,D2B,,°C,", bc_text)
 
         with open(os.path.join(vaillant_dir, "15.bass3.csv"), encoding="utf-8") as fp:
             bass3_text = fp.read()

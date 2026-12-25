@@ -805,6 +805,7 @@
           "hot_gas_temp_switch_open": "Presostato/termostato gas caliente abierto (S.286)",
           "fan1_wind": "Viento fuerte en ventilador 1 (S.287)",
           "fan2_wind": "Viento fuerte en ventilador 2 (S.288)",
+          "current_limit_active": "Limitación de corriente activa (S.289)",
           "current_limt_active": "Limitación de corriente activa (S.289)",
           "high_pressure_switch_open": "Presostato de alta presión abierto (S.302)",
           "compressor_outlet_temp_too_high_1": "Límite temp. descarga compresor (S.303)",

@@ -805,6 +805,7 @@
           "hot_gas_temp_switch_open": "Hot gas thermal switch open (S.286)",
           "fan1_wind": "High wind load on Fan 1 (S.287)",
           "fan2_wind": "High wind load on Fan 2 (S.288)",
+          "current_limit_active": "Current limitation active (S.289)",
           "current_limt_active": "Current limitation active (S.289)",
           "high_pressure_switch_open": "High pressure switch open (S.302)",
           "compressor_outlet_temp_too_high_1": "Compressor discharge temp limit (S.303)",

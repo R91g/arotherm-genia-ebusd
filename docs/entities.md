@@ -143,7 +143,7 @@ Legend for **Default** column:
 | :--- | :--- | :--- | :--- | :--- |
 | System Operating State & Active Error Diagnostics | `sensor` | `bass3/SystemOperatingState`, `Currenterror` | Enabled | Global controller operating state and controller fault diagnostics. |
 | System Water Pressure | `sensor` | `bass3/WaterPressure` *(fb: `FlowPressure`)* | Enabled | Hydraulic circuit water pressure (`bar`). |
-| Displayed & 24h Average Outside Temperature | `sensor` | `bass3/DisplayedOutsideTemp`, `OutsideTempAvg` | Enabled | Live and 24-hour rolling outdoor temperature (`°C`). |
+| Displayed & 24h Average Outside Temperature | `sensor` | `bass3/DisplayedOutsideTemp`, `OutsideTempAvg` *(fb: `broadcast/OutsideTempAvg`)* | Enabled | Live and 24-hour rolling outdoor temperature (`°C`). |
 | Zone 1 Room Temp, Humidity & Effective Setpoint | `sensor` | `bass3/Z1RoomTemp`, `Z1RoomHumidity`, `Z1ActualRoomTempDesired` | Enabled | Current room climate and sentinel-filtered active target (`°C` / `%`). |
 | Circuit 1 Flow Temp & Calculated Flow Setpoint | `sensor` | `bass3/Hc1FlowTemp`, `Hc1ActualFlowTempDesired` | Enabled | Actual Circuit 1 flow temperature and curve-calculated setpoint (`°C`). |
 | DHW Tank Temp (SP1) & DHW Flow Temp | `sensor` | `bass3/HwcStorageTemp`, `HwcFlowTemp` | Enabled | Primary DHW cylinder sensor and DHW flow target (`°C`). |

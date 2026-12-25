@@ -805,6 +805,7 @@
           "hot_gas_temp_switch_open": "Thermostat de sécurité gaz chauds ouvert (S.286)",
           "fan1_wind": "Forte charge de vent sur le ventilateur 1 (S.287)",
           "fan2_wind": "Forte charge de vent sur le ventilateur 2 (S.288)",
+          "current_limit_active": "Limitation de courant active (S.289)",
           "current_limt_active": "Limitation de courant active (S.289)",
           "high_pressure_switch_open": "Pressostat haute pression ouvert (S.302)",
           "compressor_outlet_temp_too_high_1": "Limite de température de refoulement compresseur (S.303)",

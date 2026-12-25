@@ -1303,6 +1303,7 @@ HMU_STATUS_CODES: list[str] = [
     "hot_gas_temp_switch_open",
     "fan1_wind",
     "fan2_wind",
+    "current_limit_active",
     "current_limt_active",
     "compressor_start_delay_active",
     "high_pressure_switch_open",

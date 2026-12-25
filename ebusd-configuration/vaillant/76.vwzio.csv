@@ -30,6 +30,10 @@ r;u,,,PrEnergyElectricHc,total heating electrical energy consumed,,,b516,1000fff
 r;u,,,PrEnergyElectricHwc,total hot water electrical energy consumed,,,b516,1000ffff83040000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative hot water consumed electrical energy"
 r;u,,,PrEnergyThermalHc,total heating thermal energy delivered,,,b516,1000ffff49030000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative heating delivered thermal energy"
 r;u,,,PrEnergyThermalHwc,total hot water thermal energy delivered,,,b516,1000ffff49040000,ign,,IGN:7,,,,energy,,EXP,,Wh,"cumulative hot water delivered thermal energy"
+u,,,StatEnergySumTotal,passive b516 total energy query with date,,,b516,1000ffff,source,m,UCH,1=solar;2=environment;3=electricity;4=gas;66=environment;73=thermal;131=electricity;132=gas,,energy source,usage,m,UCH,0=all;3=heat;4=water;5=cool,,energy usage,date,m,HEX:2,,,query date (MDYY),ign,s,IGN:7,,,,energy,s,EXP,,Wh,
+u,,,StatEnergySumDay,passive b516 daily energy query with date,,,b516,1001ffff,source,m,UCH,1=solar;2=environment;3=electricity;4=gas;66=environment;73=thermal;131=electricity;132=gas,,energy source,usage,m,UCH,0=all;3=heat;4=water;5=cool,,energy usage,date,m,HEX:2,,,query date (MDYY),ign,s,IGN:7,,,,energy,s,EXP,,Wh,
+u,,,StatEnergySumMonth,passive b516 monthly energy query with date,,,b516,1002ffff,source,m,UCH,1=solar;2=environment;3=electricity;4=gas;66=environment;73=thermal;131=electricity;132=gas,,energy source,usage,m,UCH,0=all;3=heat;4=water;5=cool,,energy usage,date,m,HEX:2,,,query date (MDYY),ign,s,IGN:7,,,,energy,s,EXP,,Wh,
+u,,,StatEnergySumYear,passive b516 yearly energy query with date,,,b516,1003ffff,source,m,UCH,1=solar;2=environment;3=electricity;4=gas;66=environment;73=thermal;131=electricity;132=gas,,energy source,usage,m,UCH,0=all;3=heat;4=water;5=cool,,energy usage,date,m,HEX:2,,,query date (MDYY),ign,s,IGN:7,,,,energy,s,EXP,,Wh,
 
 # Backup heater & 3-way valve diagnostics (HW=5103 / VWZ02 verified addresses: b51a + b509)
 r;u,,,RunStatsAuxHeaterSwitches,switching operations of the auxiliary heater (D.074 / Vaillant: EBH_Commutations),,,b51a,05ff324a,ign,,IGN:3,,,,value,,ULG,,,,ign_2,,IGN:3,,,

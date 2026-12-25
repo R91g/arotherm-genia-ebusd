@@ -576,6 +576,7 @@
           "building_circuit_return_temp_too_high": "mdi:thermometer-alert",
           "compressor_outlet_temp_too_high_1": "mdi:thermometer-alert",
           "hot_gas_temp_switch_open": "mdi:thermometer-alert",
+          "current_limit_active": "mdi:current-ac",
           "current_limt_active": "mdi:current-ac",
           "high_pressure_switch_open": "mdi:gauge-full",
           "evaporation_temp_too_low": "mdi:snowflake-alert",

@@ -3371,6 +3371,7 @@ class SaunierGeniaCoordinator:
             "system_controller_connection_lost",
             "building_circuit_flow_temp_too_low",
             "building_circuit_lockout_contact_open",
+            "current_limit_active",
             "compressor_start_delay_active",
         )
         _s285_clear_registers = (

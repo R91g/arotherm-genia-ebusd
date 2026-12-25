@@ -20,5 +20,6 @@ u,Broadcast,,SystemStatus,system status broadcast,,fe,b508,09,status,,UCH,,,syst
 # MODERN MIPRO SENSE PERIODIC BROADCASTS (10 -> FE)
 # ==============================================================================
 u,Broadcast,,Outsidetemp,outside temperature broadcast,,fe,b516,01,temp,,D2B,,°C,"outside temperature broadcast by MiPro Sense every minute"
+u,Broadcast,,OutsideTempAvg,average outside temperature broadcast (24h),,fe,b516,04,temp,,D2B,,°C,"24h average outside temperature broadcast used for cooling release"
 u,Broadcast,,Vdatetime,date time broadcast,,fe,b516,00,time,,BTI,,,time,date,,BDA,,,date
 

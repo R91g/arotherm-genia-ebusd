@@ -1404,6 +1404,24 @@ class TestSensorRegistry(unittest.TestCase):
         coord._state[(CIRCUIT_HMUX0, "RunDataHighPressureSwitch")] = {"value": 0}
         self.assertTrue(hp_bin.is_on)
 
+        # 6. outside_temp_avg uses broadcast/OutsideTempAvg (b516/04) as passive fallback
+        #    and prioritizes bass3/OutsideTempAvg when present
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BROADCAST,
+            HMU_STATUS_CODES,
+        )
+
+        self.assertIn("current_limit_active", HMU_STATUS_CODES)
+        self.assertIn("current_limt_active", HMU_STATUS_CODES)
+
+        avg_sensor = SaunierGeniaSensor(coord, descs["outside_temp_avg"])
+        self.assertIn((CIRCUIT_BROADCAST, "OutsideTempAvg"), avg_sensor._subscriptions)
+        self.assertIsNone(avg_sensor.native_value)
+        coord._state[(CIRCUIT_BROADCAST, "OutsideTempAvg")] = {"temp": 8.4}
+        self.assertEqual(avg_sensor.native_value, 8.4)
+        coord._state[(CIRCUIT_BASS3, "OutsideTempAvg")] = {"value": 9.1}
+        self.assertEqual(avg_sensor.native_value, 9.1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -143,7 +143,7 @@ Leyenda de la columna **Por defecto**:
 | :--- | :--- | :--- | :--- | :--- |
 | Estado operativo del sistema y Diagnóstico de errores activos | `sensor` | `bass3/SystemOperatingState`, `Currenterror` | Activa | Estado global y errores activos del regulador. |
 | Presión de agua del circuito | `sensor` | `bass3/WaterPressure` *(fb: `FlowPressure`)* | Activa | Presión hidráulica de la instalación (`bar`). |
-| Temperatura exterior mostrada y media (24h) | `sensor` | `bass3/DisplayedOutsideTemp`, `OutsideTempAvg` | Activa | Temperatura exterior instantánea y media móvil de 24 h (`°C`). |
+| Temperatura exterior mostrada y media (24h) | `sensor` | `bass3/DisplayedOutsideTemp`, `OutsideTempAvg` *(fb: `broadcast/OutsideTempAvg`)* | Activa | Temperatura exterior instantánea y media móvil de 24 h (`°C`). |
 | Temperatura ambiente, Humedad y Consigna efectiva Zona 1 | `sensor` | `bass3/Z1RoomTemp`, `Z1RoomHumidity`, `Z1ActualRoomTempDesired` | Activa | Clima de Zona 1 y consigna efectiva filtrada (`°C` / `%`). |
 | Temperatura de impulsión y Consigna calculada Circuito 1 | `sensor` | `bass3/Hc1FlowTemp`, `Hc1ActualFlowTempDesired` | Activa | Impulsión real del circuito 1 y consigna de la curva (`°C`). |
 | Temperatura depósito ACS (SP1) e impulsión ACS | `sensor` | `bass3/HwcStorageTemp`, `HwcFlowTemp` | Activa | Sonda principal del acumulador ACS y consigna de impulsión ACS (`°C`). |
