@@ -5,7 +5,7 @@
 This directory contains **reverse-engineered and collision-free** eBUS message definitions (`.csv`) purpose-built for modern **Vaillant** and **Saunier Duval** R290 air-to-water heat pump installations (replacing upstream default `ebusd` CSVs, which target legacy boilers/controllers and are incompatible with these platforms):
 
 - **Outdoor Heat Pumps (`08.hmux0` / `08.hmu` / `08.hmu.HW5103`):** Vaillant `aroTHERM plus ES` (`VWL 55–155/7.1 A`), `aroTHERM pro` (`VWL 55–155/7.1 A`), `aroTHERM plus` (`VWL 35–125/8.1 A` & `/6 A`) & Saunier Duval `GeniaAir Max ES` (`5–15`), `GeniaAir Iso ES`, `GeniaAir Max` (`4–15`).
-- **System Climate Controllers (`15.720` / `15.bass3` / `15.bass2` / `15.basv3` / `15.basv2` / `15.ctlv2` / `15.ctlv3` / `15.ctls2` / `15.ctls3` / `15.700`):** Vaillant `sensoCOMFORT` (`VRC 720` Gen 1 `72000`, `VRC 720/2`, `VRC 720/3`, `VRC 720f/2`, `VRC 720f/3`), `multiMATIC` (`VRC 700`, `70000`, `b5 24` — beta in `v1.6.0-beta.1`) & Saunier Duval `MiPro Sense` (`SRC 720/2`, `SRC 720/3`, `SRC 720f/2`, `SRC 720f/3`) / `MiPro` (`15.700`).
+- **System Climate Controllers (`15.720` / `15.bass3` / `15.bass2` / `15.basv3` / `15.basv2` / `15.ctlv2` / `15.ctlv3` / `15.ctls2` / `15.ctls3` / `15.700`):** Vaillant `sensoCOMFORT` (`VRC 720` Gen 1 `72000`, `VRC 720/2`, `VRC 720/3`, `VRC 720f/2`, `VRC 720f/3`), `multiMATIC` (`VRC 700`, `70000`, `b5 24` — beta in `v1.6.0-beta.2`) & Saunier Duval `MiPro Sense` (`SRC 720/2`, `SRC 720/3`, `SRC 720f/2`, `SRC 720f/3`) / `MiPro` (`15.700`).
 - **Indoor Hydraulic Modules & Towers (`76.vwzio` / `76.vwz`):** Vaillant `VWZ MEH 97/7`, `VWZ MH 97/7`, `VWZ AI 7/230V`, `uniTOWER VIH QW 190/7` & Saunier Duval `HPIM 7 230V`, `HE 9-7 W`, `HA 12-5 WSB` (`VWZ00`), `GeniaSet FEW/FIW 200-7`.
 - **Mixer / Solar Expansion Modules (Optional, `52.vr_70` / `26.vr_71`):** Vaillant `VR 70` (`FM3`) / `VR 71` (`FM5`) & Saunier Duval `RED-3` / `RED-5` (temperature probes S1–S12, mixer circuits MC1–MC3 valves, flow targets, pumps, and active error).
 - **Wireless Room Thermostats (`04.netx3` / `f6.netx3`):** Vaillant `sensoCOMFORT RF` (`VRC 720f`) & Saunier Duval `MiPro Sense RF` (`SRC 720f`).
@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scri
 curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/main/scripts/install_ebusd_csvs.sh | sudo sh -s -- -d /etc/ebusd/en
 ```
 
-Pass `--main` to fetch unreleased fixes from `main`, `--version v1.6.0-beta.1` for a specific tag, `--reload` to reload `ebusd` live over TCP, `--dry-run` to preview changes, or `--help` for all options.
+Pass `--main` to fetch unreleased fixes from `main`, `--version v1.6.0-beta.2` for a specific tag, `--reload` to reload `ebusd` live over TCP, `--dry-run` to preview changes, or `--help` for all options.
 
 ### 1. Home Assistant eBUSd Add-on (`b4d7ad18_ebusd`)
 

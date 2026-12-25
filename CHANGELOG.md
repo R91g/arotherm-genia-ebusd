@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.0-beta.2] - 2026-12-25
+
+🎄 **Merry Christmas & Happy Holidays!** Thank you to everyone in the community testing `VRC 700` / `MiPro`, `VR 70`/`VR 71`, and `HMU00` dumps and helping shape `v1.6.0`.
+
+> [!IMPORTANT]
+> **CSV update note for `v1.6.0-beta.2`:** Since `v1.6.0-beta.1`, **`vaillant/08.hmu.csv`**, **`vaillant/08.hmu.HW5103.csv`** (`FlowPressure` raised to `[id_sw>=903]`), **`vaillant/52.vr_70.csv`**, and **`vaillant/26.vr_71.csv`** (`Mc*Operation` pump/status fields fixed) were updated. **`vaillant/15.700.csv`** and all `VRC 720` controller CSVs remain **100% untouched byte-for-byte** since `beta.1`.
+>
+> Install or update the CSVs pinned to this beta tag:
+> ```sh
+> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.6.0-beta.2/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.6.0-beta.2 --reload
+> ```
+> **Existing `VRC 720` / `MiPro Sense` installations** remain **100% unchanged** (golden entity inventory and `b5 55` schedules intact).
+
+### Added
+- **Phase 3 — Native `VRC 700` / `MiPro` `b5 24` Weekly Schedule Engine (Refs #29):**
+  - Added profile-dispatched `B524ScheduleBackend` alongside the untouched `B555ScheduleBackend` (`VRC 720`).
+  - Reopened weekly schedule calendars (`calendar.*`), weekly schedule summary sensors (`sensor.*_weekly_schedule_summary`), and `read_time_program` / `write_time_program` / `set_weekly_timer` on `VRC 700`, with reversible entity registry sync that re-enables `beta.1`-disabled schedule entries while strictly respecting `disabled_by=USER`.
+  - Enabled reading across all 9 programs (`Z1..Z3Timer`, `HwcTimer`, `Z1..Z3CoolingTimer`, `CcTimer`, `NoiseReductionTimer`) and atomic 1-frame/day writing (max 3 slots/day, 10-minute grid, `24:00` ↔ `0x90`, read-back verification) for Heating `Z1`/`Z2` (`Z3` opt-in with `VR 71`), DHW (`HwcTimer`), and Cooling `Z1..Z3`.
+  - Rejected per-slot `temp` / `temperature` on `VRC 700` with a clear `HomeAssistantError` (`b5 24` schedules do not carry per-slot temperatures; use `Z{n}DayTemp`, `Z{n}CoolingTemp`, or `HwcTempDesired`).
+  - Preserved the safety write block on `CcTimer*` and `NoiseReductionTimer*` (read-only until the hardware write instance byte `0xff` vs `0x00` is confirmed) and preserved the issue #35 cooling-enabled guard on `VRC 720` (`Hc{n}CoolingEnabled`) while resolving cooling readiness cleanly on `VRC 700`.
+- **Vaillant `VWZ AI` Indoor Model (Refs #38):** Added `VWZ AI` to `INDOOR_MODELS_VAILLANT` and `INDOOR_MODEL_SPECS`.
+- **Merged `v1.5.2` & `v1.5.3` Maintenance Fixes:** Includes `#36` (`HMU00` `b5 16` energy fallback spike suppression) and `#37` (freshest `EnergyIntegral` selection, fast polling for `RunDataFlowTempDesired`/`RunDataEEVPositionAbs`, and monotonic mode-specific compressor counters).
+
+### Fixed & Hardened
+- **Prevent False `COOL` Mode in Winter on `VRC 700` (Refs #29):** Encapsulated seasonal cooling logic in `ControllerProfile.is_cooling_active(...)`. When heating is active (`Z{n}OpMode` in `auto`/`day`/`night`), `Z{n}OpModeCooling=auto` and `ManualCooling=0` no longer report `HVACMode.COOL` or route `quick_veto` to cooling without real cooling evidence (`SystemOperatingState=cooling`, `broadcast/CoolingStatus=on`, or `Z{n}OpMode=off`), while keeping cooling priority for `ManualCooling > 0` or `Z{n}OpModeCooling=day` with heating off. Verified against real winter community dumps (`xUniverse` & `rama1981`).
+- **`VRC 700` Energy Telemetry, Entity Filtering & Subscription Hygiene (Refs #29):**
+  - Added scoped alias `700/PrEnergySum -> PrEnergySumTotal` (with wire poll mapping `PrEnergySumTotal -> PrEnergySum`) to populate `bass3_energy_total` on `VRC 700`.
+  - Filtered the 13 `VRC 720`-only energy/yield sensors via `required_capability="has_extended_energy_counters"` and `VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES` (without auto-enabling default-disabled counters on `VRC 720`).
+  - Eliminated residual `720-only` subscriptions in `climate.py` (`CoolingTimer_Monday`, `Z{2,3}RoomHumidity`) and `sensor.py` (`wireless_room_target_temp`, `holiday_duration_remaining`, `cooling_duration_remaining`, `z{2,3}_quick_veto_remaining_time`) without changing any `unique_id`, and removed dead helper code in `calendar.py`.
+- **`VRC 700` Hardware Ranges, OptionsFlow & PII Redaction (Refs #29):**
+  - Applied `VRC 700` manual ceilings (`HwcTempDesired` up to `70.0 °C`, `HolidayTemp` up to `30.0 °C`) strictly on `VRC 700` while keeping `68.0 °C` / `24.0 °C` enforced on `VRC 720`.
+  - Hid `auto_cooling_lock_bypass` in `OptionsFlow` on `VRC 700`.
+  - Added `Installer1`, `Installer2`, `PhoneNumber1`, `PhoneNumber2`, and `KeyCodeforConfigMenu` (including integer PINs) to `TO_REDACT` and `_anonymize_value`, and added value-based serial redaction in `diagnostics.py`.
+- **Eliminated False `outdated_controller_csv` Repair on `VRC 700` (Refs #29):** TCP CSV write signature verification now runs `find -w -f <msg>` so write-only `w` definitions (such as `700/HwcSFMode`) are matched accurately, and 4-segment `ebusd` version strings (e.g. `26.1.26.1`) are preserved during IP anonymization.
+- **`HMU00 SW=0902` `FlowPressure` & `energy_thermal_hc` Defrost Dips (Refs #29):** Raised `FlowPressure` guard to `[id_sw>=903]` in `08.hmu.csv` / `08.hmu.HW5103.csv` and Python; switched `energy_thermal_hc` to `SensorStateClass.TOTAL` so defrost heat subtraction (`-80..-584 Wh`) no longer logs Recorder `not strictly increasing` warnings.
+- **`VR 70` / `VR 71` `Mc*Operation` Pump/Status Swap (Refs #38, #34):** Fixed inverted `pump` and `status` fields in `52.vr_70.csv` and `26.vr_71.csv` and updated mixer pump binary sensors to treat `cooling` (`2`) as active.
+
+---
+
 ## [1.6.0-beta.1] - 2026-12-21
 
 > [!IMPORTANT]

@@ -33,10 +33,11 @@ La integración registra dieciséis acciones personalizadas bajo el dominio `aro
 
 [![Abre tu instancia de Home Assistant y muestra las herramientas de desarrollo del servicio.](https://my.home-assistant.io/badges/developer_call_service.svg)](https://my.home-assistant.io/redirect/developer_call_service/?service=arotherm_genia_ebusd.set_weekly_timer)
 
-Modifica o borra los programas horarios semanales nativos `b5 55` dentro del regulador `sensoCOMFORT` / `MiPro Sense` (`15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`), sincronizando el número de franjas activas y manteniendo el ritmo de bus automático en escrituras de varios días.
+Modifica o borra los programas horarios semanales nativos tanto en `VRC 720` / `MiPro Sense` (`b5 55`, `15.720`/`bass*`/`basv*`/`ctls*`/`ctlv*`) como en `VRC 700` / `MiPro` (`b5 24`, `15.700`), sincronizando el número de franjas activas y manteniendo el ritmo de bus automático en escrituras de varios días.
 
 > [!NOTE]
-> En los programas de refrigeración (`cooling`, `cooling_z2`, `cooling_z3`), `action: set` comprueba el estado en vivo del interruptor de refrigeración del circuito correspondiente (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, `Hc3CoolingEnabled`) en todas las instancias destino antes de escribir y aborta con un error claro si se confirma que está desactivado (el regulador no almacena horarios de refrigeración mientras está apagada). `action: delete` y `action: clear` siguen permitidos siempre.
+> - **Guarda de refrigeración:** En los programas de refrigeración (`cooling`, `cooling_z2`, `cooling_z3`), `action: set` comprueba el estado en vivo del interruptor de refrigeración del circuito correspondiente (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, `Hc3CoolingEnabled`) en todas las instancias destino antes de escribir y aborta con un error claro si se confirma que está desactivado. `action: delete` y `action: clear` siguen permitidos siempre.
+> - **`VRC 700` / `MiPro` (`b5 24`):** Admite hasta **3 franjas/día** en **pasos de 10 minutos** (`:00`, `:10`, ..., `:50`, `24:00`) para `heating`/`heating_z2`/`heating_z3`, `dhw` y `cooling`/`cooling_z2`/`cooling_z3`. El parámetro `temp` por franja **no existe** en `b5 24` y devuelve un error claro (usa `Z{n}DayTemp`, `Z{n}CoolingTemp` o `HwcTempDesired`). La escritura de `circulation` (`CcTimer`) y `silent` (`NoiseReductionTimer`) sigue en solo lectura hasta confirmar su byte de escritura en hardware.
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
@@ -115,7 +116,7 @@ Dispara una carga puntual inmediata del acumulador de ACS (`HwcSFMode = load`), 
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
-| `boost_temp` | No | `40.0` - `68.0` (°C) | Consigna temporal para este único ciclo de boost. Si se omite, se aplica automáticamente `T_actual + Histéresis + 1,5 °C`. |
+| `boost_temp` | No | `40.0` - `68.0` °C (`VRC 720`) / `70.0` °C (`VRC 700`) | Consigna temporal para este único ciclo de boost. Si se omite, se aplica automáticamente `T_actual + Histéresis + 1,5 °C`. |
 
 **Ejemplo - Calentar el ACS a 60 °C cuando la exportación solar supera 2,5 kW:**
 ```yaml
@@ -155,7 +156,7 @@ Activa el modo Vacaciones / Ausencia en el regulador climático, suspendiendo la
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
-| `temperature` | No | `5.0` - `24.0` (°C, por defecto `15.0`) | Temperatura ambiente reducida durante la ausencia (solo para calefacción). |
+| `temperature` | No | `5.0` - `24.0` °C (`VRC 720`) / `30.0` °C (`VRC 700`, por defecto `15.0`) | Temperatura ambiente reducida durante la ausencia (solo para calefacción). |
 | `start_date` | No | `YYYY-MM-DD` / `DD/MM/YYYY` | Fecha de inicio de la ausencia (por defecto: hoy). |
 | `start_time` | No | `HH:MM` | Hora de inicio (por defecto: hora actual). |
 | `end_date` | No | `YYYY-MM-DD` / `DD/MM/YYYY` | Fecha de regreso. Si se omite, el modo permanece activo hasta cancelarlo. |
@@ -304,7 +305,7 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 ## 15. `arotherm_genia_ebusd.read_time_program`
 
 > [!NOTE]
-> **`VRC 700` / `MiPro` (`15.700`) en `v1.6.0-beta.1`:** La lectura y escritura de programas horarios (`read_time_program`, `write_time_program`, `set_weekly_timer`) están bloqueadas temporalmente en `VRC 700` hasta que llegue el motor de horarios `b5 24` en `v1.6.0-beta.2` (puedes usar `read_parameter` / `dump_mqtt_values` para diagnóstico en bus). Los horarios `b5 55` de `VRC 720` no se ven afectados.
+> **`VRC 700` / `MiPro` (`15.700` · `b5 24`) desde `v1.6.0-beta.2`:** Lectura completa de 7 días soportada en los 9 programas (`max_slots: 3`, rejilla de `10 minutos`, `include_temperature: false`, sin temperatura por franja). Escritura habilitada en Calefacción (`Z1..Z3Timer`), ACS (`HwcTimer`) y Refrigeración (`CoolingTimer` / `Z2CoolingTimer` / `Z3CoolingTimer`), manteniendo `CirculationTimer` (`CcTimer`) y `SilentTimer` (`NoiseReductionTimer`) en solo lectura hasta confirmar el byte de escritura en hardware. Los horarios `b5 55` de `VRC 720` no se ven afectados.
 
 Lee la programación semanal completa de 7 días de un programa horario del regulador (`SupportsResponse.ONLY`), incluyendo `max_slots` (`12` en `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`, `3` en `HwcTimer`/`CirculationTimer`), usando los datos en caché e hidratando activamente desde el bus eBUS cualquier franja que falte.
 

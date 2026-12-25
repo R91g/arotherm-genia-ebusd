@@ -33,10 +33,11 @@ The integration registers sixteen custom actions under the `arotherm_genia_ebusd
 
 [![Open your Home Assistant instance and show your service developer tools.](https://my.home-assistant.io/badges/developer_call_service.svg)](https://my.home-assistant.io/redirect/developer_call_service/?service=arotherm_genia_ebusd.set_weekly_timer)
 
-Modifies or clears native `b5 55` weekly time programs inside the `sensoCOMFORT` / `MiPro Sense` controller (`15.bass2`/`bass3`/`basv2`/`basv3`/`ctls2`/`ctls3`/`ctlv2`/`ctlv3`), synchronizing active slot counts and keeping automatic bus pacing across multi-day writes.
+Modifies or clears native weekly time programs inside both `VRC 720` / `MiPro Sense` (`b5 55`, `15.720`/`bass*`/`basv*`/`ctls*`/`ctlv*`) and `VRC 700` / `MiPro` (`b5 24`, `15.700`), synchronizing active slot counts and keeping automatic bus pacing across multi-day writes.
 
 > [!NOTE]
-> For cooling schedules (`cooling`, `cooling_z2`, `cooling_z3`), `action: set` checks the corresponding circuit cooling switch (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, `Hc3CoolingEnabled`) on every target instance before writing and fails fast if cooling is confirmed off (the controller does not store cooling schedules while disabled). `action: delete` and `action: clear` are always allowed.
+> - **Cooling guard:** For cooling schedules (`cooling`, `cooling_z2`, `cooling_z3`), `action: set` checks the corresponding circuit cooling switch (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, `Hc3CoolingEnabled`) on every target instance before writing and fails fast if cooling is confirmed off. `action: delete` and `action: clear` are always allowed.
+> - **`VRC 700` / `MiPro` (`b5 24`):** Supports up to **3 slots/day** in **10-minute steps** (`:00`, `:10`, ..., `:50`, `24:00`) for `heating`/`heating_z2`/`heating_z3`, `dhw`, and `cooling`/`cooling_z2`/`cooling_z3`. Per-slot `temp` is **not supported** on `b5 24` and raises an error (use `Z{n}DayTemp`, `Z{n}CoolingTemp`, or `HwcTempDesired`). Writing `circulation` (`CcTimer`) and `silent` (`NoiseReductionTimer`) remains read-only until hardware write confirmation.
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
@@ -115,7 +116,7 @@ Triggers an immediate one-time DHW cylinder charge (`HwcSFMode = load`), optiona
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
-| `boost_temp` | No | `40.0` - `68.0` (°C) | Temporary setpoint for this single boost cycle. If omitted, `T_current + Hysteresis + 1.5 °C` is applied automatically. |
+| `boost_temp` | No | `40.0` - `68.0` °C (`VRC 720`) / `70.0` °C (`VRC 700`) | Temporary setpoint for this single boost cycle. If omitted, `T_current + Hysteresis + 1.5 °C` is applied automatically. |
 
 **Example - Heat the DHW tank to 60 °C when solar export exceeds 2.5 kW:**
 ```yaml
@@ -155,7 +156,7 @@ Activates Holiday / Away Mode on the climate controller, suspending DHW producti
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
-| `temperature` | No | `5.0` - `24.0` (°C, default `15.0`) | Setback room temperature during the absence (heating only). |
+| `temperature` | No | `5.0` - `24.0` °C (`VRC 720`) / `30.0` °C (`VRC 700`, default `15.0`) | Setback room temperature during the absence (heating only). |
 | `start_date` | No | `YYYY-MM-DD` / `DD/MM/YYYY` | Absence start date (default: today). |
 | `start_time` | No | `HH:MM` | Absence start time (default: current time). |
 | `end_date` | No | `YYYY-MM-DD` / `DD/MM/YYYY` | Return date. If omitted, the mode stays active until cancelled. |
@@ -304,7 +305,7 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 ## 15. `arotherm_genia_ebusd.read_time_program`
 
 > [!NOTE]
-> **`VRC 700` / `MiPro` (`15.700`) in `v1.6.0-beta.1`:** Weekly schedule reading and writing (`read_time_program`, `write_time_program`, `set_weekly_timer`) are temporarily gated on `VRC 700` until the `b5 24` schedule backend arrives in `v1.6.0-beta.2` (use `read_parameter` / `dump_mqtt_values` for raw bus diagnostics). `VRC 720` `b5 55` schedules are unaffected.
+> **`VRC 700` / `MiPro` (`15.700` · `b5 24`) since `v1.6.0-beta.2`:** Full 7-day reading is supported across all 9 programs (`max_slots: 3`, `10-minute` grid, `include_temperature: false`, omitting per-slot `temperature`). Writing is enabled for Heating (`Z1..Z3Timer`), DHW (`HwcTimer`), and Cooling (`CoolingTimer` / `Z2CoolingTimer` / `Z3CoolingTimer`), while `CirculationTimer` (`CcTimer`) and `SilentTimer` (`NoiseReductionTimer`) remain read-only until hardware write confirmation. `VRC 720` `b5 55` schedules are unaffected.
 
 Reads the complete 7-day weekly schedule for a controller time program (`SupportsResponse.ONLY`), including `max_slots` (`12` for `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`, `3` for `HwcTimer`/`CirculationTimer`), using cached telemetry and actively hydrating any missing slots from the eBUS when needed.
 

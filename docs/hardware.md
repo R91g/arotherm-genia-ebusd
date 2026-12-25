@@ -23,7 +23,7 @@ The developer's reference installation is a `15.bass3` controller with an `08.hm
 | Component Type | Vaillant Models | Saunier Duval Models |
 | :--- | :--- | :--- |
 | **Wall Hydraulic Module (with backup heater)** | `VWZ MEH 97/7`<br>`VWZ MEH 97/6` | `HPIM 7 230V`<br>`Hydraulic Module HE 9-7 W` |
-| **Wall Hydraulic Module / Appliance Interface** | `VWZ MH 97/7`<br>`VWZ AI 7/230V` | `HPIM 7 230V` |
+| **Wall Hydraulic Module / Appliance Interface** | `VWZ MH 97/7`<br>`VWZ AI` / `VWZ AI 7/230V` | `HPIM 7 230V` |
 | **All-in-One Hydraulic Tower (Integrated DHW)** | `uniTOWER VIH QW 190/7`<br>`uniTOWER VIH QW 190/6`<br>`uniTOWER Split VWL 58/5 IS` / `78/5 IS` / `128/5 IS` | `GeniaSet FEW/FIW 200-7`<br>`GeniaSet Split FEW 190-5` |
 | **Split Wall Hydraulic Module (`ID=VWZ00`, `76.vwz.csv`)** | `Hydraulic Station VWL 57/5 IS`<br>`Hydraulic Station VWL 77/5 IS`<br>`Hydraulic Station VWL 127/5 IS` | `Hydraulic Module HA 4-5 / 6-5 WSB`<br>`Hydraulic Module HA 8-5 / 12-5 WSB` |
 
@@ -32,18 +32,18 @@ The developer's reference installation is a `15.bass3` controller with an `08.hm
 | Component Role | Vaillant Models | Saunier Duval Models | eBUS Address |
 | :--- | :--- | :--- | :---: |
 | **System Climate Controller (Required)** | `sensoCOMFORT VRC 720` (Gen 1 `72000`, `720/2`, `720/3`) | `MiPro Sense SRC 720` (`720/2`, `720/3`) | `15` (`720` / `BASS3` / `BASS2` / `BASV3` / `BASV2` / `CTLV3` / `CTLV2` / `CTLS3` / `CTLS2`) |
-| **System Climate Controller — `b5 24` Family *(Beta in `v1.6.0-beta.1`)*** | `multiMATIC VRC 700` (`70000`, `700/2`–`700/6`) | `MiPro` (`VRC 700`) | `15` (`700` · `vaillant/15.700.csv`) |
+| **System Climate Controller — `b5 24` Family *(Beta in `v1.6.0-beta.2`)*** | `multiMATIC VRC 700` (`70000`, `700/2`–`700/6`) | `MiPro` (`VRC 700`) | `15` (`700` · `vaillant/15.700.csv`) |
 | **Mixer / Solar Expansion Module — 2 Circuits (Optional)** | `VR 70` (`FM3`) *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `RED-3` *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `52` (`VR_70`) |
 | **Mixer / Solar Expansion Module — 3 Circuits (Optional)** | `VR 71` (`FM5`) *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `RED-5` *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `26` (`VR_71`) |
 | **Wireless Room Thermostat / RF Receiver (Optional)** | `sensoCOMFORT RF VRC 720f` (`NETX3` / `NETX2`) | `MiPro Sense RF SRC 720f` (`NETX3` / `NETX2`) | `04` / `f6` |
 | **Official Cloud Gateway (Optional)** | `myVAILLANT connect VR 940f` / `sensoNET VR 921` | `MiGo Link SR 940f` | Master `f1` |
 
-## `multiMATIC VRC 700` / `MiPro` (`15.700` · `b5 24`) — Beta Notes (`v1.6.0-beta.1`)
+## `multiMATIC VRC 700` / `MiPro` (`15.700` · `b5 24`) — Beta Notes (`v1.6.0-beta.2`)
 
-Select **Controller Family → `multiMATIC VRC 700` / `MiPro`** during Setup or **Reconfigure** (auto-detected when eBUSd TCP is enabled) and deploy **`vaillant/15.700.csv`** from the same beta tag:
+Select **Controller Family → `multiMATIC VRC 700` / `MiPro`** during Setup or **Reconfigure** (auto-detected when eBUSd TCP is enabled) and deploy the CSVs from the same beta tag:
 
-- **Supported in `v1.6.0-beta.1`:** Full telemetry (including `RoomHumidity` on Zone 1 and `RunDataWaterPressure` / `Status07.pressure` fallback), climate control (`OFF`/`HEAT`/`COOL`, `Z{n}DayTemp`, single `Z{n}CoolingTemp`, `ManualCooling` days), DHW boost (`HwcSFMode`), date-only Holiday Mode (`HolidayStartPeriod`/`EndPeriod`), and 6.0 h Quick Veto (with live-verified short duration support).
-- **Planned for `v1.6.0-beta.2`:** Weekly `b5 24` schedule calendars, summary sensors, and `read_time_program` / `write_time_program` / `set_weekly_timer` actions (gated in `beta.1`; raw bus diagnostics remain available via `read_parameter` / `dump_mqtt_values`). `VentilationBoost`, `CoolingStartDate`/`EndDate`, `Z{n}HeatingState`, `Z{2..3}RoomHumidity`, and `Z{n}QuickVetoDuration` do not exist on `VRC 700` hardware and are omitted automatically.
+- **Supported in `v1.6.0-beta.2`:** Full telemetry (including `RoomHumidity` on Zone 1, `PrEnergySum` total energy alias, and `RunDataWaterPressure` / `Status07.pressure` fallback), seasonal winter-safe climate control (`OFF`/`HEAT`/`COOL`, `Z{n}DayTemp`, single `Z{n}CoolingTemp`, `ManualCooling` days), DHW boost (`HwcSFMode`, up to `70 °C`), date-only Holiday Mode (`HolidayStartPeriod`/`EndPeriod`, up to `30 °C`), 6.0 h Quick Veto (with live-verified short duration support), and **native `b5 24` weekly schedules** (calendars, summary sensors, `read_time_program`, `write_time_program`, and `set_weekly_timer` — up to 3 slots/day in 10-minute steps, global setpoints without per-slot temperature, full write support for Heating `Z1`/`Z2`/`Z3`, DHW, and Cooling `Z1..Z3`).
+- **Remaining beta guard & hardware differences:** `CcTimer` (circulation) and `NoiseReductionTimer` (silent mode) are readable but write-blocked until their hardware write instance byte (`0xff` vs `0x00`) is confirmed. `VRC 720`-only registers (`VentilationBoost`, `CoolingStartDate`/`EndDate`, `Z{n}HeatingState`, `Z{2..3}RoomHumidity`, `Z{n}QuickVetoDuration`, and the 13 extended annual/monthly energy/yield counters) do not exist on `VRC 700` hardware and are omitted automatically.
 
 ## Multi-Zone / Multi-Circuit Systems (Zones 1–3)
 
