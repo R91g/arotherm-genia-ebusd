@@ -1636,12 +1636,12 @@
   },
   "services": {
     "set_weekly_timer": {
-      "name": "Definir programação horária semanal (b5 55)",
-      "description": "Configura um período horário semanal no controlador climático (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) para Aquecimento Zona 1, Águas Quentes Sanitárias (AQS), Arrefecimento, Circulação ou Modo Silencioso. Permite configurar períodos (1, 2, 3), eliminar períodos individuais ou limpar o dia inteiro.",
+      "name": "Definir programação horária semanal (b5 55 / b5 24)",
+      "description": "Configura ou elimina um período horário semanal no controlador climático (VRC 720 / MiPro Sense b5 55 ou VRC 700 / MiPro b5 24) para Aquecimento Zonas 1–3, Águas Quentes Sanitárias (AQS), Arrefecimento Zonas 1–3, Circulação ou Modo Silencioso. Suporta até 12 períodos diários para aquecimento/arrefecimento/silencioso e 3 para AQS/circulação no VRC 720, ou até 3 períodos diários em passos de 10 minutos sem temperatura por período no VRC 700 (circulação e silencioso permanecem apenas de leitura no VRC 700).",
       "fields": {
         "circuit_type": {
           "name": "Tipo de circuito",
-          "description": "Circuito de programação a modificar: 'heating' (Aquecimento Zona 1), 'dhw' (Águas Quentes Sanitárias), 'cooling' (Arrefecimento), 'circulation' (Circulação) ou 'silent' (Modo Silencioso)."
+          "description": "Circuito horário a modificar: 'heating', 'heating_z2', 'heating_z3', 'dhw', 'cooling', 'cooling_z2', 'cooling_z3', 'circulation' (apenas leitura no VRC 700) ou 'silent' (apenas leitura no VRC 700)."
         },
         "day": {
           "name": "Dia da semana",
@@ -1653,19 +1653,19 @@
         },
         "slot": {
           "name": "Número do período horário",
-          "description": "Índice do período horário diário (1, 2 ou 3). Predefinição: 1."
+          "description": "Índice do período horário diário (1–12 para aquecimento/arrefecimento/silencioso e 1–3 para AQS/circulação no VRC 720; 1–3 no VRC 700). Predefinição: 1."
         },
         "start_time": {
           "name": "Hora de início",
-          "description": "Hora de início do período no formato HH:MM de 24 horas (ex.: 13:10). Obrigatória para a ação 'set'."
+          "description": "Hora de início no formato 24h HH:MM (ex. 13:10; passos de 10 minutos no VRC 700 / CTLV2). Obrigatória para a ação 'set'."
         },
         "end_time": {
           "name": "Hora de fim",
-          "description": "Hora de fim do período no formato HH:MM de 24 horas (ex.: 14:50, ou 24:00 para o dia inteiro). Obrigatória para a ação 'set'."
+          "description": "Hora de fim no formato 24h HH:MM (ex. 14:50, ou 24:00 para todo o dia; passos de 10 minutos no VRC 700 / CTLV2). Obrigatória para a ação 'set'."
         },
         "temp": {
           "name": "Temperatura pretendida (Opcional)",
-          "description": "Temperatura pretendida opcional em °C para este período. Aplica-se apenas a 'heating', 'dhw' e 'cooling' (ignorada em 'circulation' e 'silent'). Se omitida, utiliza a temperatura pretendida atual do circuito."
+          "description": "Temperatura pretendida opcional em °C para este período no VRC 720 (aquecimento, AQS, arrefecimento; ignorada em circulação e silencioso). Não suportada no VRC 700 (b5 24): passar 'temp' devolve um erro; defina antes Z1..Z3DayTemp, Z1..Z3CoolingTemp ou HwcTempDesired."
         },
         "reset_remaining": {
           "name": "Repor períodos restantes (Substituir dia)",
@@ -1921,11 +1921,11 @@
     },
     "read_time_program": {
       "name": "Ler programa horário semanal",
-      "description": "Lê a programação semanal completa de 7 dias de um programa horário do controlador (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer ou SilentTimer), obtendo a partir do eBUS quaisquer períodos em falta quando necessário e devolvendo JSON estruturado compatível com cartões de programação na interface.",
+      "description": "Lê a programação semanal completa de 7 dias de um programa horário do controlador (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer/Z1CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer/CcTimer ou SilentTimer/NoiseReductionTimer) tanto no VRC 720 (b5 55) como no VRC 700 (b5 24), obtendo a partir do eBUS quaisquer períodos em falta quando necessário e devolvendo JSON estruturado compatível com cartões de programação na interface.",
       "fields": {
         "program": {
           "name": "Programa horário",
-          "description": "Prefixo do programa horário do controlador: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ou 'SilentTimer'."
+          "description": "Prefixo do programa horário do controlador: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer') ou 'SilentTimer' ('NoiseReductionTimer')."
         },
         "entry_id": {
           "name": "ID da entrada de configuração (Opcional)",
@@ -1935,11 +1935,11 @@
     },
     "write_time_program": {
       "name": "Escrever programa horário semanal",
-      "description": "Substitui todos os períodos horários diários (0 a 3 períodos no formato HH:MM) para um ou mais dias da semana de um programa horário do controlador e lê novamente a partir do eBUS para verificar o que o controlador realmente guardou.",
+      "description": "Substitui todos os períodos horários diários (até 12 para aquecimento/arrefecimento/silencioso e 3 para AQS/circulação no VRC 720 b5 55; até 3 em passos de 10 minutos sem temperatura por período no VRC 700 b5 24, onde CcTimer e NoiseReductionTimer permanecem apenas de leitura) para um ou mais dias da semana e lê novamente a partir do eBUS para verificar o que o controlador realmente guardou.",
       "fields": {
         "program": {
           "name": "Programa horário",
-          "description": "Prefixo do programa horário do controlador: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ou 'SilentTimer'."
+          "description": "Prefixo do programa horário do controlador: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer', apenas leitura no VRC 700) ou 'SilentTimer' ('NoiseReductionTimer', apenas leitura no VRC 700)."
         },
         "days": {
           "name": "Dias da semana",
@@ -1947,7 +1947,7 @@
         },
         "slots": {
           "name": "Períodos horários",
-          "description": "Lista de 0 a 3 períodos horários (início, fim e temperatura opcional) no formato HH:MM. Passe uma lista vazia para limpar o dia."
+          "description": "Lista de períodos horários (início, fim e temperatura opcional apenas no VRC 720) no formato HH:MM (até 12 no VRC 720 aquecimento/arrefecimento/silencioso, até 3 no VRC 720 AQS/circulação e todos os programas VRC 700 em passos de 10 minutos). Passe uma lista vazia para limpar o dia."
         },
         "entry_id": {
           "name": "ID da entrada de configuração (Opcional)",

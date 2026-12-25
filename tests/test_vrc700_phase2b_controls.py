@@ -1300,8 +1300,10 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(published, [("ebusd/700/Z1SFMode/set", "auto")])
             self.assertFalse(coord_down._get_hv_ha_early_cancel(1))
 
-    async def test_vrc700_weekly_schedule_services_blocked_until_beta2(self) -> None:
-        """Audit P2 regression: read_time_program, write_time_program, and set_weekly_timer are blocked on VRC 700 until beta.2."""
+    async def test_vrc700_weekly_schedule_services_reopened_with_cctimer_silent_still_blocked(
+        self,
+    ) -> None:
+        """Phase 3: VRC 700 reopens weekly schedule reads & heating/dhw/cooling writes while CcTimer/NoiseReductionTimer writes stay blocked."""
         registered: dict[str, Any] = {}
         hass = MagicMock()
         hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
@@ -1315,6 +1317,36 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
         entry = _make_vrc700_entry(zones=2)
         coord = SaunierGeniaCoordinator(hass, entry)
         coord._last_telemetry_time = 1000000000.0
+        for prefix in (
+            "Z1Timer",
+            "HwcTimer",
+            "Z1CoolingTimer",
+            "CcTimer",
+            "NoiseReductionTimer",
+        ):
+            for day in (
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday",
+            ):
+                _push_700(
+                    coord,
+                    f"{prefix}_{day}",
+                    {
+                        "0": "06:00",
+                        "1": "22:00",
+                        "2": "-:-",
+                        "3": "-:-",
+                        "4": "-:-",
+                        "5": "-:-",
+                    },
+                )
+        _push_700(coord, "Hc1CoolingEnabled", {"value": "on"})
+        coord.async_request_get = AsyncMock()
         hass.data = {DOMAIN: {entry.entry_id: coord}}
 
         _async_register_services(hass)
@@ -1324,27 +1356,30 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
             call.data = data
             return call
 
-        # read_time_program blocked for every program on VRC 700
+        # read_time_program works for every program (including CcTimer / NoiseReductionTimer)
         for prog in (
             "Z1Timer",
             "HwcTimer",
             "CoolingTimer",
             "CirculationTimer",
             "SilentTimer",
+        ):
+            res = await registered[SERVICE_READ_TIME_PROGRAM](_call({"program": prog}))
+            self.assertEqual(res["program"], prog)
+            self.assertIs(res["temperature"], False)
+            self.assertEqual(res["max_slots"], 3)
+            self.assertEqual(
+                res["days"]["monday"], [{"start": "06:00", "end": "22:00"}]
+            )
+
+        # write_time_program remains blocked ONLY for circulation / silent until 0xff/0x00 confirmed
+        for prog in (
+            "CirculationTimer",
+            "CcTimer",
+            "SilentTimer",
+            "NoiseReductionTimer",
         ):
             with self.assertRaises(HomeAssistantError) as ctx:
-                await registered[SERVICE_READ_TIME_PROGRAM](_call({"program": prog}))
-            self.assertIn("beta.2", str(ctx.exception))
-
-        # write_time_program blocked for all programs (and circulation/silent keep explicit 0xff/0x00 guard)
-        for prog in (
-            "Z1Timer",
-            "HwcTimer",
-            "CoolingTimer",
-            "CirculationTimer",
-            "SilentTimer",
-        ):
-            with self.assertRaises(HomeAssistantError):
                 await registered[SERVICE_WRITE_TIME_PROGRAM](
                     _call(
                         {
@@ -1354,10 +1389,11 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
                         }
                     )
                 )
+            self.assertIn("0xff vs 0x00", str(ctx.exception))
 
-        # set_weekly_timer blocked for all circuit types on VRC 700
-        for ctype in ("heating", "dhw", "cooling", "circulation", "silent"):
-            with self.assertRaises(HomeAssistantError):
+        # set_weekly_timer remains blocked ONLY for circulation / silent
+        for ctype in ("circulation", "silent"):
+            with self.assertRaises(HomeAssistantError) as ctx:
                 await registered[SERVICE_SET_WEEKLY_TIMER](
                     _call(
                         {
@@ -1370,6 +1406,7 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
                         }
                     )
                 )
+            self.assertIn("0xff vs 0x00", str(ctx.exception))
 
     async def test_early_cancel_provenance_both_arrival_orders_and_optimistic(
         self,

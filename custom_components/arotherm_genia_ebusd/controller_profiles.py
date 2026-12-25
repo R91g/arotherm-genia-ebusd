@@ -276,8 +276,10 @@ def _build_vrc700_timer_messages(heating_circuits: int) -> list[tuple[str, str]]
     ]
 
 
-# Weekly schedule entities (calendars + weekly summary sensors) gated off on VRC 700
-# until the b5 24 schedule backend lands in Phase 3 (v1.6.0-beta.2).
+# Weekly schedule entities (calendars + weekly summary sensors) shared by both
+# VRC 720 (b5 55) and VRC 700 (b5 24). Retained as explicit suffix sets so
+# _async_sync_profile_entities can reversibly re-enable entries that v1.6.0-beta.1
+# disabled via RegistryEntryDisabler.INTEGRATION without touching USER-disabled ones.
 WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
     {
         "calendar_z1timer",
@@ -308,24 +310,20 @@ WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
 
 # Entity unique_id suffixes (lowercase, without entry_id prefix) exclusive to each family.
 # Used by _async_sync_profile_entities for reversible 720 <-> 700 reconfiguration.
-VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = (
-    frozenset(
-        {
-            "switch_bass3_ventilation_boost",
-            "switch_bass3_coolinglock1_season",
-            "datetime_bass3_cooling_start",
-            "datetime_bass3_cooling_end",
-            "calculated_ventilationboostremaining_value",
-            "bass3_z2roomhumidity_value",
-            "bass3_z3roomhumidity_value",
-            *(f"binary_bass3_z{z}heatingstate_value" for z in (1, 2, 3)),
-            *(f"number_bass3_z{z}manualtemp_value" for z in (1, 2, 3)),
-            *(f"number_bass3_z{z}coolingmanualtemp_value" for z in (1, 2, 3)),
-            *(f"number_bass3_z{z}quickvetoduration_value" for z in (1, 2, 3)),
-        }
-    )
-    | WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES
-    | WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES
+VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
+    {
+        "switch_bass3_ventilation_boost",
+        "switch_bass3_coolinglock1_season",
+        "datetime_bass3_cooling_start",
+        "datetime_bass3_cooling_end",
+        "calculated_ventilationboostremaining_value",
+        "bass3_z2roomhumidity_value",
+        "bass3_z3roomhumidity_value",
+        *(f"binary_bass3_z{z}heatingstate_value" for z in (1, 2, 3)),
+        *(f"number_bass3_z{z}manualtemp_value" for z in (1, 2, 3)),
+        *(f"number_bass3_z{z}coolingmanualtemp_value" for z in (1, 2, 3)),
+        *(f"number_bass3_z{z}quickvetoduration_value" for z in (1, 2, 3)),
+    }
 )
 
 VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
@@ -352,6 +350,7 @@ class ControllerProfile:
     has_weekly_schedule_backend: bool
     supports_per_slot_temperature: bool
     max_heating_timer_slots: int
+    timer_write_fields: tuple[str, ...]
     default_quick_veto_duration_hours: float
     has_quick_veto_duration_register: bool
     has_cooling_date_lock: bool
@@ -540,6 +539,37 @@ class ControllerProfile:
             return _build_vrc700_timer_messages(heating_circuits)
         return []
 
+    def timer_midnight_rollover_messages(
+        self, heating_circuits: int = 1
+    ) -> list[tuple[str, str]]:
+        """Return one subscribed message per active weekly timer program to trigger midnight UI refresh."""
+        if self.is_vrc700:
+            prefixes: list[str] = [
+                "Z1Timer",
+                "HwcTimer",
+                "Z1CoolingTimer",
+                "CcTimer",
+                "NoiseReductionTimer",
+            ]
+            if heating_circuits >= 2:
+                prefixes.extend(("Z2Timer", "Z2CoolingTimer"))
+            if heating_circuits >= 3:
+                prefixes.extend(("Z3Timer", "Z3CoolingTimer"))
+            return [(CIRCUIT_BASS3, f"{prefix}_Monday") for prefix in prefixes]
+
+        b555_prefixes: list[str] = [
+            "Z1Timer",
+            "HwcTimer",
+            "CoolingTimer",
+            "CirculationTimer",
+            "SilentTimer",
+        ]
+        if heating_circuits >= 2:
+            b555_prefixes.extend(("Z2Timer", "Z2CoolingTimer"))
+        if heating_circuits >= 3:
+            b555_prefixes.extend(("Z3Timer", "Z3CoolingTimer"))
+        return [(CIRCUIT_BASS3, f"{prefix}_Slots") for prefix in b555_prefixes]
+
     def resolve_scoped_alias(self, circuit: str, msg_lower: str) -> str | None:
         """Resolve a profile- and circuit-scoped alias (e.g. 700/RoomHumidity -> Z1RoomHumidity)."""
         if circuit.lower() not in self.controller_circuits:
@@ -592,6 +622,14 @@ VRC720_PROFILE = ControllerProfile(
     has_weekly_schedule_backend=True,
     supports_per_slot_temperature=True,
     max_heating_timer_slots=12,
+    timer_write_fields=(
+        "total_slots",
+        "from_hour",
+        "from_min",
+        "to_hour",
+        "to_min",
+        "temp",
+    ),
     default_quick_veto_duration_hours=DEFAULT_QUICK_VETO_DURATION,
     has_quick_veto_duration_register=True,
     has_cooling_date_lock=True,
@@ -643,9 +681,10 @@ VRC700_PROFILE = ControllerProfile(
     controller_circuits=VRC700_CONTROLLER_CIRCUITS,
     scan_id_prefixes=("700",),
     schedule_protocol="b524",
-    has_weekly_schedule_backend=False,
+    has_weekly_schedule_backend=True,
     supports_per_slot_temperature=False,
     max_heating_timer_slots=3,
+    timer_write_fields=("0", "1", "2", "3", "4", "5"),
     default_quick_veto_duration_hours=6.0,
     has_quick_veto_duration_register=False,
     has_cooling_date_lock=False,

@@ -21,11 +21,8 @@ from .const import (
     CIRCUIT_HMUX0,
     CIRCUIT_VWZIO,
     CONTROLLER_CIRCUITS,
-    DAY_SHORT_KEYS,
-    DEFAULT_MAX_TIMER_SLOTS,
     DEVICE_CLIMATE_CONTROLLER,
     DOMAIN,
-    MAX_SLOTS_BY_TIMER_PREFIX,
     OPTIONAL_CONTROLLER_ENERGY_MESSAGES,
     OPTIONAL_CONTROLLER_LIVE_MESSAGES,
     OPTIONAL_CONTROLLER_SLOW_MESSAGES,
@@ -45,6 +42,7 @@ from .sensor_descriptions import (
     WEEKLY_SCHEDULE_SENSORS,
     SaunierGeniaSensorEntityDescription,
 )
+from .time_programs import get_schedule_backend
 
 
 async def async_setup_entry(
@@ -498,7 +496,7 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
 
 
 class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
-    """Summary sensor for b5 55 Weekly Schedules (Heating Z1, DHW, Cooling, Circulation)."""
+    """Summary sensor for Weekly Schedules (b5 55 on VRC 720 and b5 24 on VRC 700)."""
 
     def __init__(
         self,
@@ -507,12 +505,8 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
         timer_prefix: str,
     ) -> None:
         """Initialize the weekly schedule summary sensor."""
-        max_slots = MAX_SLOTS_BY_TIMER_PREFIX.get(timer_prefix, DEFAULT_MAX_TIMER_SLOTS)
-        subs: list[tuple[str, str]] = [(CIRCUIT_BASS3, f"{timer_prefix}_Slots")]
-        for day in WEEKDAYS_LIST:
-            for slot_idx in range(1, max_slots + 1):
-                suffix = "" if slot_idx == 1 else f"_Slot{slot_idx}"
-                subs.append((CIRCUIT_BASS3, f"{timer_prefix}_{day}{suffix}"))
+        schedule_backend = get_schedule_backend(coordinator)
+        subs = schedule_backend.subscriptions(timer_prefix)
 
         super().__init__(
             coordinator=coordinator,
@@ -522,72 +516,21 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
             unique_id_suffix=f"bass3_{timer_prefix.lower()}_weekly_schedule",
         )
         self._timer_prefix = timer_prefix
-        self._max_slots = max_slots
+        self._schedule_backend = schedule_backend
 
     def _format_slot(self, day: str, slot_num: int) -> str | None:
-        """Format a single slot (1, 2, or 3) for a given day as 'HH:MM - HH:MM'."""
-        suffix = "" if slot_num == 1 else f"_Slot{slot_num}"
-        msg = self.coordinator.get_message(
-            CIRCUIT_BASS3, f"{self._timer_prefix}_{day}{suffix}"
+        """Format a single 1-based slot for a given day as 'HH:MM - HH:MM'."""
+        return self._schedule_backend.format_weekly_schedule_slot(
+            self.coordinator, self._timer_prefix, day, slot_num
         )
-        if not msg:
-            return None
-
-        fh = msg.get("from_hour")
-        fm = msg.get("from_min")
-        th = msg.get("to_hour")
-        tm = msg.get("to_min")
-        if fh is None or fm is None or th is None or tm is None:
-            return None
-
-        try:
-            fh_i, fm_i, th_i, tm_i = int(fh), int(fm), int(th), int(tm)
-        except (ValueError, TypeError):
-            return None
-
-        if (fh_i == 0 and fm_i == 0 and th_i == 0 and tm_i == 0) or (
-            fh_i >= 24 or th_i > 24
-        ):
-            return None
-
-        slot_str = f"{fh_i:02d}:{fm_i:02d} - {th_i:02d}:{tm_i:02d}"
-        cooling_temp = msg.get("cooling_temp", msg.get("temp"))
-        if cooling_temp is not None:
-            try:
-                slot_str = f"{slot_str} ({float(cooling_temp):.1f} °C)"
-            except (ValueError, TypeError):
-                pass
-        return slot_str
-
-    def _parse_day_slot_count(
-        self, slots_msg: dict[str, Any], day: str, *, default: int = 1
-    ) -> int:
-        """Parse active slot count (0..self._max_slots) for a day, ignoring bools and invalid values."""
-        short_key = DAY_SHORT_KEYS[day]
-        raw_count = slots_msg.get(short_key)
-        if raw_count is None or isinstance(raw_count, bool):
-            return default
-        try:
-            parsed = (
-                int(float(raw_count)) if isinstance(raw_count, str) else int(raw_count)
-            )
-        except (ValueError, TypeError):
-            return default
-        return parsed if 0 <= parsed <= self._max_slots else default
 
     def _get_day_slots(self, day: str) -> list[str]:
         """Return list of formatted active slots for the given day."""
-        slots_msg = (
-            self.coordinator.get_message(CIRCUIT_BASS3, f"{self._timer_prefix}_Slots")
-            or {}
+        _active_count, formatted, _day_entry = (
+            self._schedule_backend.format_weekly_schedule_day(
+                self.coordinator, self._timer_prefix, day
+            )
         )
-        max_slots = self._parse_day_slot_count(slots_msg, day)
-
-        formatted: list[str] = []
-        for s_idx in range(1, max_slots + 1):
-            s_val = self._format_slot(day, s_idx)
-            if s_val:
-                formatted.append(s_val)
         return formatted
 
     @property
@@ -605,21 +548,13 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return structured weekly schedule from Monday to Sunday with active slot counts."""
-        slots_msg = (
-            self.coordinator.get_message(CIRCUIT_BASS3, f"{self._timer_prefix}_Slots")
-            or {}
-        )
         schedule_dict: dict[str, dict[str, Any]] = {}
         for day in WEEKDAYS_LIST:
-            active_count = self._parse_day_slot_count(slots_msg, day)
-            day_entry: dict[str, Any] = {
-                "active_slots": active_count,
-                "Slot 1": self._format_slot(day, 1) if active_count >= 1 else None,
-                "Slot 2": self._format_slot(day, 2) if active_count >= 2 else None,
-                "Slot 3": self._format_slot(day, 3) if active_count >= 3 else None,
-            }
-            for s_idx in range(4, active_count + 1):
-                day_entry[f"Slot {s_idx}"] = self._format_slot(day, s_idx)
+            _active_count, _formatted, day_entry = (
+                self._schedule_backend.format_weekly_schedule_day(
+                    self.coordinator, self._timer_prefix, day
+                )
+            )
             schedule_dict[day] = day_entry
         return {
             "timer_prefix": self._timer_prefix,

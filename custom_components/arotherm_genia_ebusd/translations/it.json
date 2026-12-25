@@ -1636,12 +1636,12 @@
   },
   "services": {
     "set_weekly_timer": {
-      "name": "Imposta programmazione oraria settimanale (b5 55)",
-      "description": "Configura una fascia oraria della programmazione settimanale sulla centralina climatica (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) per Riscaldamento Zona 1, Acqua Calda Sanitaria (ACS), Raffrescamento, Ricircolo o Modalità silenziosa. Consente di configurare le fasce (1, 2, 3), eliminare singole fasce o svuotare l'intera giornata.",
+      "name": "Imposta programmazione oraria settimanale (b5 55 / b5 24)",
+      "description": "Configura o elimina una fascia oraria settimanale sulla centralina climatica (VRC 720 / MiPro Sense b5 55 o VRC 700 / MiPro b5 24) per Riscaldamento Zone 1–3, Acqua Calda Sanitaria (ACS), Raffrescamento Zone 1–3, Ricircolo o Modalità silenziosa. Supporta fino a 12 fasce giornaliere per riscaldamento/raffrescamento/silenzioso e 3 per ACS/ricircolo su VRC 720, oppure fino a 3 fasce giornaliere a passi di 10 minuti senza temperatura per fascia su VRC 700 (ricircolo e silenzioso restano in sola lettura su VRC 700).",
       "fields": {
         "circuit_type": {
           "name": "Tipo circuito",
-          "description": "Circuito di programmazione da modificare: 'heating' (Riscaldamento Zona 1), 'dhw' (Acqua Calda Sanitaria), 'cooling' (Raffrescamento), 'circulation' (Ricircolo) o 'silent' (Modalità silenziosa)."
+          "description": "Circuito orario da modificare: 'heating', 'heating_z2', 'heating_z3', 'dhw', 'cooling', 'cooling_z2', 'cooling_z3', 'circulation' (sola lettura su VRC 700) o 'silent' (sola lettura su VRC 700)."
         },
         "day": {
           "name": "Giorno della settimana",
@@ -1653,19 +1653,19 @@
         },
         "slot": {
           "name": "Numero fascia oraria",
-          "description": "Indice della fascia giornaliera (1, 2 o 3). Predefinito: 1."
+          "description": "Indice della fascia giornaliera (1–12 per riscaldamento/raffrescamento/silenzioso e 1–3 per ACS/ricircolo su VRC 720; 1–3 su VRC 700). Predefinito: 1."
         },
         "start_time": {
           "name": "Ora di inizio",
-          "description": "Ora di inizio fascia in formato 24 ore HH:MM (es. 13:10). Obbligatoria per l'azione 'set'."
+          "description": "Ora di inizio in formato 24h HH:MM (es. 13:10; passi di 10 minuti su VRC 700 / CTLV2). Obbligatoria per l'azione 'set'."
         },
         "end_time": {
           "name": "Ora di fine",
-          "description": "Ora di fine fascia in formato 24 ore HH:MM (es. 14:50 oppure 24:00 per tutta la giornata). Obbligatoria per l'azione 'set'."
+          "description": "Ora di fine in formato 24h HH:MM (es. 14:50, o 24:00 per tutto il giorno; passi di 10 minuti su VRC 700 / CTLV2). Obbligatoria per l'azione 'set'."
         },
         "temp": {
           "name": "Setpoint temperatura desiderata (Opzionale)",
-          "description": "Setpoint di temperatura opzionale in °C per questa fascia. Si applica solo a 'heating', 'dhw' e 'cooling' (ignorato per 'circulation' e 'silent'). Se omesso, usa il setpoint attuale del circuito."
+          "description": "Setpoint di temperatura opzionale in °C per questa fascia su VRC 720 (riscaldamento, ACS, raffrescamento; ignorato per ricircolo e silenzioso). Non supportato su VRC 700 (b5 24): passare 'temp' genera un errore; imposta invece Z1..Z3DayTemp, Z1..Z3CoolingTemp o HwcTempDesired."
         },
         "reset_remaining": {
           "name": "Azzera fasce rimanenti (Sovrascrivi giorno)",
@@ -1921,11 +1921,11 @@
     },
     "read_time_program": {
       "name": "Leggi programma orario settimanale",
-      "description": "Legge l'intera programmazione settimanale di 7 giorni per un programma orario della centralina (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer o SilentTimer), recuperando eventuali fasce mancanti dal bus eBUS e restituendo un JSON strutturato compatibile con le schede UI delle programmazioni.",
+      "description": "Legge l'intera programmazione settimanale di 7 giorni per un programma orario della centralina (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer/Z1CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer/CcTimer o SilentTimer/NoiseReductionTimer) sia su VRC 720 (b5 55) sia su VRC 700 (b5 24), recuperando eventuali fasce mancanti dal bus eBUS e restituendo un JSON strutturato compatibile con le schede UI delle programmazioni.",
       "fields": {
         "program": {
           "name": "Programma orario",
-          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' o 'SilentTimer'."
+          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer') o 'SilentTimer' ('NoiseReductionTimer')."
         },
         "entry_id": {
           "name": "ID voce di configurazione (Opzionale)",
@@ -1935,11 +1935,11 @@
     },
     "write_time_program": {
       "name": "Scrivi programma orario settimanale",
-      "description": "Sostituisce tutte le fasce orarie giornaliere (da 0 a 3 fasce in formato HH:MM) per uno o più giorni della settimana di un programma orario della centralina, quindi rilegge dal bus eBUS per verificare quanto effettivamente memorizzato.",
+      "description": "Sostituisce tutte le fasce orarie giornaliere (fino a 12 per riscaldamento/raffrescamento/silenzioso e 3 per ACS/ricircolo su VRC 720 b5 55; fino a 3 a passi di 10 minuti senza temperatura per fascia su VRC 700 b5 24, dove CcTimer e NoiseReductionTimer restano in sola lettura) per uno o più giorni della settimana, quindi rilegge dal bus eBUS per verificare quanto effettivamente memorizzato.",
       "fields": {
         "program": {
           "name": "Programma orario",
-          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' o 'SilentTimer'."
+          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer', sola lettura su VRC 700) o 'SilentTimer' ('NoiseReductionTimer', sola lettura su VRC 700)."
         },
         "days": {
           "name": "Giorni della settimana",
@@ -1947,7 +1947,7 @@
         },
         "slots": {
           "name": "Fasce orarie",
-          "description": "Elenco da 0 a 3 fasce orarie (inizio, fine, temperatura opzionale) in formato HH:MM. Passa un elenco vuoto per svuotare la giornata."
+          "description": "Elenco di fasce orarie (inizio, fine, temperatura opzionale solo su VRC 720) in formato HH:MM (fino a 12 su VRC 720 riscaldamento/raffrescamento/silenzioso, fino a 3 su VRC 720 ACS/ricircolo e tutti i programmi VRC 700 a passi di 10 minuti). Passa un elenco vuoto per svuotare la giornata."
         },
         "entry_id": {
           "name": "ID voce di configurazione (Opzionale)",

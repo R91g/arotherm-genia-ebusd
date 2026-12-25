@@ -1636,12 +1636,12 @@
   },
   "services": {
     "set_weekly_timer": {
-      "name": "Configurer la programmation hebdomadaire (b5 55)",
-      "description": "Configure une plage horaire hebdomadaire sur le régulateur (15.bass3 / 15.basv3 / 15.ctlv2 / 15.ctlv3) pour le Chauffage Zone 1, l'Eau chaude sanitaire (ECS), le Rafraîchissement, le Bouclage ou le Mode silencieux. Permet de configurer des plages (1, 2, 3), de supprimer une plage individuelle ou d'effacer toute la journée.",
+      "name": "Configurer la programmation horaire hebdomadaire (b5 55 / b5 24)",
+      "description": "Configure ou supprime une plage horaire hebdomadaire sur le régulateur climatique (VRC 720 / MiPro Sense b5 55 ou VRC 700 / MiPro b5 24) pour Chauffage Zones 1–3, Eau chaude sanitaire (ECS), Rafraîchissement Zones 1–3, Bouclage ou Mode silencieux. Prend en charge jusqu'à 12 plages quotidiennes pour chauffage/rafraîchissement/silencieux et 3 pour ECS/bouclage sur VRC 720, ou jusqu'à 3 plages quotidiennes par pas de 10 minutes sans température par plage sur VRC 700 (bouclage et silencieux restent en lecture seule sur VRC 700).",
       "fields": {
         "circuit_type": {
           "name": "Type de circuit",
-          "description": "Circuit de programmation à modifier : 'heating' (Chauffage Zone 1), 'dhw' (Eau chaude sanitaire), 'cooling' (Rafraîchissement), 'circulation' (Bouclage) ou 'silent' (Mode silencieux)."
+          "description": "Circuit horaire à modifier : 'heating', 'heating_z2', 'heating_z3', 'dhw', 'cooling', 'cooling_z2', 'cooling_z3', 'circulation' (lecture seule sur VRC 700) ou 'silent' (lecture seule sur VRC 700)."
         },
         "day": {
           "name": "Jour de la semaine",
@@ -1653,19 +1653,19 @@
         },
         "slot": {
           "name": "Numéro de plage horaire",
-          "description": "Indice de la plage horaire quotidienne (1, 2 ou 3). Par défaut : 1."
+          "description": "Indice de la plage horaire quotidienne (1–12 pour chauffage/rafraîchissement/silencieux et 1–3 pour ECS/bouclage sur VRC 720 ; 1–3 sur VRC 700). Par défaut : 1."
         },
         "start_time": {
           "name": "Heure de début",
-          "description": "Heure de début de la plage au format 24h HH:MM (ex. 13:10). Requis pour l'action 'set'."
+          "description": "Heure de début au format 24h HH:MM (ex. 13:10 ; pas de 10 minutes sur VRC 700 / CTLV2). Requise pour l'action 'set'."
         },
         "end_time": {
           "name": "Heure de fin",
-          "description": "Heure de fin de la plage au format 24h HH:MM (ex. 14:50, ou 24:00 pour toute la journée). Requis pour l'action 'set'."
+          "description": "Heure de fin au format 24h HH:MM (ex. 14:50, ou 24:00 pour toute la journée ; pas de 10 minutes sur VRC 700 / CTLV2). Requise pour l'action 'set'."
         },
         "temp": {
           "name": "Température de consigne cible (Optionnel)",
-          "description": "Température de consigne cible optionnelle en °C pour cette plage. S'applique uniquement à 'heating', 'dhw' et 'cooling' (ignorée pour 'circulation' et 'silent'). Si omise, utilise la consigne actuelle du circuit."
+          "description": "Température de consigne optionnelle en °C pour cette plage sur VRC 720 (chauffage, ECS, rafraîchissement ; ignorée pour bouclage et silencieux). Non prise en charge sur VRC 700 (b5 24) : fournir 'temp' renvoie une erreur ; réglez plutôt Z1..Z3DayTemp, Z1..Z3CoolingTemp ou HwcTempDesired."
         },
         "reset_remaining": {
           "name": "Réinitialiser les plages restantes (Écraser la journée)",
@@ -1921,11 +1921,11 @@
     },
     "read_time_program": {
       "name": "Lire la programmation horaire hebdomadaire",
-      "description": "Lit la programmation hebdomadaire complète sur 7 jours pour un programme horaire du régulateur (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer ou SilentTimer), en récupérant les plages manquantes depuis le bus eBUS si nécessaire et en renvoyant un JSON structuré compatible avec les cartes d'interface de programmation.",
+      "description": "Lit la programmation hebdomadaire complète sur 7 jours d'un programme horaire du régulateur (Z1Timer, Z2Timer, Z3Timer, HwcTimer, CoolingTimer/Z1CoolingTimer, Z2CoolingTimer, Z3CoolingTimer, CirculationTimer/CcTimer ou SilentTimer/NoiseReductionTimer) sur VRC 720 (b5 55) comme sur VRC 700 (b5 24), en récupérant les plages manquantes depuis le bus eBUS si nécessaire et en renvoyant un JSON structuré compatible avec les cartes de programmation.",
       "fields": {
         "program": {
           "name": "Programme horaire",
-          "description": "Préfixe du programme horaire du régulateur : 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ou 'SilentTimer'."
+          "description": "Préfixe du programme horaire du régulateur : 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer') ou 'SilentTimer' ('NoiseReductionTimer')."
         },
         "entry_id": {
           "name": "ID d'entrée de configuration (Optionnel)",
@@ -1935,11 +1935,11 @@
     },
     "write_time_program": {
       "name": "Écrire la programmation horaire hebdomadaire",
-      "description": "Remplace toutes les plages horaires quotidiennes (0 à 3 plages au format HH:MM) pour un ou plusieurs jours de la semaine d'un programme horaire du régulateur, puis relit le bus eBUS pour vérifier ce que le régulateur a réellement enregistré.",
+      "description": "Remplace toutes les plages horaires quotidiennes (jusqu'à 12 pour chauffage/rafraîchissement/silencieux et 3 pour ECS/bouclage sur VRC 720 b5 55 ; jusqu'à 3 par pas de 10 minutes sans température par plage sur VRC 700 b5 24, où CcTimer et NoiseReductionTimer restent en lecture seule) pour un ou plusieurs jours de la semaine, puis relit le bus eBUS pour vérifier ce que le régulateur a réellement enregistré.",
       "fields": {
         "program": {
           "name": "Programme horaire",
-          "description": "Préfixe du programme horaire du régulateur : 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer', 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ou 'SilentTimer'."
+          "description": "Préfixe du programme horaire du régulateur : 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer', lecture seule sur VRC 700) ou 'SilentTimer' ('NoiseReductionTimer', lecture seule sur VRC 700)."
         },
         "days": {
           "name": "Jours de la semaine",
@@ -1947,7 +1947,7 @@
         },
         "slots": {
           "name": "Plages horaires",
-          "description": "Liste de 0 à 3 plages horaires (start, end, température optionnelle) au format HH:MM. Passez une liste vide pour effacer la journée."
+          "description": "Liste de plages horaires (start, end, température optionnelle sur VRC 720 uniquement) au format HH:MM (jusqu'à 12 sur VRC 720 chauffage/rafraîchissement/silencieux, jusqu'à 3 sur VRC 720 ECS/bouclage et tous les programmes VRC 700 par pas de 10 minutes). Passez une liste vide pour effacer la journée."
         },
         "entry_id": {
           "name": "ID d'entrée de configuration (Optionnel)",

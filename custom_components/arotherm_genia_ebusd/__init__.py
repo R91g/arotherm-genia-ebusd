@@ -71,13 +71,13 @@ from .const import (
     SERVICE_WRITE_PARAMETER,
     SERVICE_WRITE_TIME_PROGRAM,
     SET_CONFIRMATION_DELAY_SECONDS,
-    TEN_MINUTE_STEP_CONTROLLER_CIRCUITS,
     TIMER_CIRCUIT_PREFIXES,
     WEEKDAYS_LIST,
 )
 from .controller_profiles import (
     VRC700_DAY_TEMP_UNIQUE_ID_SUFFIXES,
     WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES,
+    WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES,
     ControllerProfile,
     get_controller_profile_from_data,
     get_coordinator_profile,
@@ -95,6 +95,7 @@ from .time_programs import (
     async_ensure_program_enabled_for_write,
     async_handle_read_time_program,
     async_handle_write_time_program,
+    get_schedule_backend,
     resolve_time_program_spec,
 )
 
@@ -501,6 +502,13 @@ def _async_sync_profile_entities(
         sfx.lstrip("_").lower() for sfx in DEFAULT_ENABLED_CALENDAR_SUFFIXES
     }
 
+    reopened_schedule_suffixes: frozenset[str] = (
+        WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES
+        | WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES
+        if profile.has_weekly_schedule_backend
+        else frozenset()
+    )
+
     updates: list[tuple[er.RegistryEntry, er.RegistryEntryDisabler | None]] = []
     for reg_entry in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):
         uid_low = (reg_entry.unique_id or "").lower()
@@ -512,9 +520,8 @@ def _async_sync_profile_entities(
         if suffix in inactive_exclusive and disabled_by is None:
             updates.append((reg_entry, er.RegistryEntryDisabler.INTEGRATION))
         elif (
-            suffix in active_exclusive
-            and disabled_by == er.RegistryEntryDisabler.INTEGRATION
-        ):
+            suffix in active_exclusive or suffix in reopened_schedule_suffixes
+        ) and disabled_by == er.RegistryEntryDisabler.INTEGRATION:
             if suffix in WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES and (
                 not calendars_enabled or suffix not in default_enabled_calendar_suffixes
             ):
@@ -1246,12 +1253,6 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 from_minutes = to_minutes = 0
 
             prefix = TIMER_CIRCUIT_PREFIXES[circuit_type]
-            max_slots = MAX_SLOTS_BY_TIMER_PREFIX.get(prefix, DEFAULT_MAX_TIMER_SLOTS)
-            if action != "clear" and slot > max_slots:
-                raise HomeAssistantError(
-                    f"Slot {slot} is not supported for {prefix}: "
-                    f"at most {max_slots} slots per day are supported."
-                )
 
             if day_selection == "Weekdays":
                 target_days = WEEKDAYS_LIST[:5]
@@ -1271,27 +1272,29 @@ def _async_register_services(hass: HomeAssistant) -> None:
             # Preflight all target instances before writing anything so a multi-instance
             # call never leaves earlier instances partially updated.
             for _entry_id, coordinator in target_coordinators:
-                timer_block_reason = get_coordinator_profile(
-                    coordinator
-                ).get_schedule_service_block_reason(circuit_type, is_write=True)
+                profile = get_coordinator_profile(coordinator)
+                timer_block_reason = profile.get_schedule_service_block_reason(
+                    circuit_type, is_write=True
+                )
                 if timer_block_reason is not None:
                     raise HomeAssistantError(timer_block_reason)
                 if required_zone is not None:
                     _assert_coordinator_has_zone(coordinator, required_zone)
+                backend = get_schedule_backend(profile)
+                backend.preflight_set_weekly_timer(
+                    coordinator,
+                    program_spec,
+                    action=action,
+                    slot=slot,
+                    from_m=from_m,
+                    wire_to_m=wire_to_m,
+                    start_time=start_time,
+                    end_time=end_time,
+                    temp=temp_input,
+                )
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
-                    )
-                controller_circuit = coordinator.active_controller_circuit.lower()
-                if (
-                    action == "set"
-                    and controller_circuit in TEN_MINUTE_STEP_CONTROLLER_CIRCUITS
-                    and (from_m % 10 != 0 or wire_to_m % 10 != 0)
-                ):
-                    raise HomeAssistantError(
-                        f"Time slot '{start_time}'–'{end_time}' is not aligned to 10-minute increments: "
-                        f"controller '{controller_circuit}' only supports 10-minute schedule steps "
-                        "(e.g. :00, :10, :20, :30, :40, :50)."
                     )
                 if action == "set":
                     await async_ensure_program_enabled_for_write(
@@ -1299,6 +1302,20 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     )
 
             for _entry_id, coordinator in target_coordinators:
+                backend = get_schedule_backend(coordinator)
+                if await backend.async_handle_set_weekly_timer(
+                    coordinator,
+                    program_spec,
+                    target_days,
+                    action=action,
+                    slot=slot,
+                    from_h=from_h,
+                    from_m=from_m,
+                    wire_to_h=wire_to_h,
+                    wire_to_m=wire_to_m,
+                    reset_remaining=reset_remaining,
+                ):
+                    continue
                 async with coordinator.timer_write_lock:
                     default_temp = _get_default_circuit_temp(coordinator, circuit_type)
                     target_temp = (

@@ -26,6 +26,7 @@ from .const import (
 from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator
 from .entity import SaunierGeniaEntity
+from .time_programs import get_schedule_backend
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -212,7 +213,7 @@ async def async_setup_entry(
 
 
 class SaunierGeniaScheduleCalendar(SaunierGeniaEntity, CalendarEntity):
-    """Read-only calendar projecting a BASS3 b5 55 weekly schedule onto HA Calendar."""
+    """Read-only calendar projecting a controller weekly schedule onto HA Calendar."""
 
     def __init__(
         self,
@@ -222,14 +223,8 @@ class SaunierGeniaScheduleCalendar(SaunierGeniaEntity, CalendarEntity):
         enabled_default: bool,
     ) -> None:
         """Initialize the weekly schedule calendar entity."""
-        max_slots = MAX_SLOTS_BY_TIMER_PREFIX.get(
-            spec.timer_prefix, DEFAULT_MAX_TIMER_SLOTS
-        )
-        subs: list[tuple[str, str]] = [(CIRCUIT_BASS3, f"{spec.timer_prefix}_Slots")]
-        for day in WEEKDAYS_LIST:
-            for slot_idx in range(1, max_slots + 1):
-                suffix = "" if slot_idx == 1 else f"_Slot{slot_idx}"
-                subs.append((CIRCUIT_BASS3, f"{spec.timer_prefix}_{day}{suffix}"))
+        schedule_backend = get_schedule_backend(coordinator)
+        subs = schedule_backend.subscriptions(spec.timer_prefix)
 
         super().__init__(
             coordinator=coordinator,
@@ -239,6 +234,7 @@ class SaunierGeniaScheduleCalendar(SaunierGeniaEntity, CalendarEntity):
             unique_id_suffix=f"calendar_{spec.timer_prefix.lower()}",
         )
         self._spec = spec
+        self._schedule_backend = schedule_backend
         self._attr_entity_registry_enabled_default = enabled_default
 
     def _build_events_for_range(
@@ -260,7 +256,7 @@ class SaunierGeniaScheduleCalendar(SaunierGeniaEntity, CalendarEntity):
 
         while cursor_date <= last_date:
             day_name = WEEKDAYS_LIST[cursor_date.weekday()]
-            windows = _parse_day_slot_windows(
+            windows = self._schedule_backend.read_calendar_day_windows(
                 self.coordinator, self._spec.timer_prefix, day_name
             )
             for fh_i, fm_i, th_i, tm_i, temp_val in windows:

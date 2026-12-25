@@ -348,7 +348,10 @@ def _coerce_scalar(raw: Any) -> Any:
 
 
 def _multi_field_layout(
-    message: str, current: dict[str, Any]
+    message: str,
+    current: dict[str, Any],
+    *,
+    timer_write_fields: tuple[str, ...] = TIMER_WRITE_FIELDS,
 ) -> tuple[str, ...] | None:
     """Return the ordered field names for a multi-value write of `message`."""
     if message in (
@@ -361,7 +364,7 @@ def _multi_field_layout(
     if message in ("HolidayStartTime", "HolidayEndTime"):
         return TIME_WRITE_FIELDS
     if "Timer_" in message and not message.endswith("_Slots"):
-        return TIMER_WRITE_FIELDS
+        return timer_write_fields
     # Generic fallback: reuse the field order already published by ebusd
     data_keys = tuple(k for k in current if k != "value")
     return data_keys or None
@@ -1910,19 +1913,13 @@ class SaunierGeniaCoordinator:
             self._async_notify_message_listeners(CIRCUIT_BASS3, "CoolingEndDate")
             self._async_notify_message_listeners(CIRCUIT_BASS3, "HolidayEndDate")
             self._async_notify_message_listeners(CALC_CIRCUIT, "HolidayRemaining")
-            timer_prefixes: list[str] = [
-                "Z1Timer",
-                "HwcTimer",
-                "CoolingTimer",
-                "CirculationTimer",
-                "SilentTimer",
-            ]
-            if self.heating_circuits >= 2:
-                timer_prefixes.extend(("Z2Timer", "Z2CoolingTimer"))
-            if self.heating_circuits >= 3:
-                timer_prefixes.extend(("Z3Timer", "Z3CoolingTimer"))
-            for prefix in timer_prefixes:
-                self._async_notify_message_listeners(CIRCUIT_BASS3, f"{prefix}_Slots")
+            for (
+                rollover_circuit,
+                rollover_msg,
+            ) in self._controller_profile.timer_midnight_rollover_messages(
+                self.heating_circuits
+            ):
+                self._async_notify_message_listeners(rollover_circuit, rollover_msg)
 
         # Check for slow power telemetry / seed_mqtt_cfg issue:
         # If RunDataElectricPowerConsumption has been seen at least once, but its age exceeds threshold
@@ -4327,7 +4324,12 @@ class SaunierGeniaCoordinator:
 
         if isinstance(value, str) and ";" in value:
             parts = [_coerce_scalar(part) for part in value.split(";")]
-            layout = _multi_field_layout(canonical, current)
+            profile = getattr(self, "_controller_profile", VRC720_PROFILE)
+            layout = _multi_field_layout(
+                canonical,
+                current,
+                timer_write_fields=profile.timer_write_fields,
+            )
             if layout:
                 if len(parts) == 4 and layout == TIMER_WRITE_FIELDS:
                     current.update(

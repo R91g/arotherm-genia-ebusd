@@ -9,7 +9,9 @@
     "sensor": [
       "04_roomtargettemp_temp",
       "04_roomtempdial_temp",
+      "bass3_circulationtimer_weekly_schedule",
       "bass3_coolingenddate_day",
+      "bass3_coolingtimer_weekly_schedule",
       "bass3_currenterror_error",
       "bass3_displayedoutsidetemp_value",
       "bass3_hc1actualflowtempdesired_value",
@@ -26,6 +28,7 @@
       "bass3_hwcstoragetemp_value",
       "bass3_hwcstoragetempbottom_value",
       "bass3_hwcstoragetemptop_value",
+      "bass3_hwctimer_weekly_schedule",
       "bass3_hydraulicscheme_value",
       "bass3_maintenancedate_value",
       "bass3_multiinputsetting_value",
@@ -47,6 +50,7 @@
       "bass3_prenergysumtotallastyear_value",
       "bass3_prenergysumtotalthismonth_value",
       "bass3_prenergysumtotalthisyear_value",
+      "bass3_silenttimer_weekly_schedule",
       "bass3_solarcollectortemp_value",
       "bass3_solarpumphours_value",
       "bass3_solarstoragetempbottom_value",
@@ -65,6 +69,7 @@
       "bass3_z1roomhumidity_value",
       "bass3_z1roomtemp_value",
       "bass3_z1status_value",
+      "bass3_z1timer_weekly_schedule",
       "broadcast_outsidetemp_temp",
       "broadcast_vdatetime_date;time",
       "calculated_calculated_cool_eer_value",
@@ -256,7 +261,13 @@
       "button_ebusd_reload_csv",
       "button_ebusd_restart_scan"
     ],
-    "calendar": []
+    "calendar": [
+      "calendar_circulationtimer",
+      "calendar_coolingtimer",
+      "calendar_hwctimer",
+      "calendar_silenttimer",
+      "calendar_z1timer"
+    ]
   },
   "z2_none": {
     "climate": [
@@ -269,7 +280,9 @@
     "sensor": [
       "04_roomtargettemp_temp",
       "04_roomtempdial_temp",
+      "bass3_circulationtimer_weekly_schedule",
       "bass3_coolingenddate_day",
+      "bass3_coolingtimer_weekly_schedule",
       "bass3_currenterror_error",
       "bass3_displayedoutsidetemp_value",
       "bass3_hc1actualflowtempdesired_value",
@@ -292,6 +305,7 @@
       "bass3_hwcstoragetemp_value",
       "bass3_hwcstoragetempbottom_value",
       "bass3_hwcstoragetemptop_value",
+      "bass3_hwctimer_weekly_schedule",
       "bass3_hydraulicscheme_value",
       "bass3_maintenancedate_value",
       "bass3_multiinputsetting_value",
@@ -313,6 +327,7 @@
       "bass3_prenergysumtotallastyear_value",
       "bass3_prenergysumtotalthismonth_value",
       "bass3_prenergysumtotalthisyear_value",
+      "bass3_silenttimer_weekly_schedule",
       "bass3_solarcollectortemp_value",
       "bass3_solarpumphours_value",
       "bass3_solarstoragetempbottom_value",
@@ -331,11 +346,14 @@
       "bass3_z1roomhumidity_value",
       "bass3_z1roomtemp_value",
       "bass3_z1status_value",
+      "bass3_z1timer_weekly_schedule",
       "bass3_z2actualroomtempdesired_value",
+      "bass3_z2coolingtimer_weekly_schedule",
       "bass3_z2quickvetoendtime_value",
       "bass3_z2roomtemp_value",
       "bass3_z2roomzonemapping_value",
       "bass3_z2status_value",
+      "bass3_z2timer_weekly_schedule",
       "broadcast_outsidetemp_temp",
       "broadcast_vdatetime_date;time",
       "calculated_calculated_cool_eer_value",
@@ -547,7 +565,15 @@
       "button_ebusd_reload_csv",
       "button_ebusd_restart_scan"
     ],
-    "calendar": []
+    "calendar": [
+      "calendar_circulationtimer",
+      "calendar_coolingtimer",
+      "calendar_hwctimer",
+      "calendar_silenttimer",
+      "calendar_z1timer",
+      "calendar_z2coolingtimer",
+      "calendar_z2timer"
+    ]
   },
   "z2_vr70": {
     "climate": [
@@ -560,7 +586,9 @@
     "sensor": [
       "04_roomtargettemp_temp",
       "04_roomtempdial_temp",
+      "bass3_circulationtimer_weekly_schedule",
       "bass3_coolingenddate_day",
+      "bass3_coolingtimer_weekly_schedule",
       "bass3_currenterror_error",
       "bass3_displayedoutsidetemp_value",
       "bass3_hc1actualflowtempdesired_value",
@@ -583,6 +611,7 @@
       "bass3_hwcstoragetemp_value",
       "bass3_hwcstoragetempbottom_value",
       "bass3_hwcstoragetemptop_value",
+      "bass3_hwctimer_weekly_schedule",
       "bass3_hydraulicscheme_value",
       "bass3_maintenancedate_value",
       "bass3_multiinputsetting_value",
@@ -604,6 +633,7 @@
       "bass3_prenergysumtotallastyear_value",
       "bass3_prenergysumtotalthismonth_value",
       "bass3_prenergysumtotalthisyear_value",
+      "bass3_silenttimer_weekly_schedule",
       "bass3_solarcollectortemp_value",
       "bass3_solarpumphours_value",
       "bass3_solarstoragetempbottom_value",
@@ -622,11 +652,14 @@
       "bass3_z1roomhumidity_value",
       "bass3_z1roomtemp_value",
       "bass3_z1status_value",
+      "bass3_z1timer_weekly_schedule",
       "bass3_z2actualroomtempdesired_value",
+      "bass3_z2coolingtimer_weekly_schedule",
       "bass3_z2quickvetoendtime_value",
       "bass3_z2roomtemp_value",
       "bass3_z2roomzonemapping_value",
       "bass3_z2status_value",
+      "bass3_z2timer_weekly_schedule",
       "broadcast_outsidetemp_temp",
       "broadcast_vdatetime_date;time",
       "calculated_calculated_cool_eer_value",
@@ -851,7 +884,15 @@
       "button_ebusd_reload_csv",
       "button_ebusd_restart_scan"
     ],
-    "calendar": []
+    "calendar": [
+      "calendar_circulationtimer",
+      "calendar_coolingtimer",
+      "calendar_hwctimer",
+      "calendar_silenttimer",
+      "calendar_z1timer",
+      "calendar_z2coolingtimer",
+      "calendar_z2timer"
+    ]
   },
   "z3_vr71": {
     "climate": [
@@ -865,7 +906,9 @@
     "sensor": [
       "04_roomtargettemp_temp",
       "04_roomtempdial_temp",
+      "bass3_circulationtimer_weekly_schedule",
       "bass3_coolingenddate_day",
+      "bass3_coolingtimer_weekly_schedule",
       "bass3_currenterror_error",
       "bass3_displayedoutsidetemp_value",
       "bass3_hc1actualflowtempdesired_value",
@@ -894,6 +937,7 @@
       "bass3_hwcstoragetemp_value",
       "bass3_hwcstoragetempbottom_value",
       "bass3_hwcstoragetemptop_value",
+      "bass3_hwctimer_weekly_schedule",
       "bass3_hydraulicscheme_value",
       "bass3_maintenancedate_value",
       "bass3_multiinputsetting_value",
@@ -915,6 +959,7 @@
       "bass3_prenergysumtotallastyear_value",
       "bass3_prenergysumtotalthismonth_value",
       "bass3_prenergysumtotalthisyear_value",
+      "bass3_silenttimer_weekly_schedule",
       "bass3_solarcollectortemp_value",
       "bass3_solarpumphours_value",
       "bass3_solarstoragetempbottom_value",
@@ -933,16 +978,21 @@
       "bass3_z1roomhumidity_value",
       "bass3_z1roomtemp_value",
       "bass3_z1status_value",
+      "bass3_z1timer_weekly_schedule",
       "bass3_z2actualroomtempdesired_value",
+      "bass3_z2coolingtimer_weekly_schedule",
       "bass3_z2quickvetoendtime_value",
       "bass3_z2roomtemp_value",
       "bass3_z2roomzonemapping_value",
       "bass3_z2status_value",
+      "bass3_z2timer_weekly_schedule",
       "bass3_z3actualroomtempdesired_value",
+      "bass3_z3coolingtimer_weekly_schedule",
       "bass3_z3quickvetoendtime_value",
       "bass3_z3roomtemp_value",
       "bass3_z3roomzonemapping_value",
       "bass3_z3status_value",
+      "bass3_z3timer_weekly_schedule",
       "broadcast_outsidetemp_temp",
       "broadcast_vdatetime_date;time",
       "calculated_calculated_cool_eer_value",
@@ -1197,6 +1247,16 @@
       "button_ebusd_reload_csv",
       "button_ebusd_restart_scan"
     ],
-    "calendar": []
+    "calendar": [
+      "calendar_circulationtimer",
+      "calendar_coolingtimer",
+      "calendar_hwctimer",
+      "calendar_silenttimer",
+      "calendar_z1timer",
+      "calendar_z2coolingtimer",
+      "calendar_z2timer",
+      "calendar_z3coolingtimer",
+      "calendar_z3timer"
+    ]
   }
 }
