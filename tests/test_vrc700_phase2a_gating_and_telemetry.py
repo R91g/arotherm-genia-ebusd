@@ -1151,6 +1151,196 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
             coord.get_str(CIRCUIT_HMUX0, "HwcOperatingMode", "value"), "balance"
         )
 
+    async def test_b7s00_cold_start_retained_scan15_model_hydration_and_defaults(
+        self,
+    ) -> None:
+        """Verify B7S00 cold-start retained/scan.15 routing, matches_scan_id, MiPro R label, HMU hydration filter, and 8 default-disabled entities."""
+        from homeassistant.const import EntityCategory
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_700,
+            CIRCUIT_B7S,
+            ISSUE_CONTROLLER_FAMILY_MISMATCH,
+        )
+
+        # 1. matches_scan_id("B7S00") works symmetrically in both controller profiles
+        self.assertTrue(VRC700_PROFILE.matches_scan_id("B7S00"))
+        self.assertTrue(VRC700_PROFILE.matches_scan_id("b7s00"))
+        self.assertFalse(VRC720_PROFILE.matches_scan_id("B7S00"))
+        self.assertFalse(VRC720_PROFILE.matches_scan_id("b7s00"))
+
+        # 2. Cold start with retained b7s/* sets active circuit to 'b7s' (while retained ERR does not)
+        hass = MagicMock()
+        entry_err = _make_entry(
+            entry_id="b7s_ret_err",
+            family=CONTROLLER_FAMILY_VRC700,
+        )
+        coord_err = SaunierGeniaCoordinator(hass, entry_err)
+        self.assertEqual(coord_err.active_controller_circuit, CIRCUIT_700)
+        coord_err._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/b7s/SystemOperatingState",
+                payload="ERR: element not found",
+                retain=True,
+            )
+        )
+        self.assertEqual(coord_err.active_controller_circuit, CIRCUIT_700)
+
+        entry_cold = _make_entry(
+            entry_id="b7s_cold",
+            family=CONTROLLER_FAMILY_VRC700,
+        )
+        coord_cold = SaunierGeniaCoordinator(hass, entry_cold)
+        coord_cold._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/b7s/SystemOperatingState",
+                payload=json.dumps({"value": "heating"}),
+                retain=True,
+            )
+        )
+        self.assertEqual(coord_cold.active_controller_circuit, CIRCUIT_B7S)
+        self.assertEqual(coord_cold.resolve_circuit(CIRCUIT_BASS3), CIRCUIT_B7S)
+        self.assertEqual(
+            VRC700_PROFILE.format_device_model(
+                coord_cold.active_controller_circuit, is_vaillant=False
+            ),
+            "MiPro R (B7S00)",
+        )
+        with patch(
+            "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+            new_callable=AsyncMock,
+        ) as mock_pub:
+            await coord_cold.async_request_get(CIRCUIT_BASS3, "Z1RoomTemp")
+            mock_pub.assert_awaited_once_with(
+                hass, "ebusd/b7s/Z1RoomTemp/get", "", qos=0, retain=False
+            )
+
+        # 3. scan.15 B7S00 sets active circuit to 'b7s' on VRC 700 (both structured and hint-only)
+        #    and raises controller_family_mismatch Repair on VRC 720
+        entry_scan700 = _make_entry(
+            entry_id="b7s_scan700",
+            family=CONTROLLER_FAMILY_VRC700,
+        )
+        coord_scan700 = SaunierGeniaCoordinator(hass, entry_scan700)
+        coord_scan700._async_apply_scan_device_info(
+            "15",
+            detected_id="",
+            detected_sw="0422",
+            detected_hw="5503",
+            payload_hint="Vaillant;B7S00;0422;5503",
+            is_retained=False,
+        )
+        self.assertEqual(coord_scan700.active_controller_circuit, CIRCUIT_B7S)
+        self.assertNotIn(
+            ISSUE_CONTROLLER_FAMILY_MISMATCH, coord_scan700._active_repair_issues
+        )
+        self.assertEqual(
+            VRC700_PROFILE.format_device_model(
+                coord_scan700.active_controller_circuit, is_vaillant=False
+            ),
+            "MiPro R (B7S00)",
+        )
+
+        entry_scan720 = _make_entry(
+            entry_id="b7s_scan720",
+            family=CONTROLLER_FAMILY_VRC720,
+        )
+        coord_scan720 = SaunierGeniaCoordinator(hass, entry_scan720)
+        coord_scan720._async_apply_scan_device_info(
+            "15",
+            detected_id="B7S00",
+            detected_sw="0422",
+            detected_hw="5503",
+            is_retained=False,
+        )
+        self.assertIn(
+            ISSUE_CONTROLLER_FAMILY_MISMATCH, coord_scan720._active_repair_issues
+        )
+
+        # 4. Initial hydration respects HMUX0-only filter on HMU (BuildingPumpModulation & RunDataScop*)
+        coord_hmu = SaunierGeniaCoordinator(
+            hass, _make_entry(entry_id="hmu_hyd", family=CONTROLLER_FAMILY_VRC720)
+        )
+        coord_hmu._active_outdoor_circuit = CIRCUIT_HMU
+        coord_hmu._optional_live_poll_counts[
+            (CIRCUIT_HMUX0, "BuildingPumpModulation")
+        ] = 1
+        coord_hmu._optional_live_poll_counts[
+            (CIRCUIT_HMUX0, "RunDataSuperheatTarget")
+        ] = 1
+        coord_hmu._optional_poll_counts[(CIRCUIT_HMUX0, "RunDataScopHcMonth")] = 1
+        coord_hmu._optional_poll_counts[
+            (CIRCUIT_HMUX0, "RunDataInverterCurrentLimit")
+        ] = 1
+
+        queued_hydration: list[tuple[str, str]] = []
+
+        def _capture_bg(coro: Any, name: str = "") -> MagicMock:
+            coro.close()
+            task = MagicMock()
+            task.done.return_value = True
+            return task
+
+        hass.async_create_background_task = MagicMock(side_effect=_capture_bg)
+        with patch.object(
+            coord_hmu,
+            "_async_run_hydration_queue",
+            new=MagicMock(
+                side_effect=lambda items: (
+                    queued_hydration.extend(items),
+                    MagicMock(close=MagicMock()),
+                )[1]
+            ),
+        ):
+            coord_hmu._async_start_initial_hydration(MagicMock())
+
+        queued_msgs = {m for _c, m in queued_hydration}
+        self.assertNotIn("BuildingPumpModulation", queued_msgs)
+        self.assertNotIn("RunDataScopHcMonth", queued_msgs)
+        self.assertIn("RunDataSuperheatTarget", queued_msgs)
+        self.assertIn("RunDataInverterCurrentLimit", queued_msgs)
+
+        # Late HMU switch also purges HMUX0-only optional messages from _pending_hydration
+        coord_late = SaunierGeniaCoordinator(
+            hass, _make_entry(entry_id="hmu_late", family=CONTROLLER_FAMILY_VRC720)
+        )
+        coord_late._pending_hydration = [
+            (CIRCUIT_HMUX0, "BuildingPumpModulation"),
+            (CIRCUIT_HMUX0, "RunDataScopHcTotal"),
+            (CIRCUIT_HMUX0, "RunDataSuperheatTarget"),
+        ]
+        coord_late._async_on_outdoor_circuit_changed(CIRCUIT_HMU)
+        pending_msgs = {m for _c, m in coord_late._pending_hydration}
+        self.assertNotIn("BuildingPumpModulation", pending_msgs)
+        self.assertNotIn("RunDataScopHcTotal", pending_msgs)
+        self.assertIn("RunDataSuperheatTarget", pending_msgs)
+
+        # 5. All 8 new diagnostic entities MUST have entity_registry_enabled_default=False & DIAGNOSTIC
+        sensor_by_key = {d.key: d for d in SENSOR_DESCRIPTIONS}
+        for key in (
+            "superheat_target",
+            "subcooling_target",
+            "inverter_current_limit",
+            "stats_crank_case_heater_hours",
+            "stats_crank_case_heater_switches",
+            "stats_compressor_safety_relay_hours",
+            "stats_compressor_safety_relay_switches",
+        ):
+            desc = sensor_by_key[key]
+            self.assertFalse(
+                desc.entity_registry_enabled_default,
+                f"Expected {key} to be disabled by default",
+            )
+            self.assertEqual(
+                desc.entity_category,
+                EntityCategory.DIAGNOSTIC,
+                f"Expected {key} to be DIAGNOSTIC",
+            )
+
+        hwc_desc = next(d for d in BINARY_SENSOR_DESCRIPTIONS if d.key == "hwc_enabled")
+        self.assertFalse(hwc_desc.entity_registry_enabled_default)
+        self.assertEqual(hwc_desc.entity_category, EntityCategory.DIAGNOSTIC)
+
 
 if __name__ == "__main__":
     unittest.main()

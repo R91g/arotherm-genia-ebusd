@@ -968,7 +968,8 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         _pub_mqtt("ebusd/hmux0/RunDataSuperheatTarget", '{"value": {"value": 5.0}}')
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
 
-        # Retained legacy S.285 never triggers; live legacy S.285 triggers and clears on corrected value
+        # Retained legacy S.285 never triggers; live legacy S.285 triggers and clears cleanly
+        # without waiting for S.285 to recur (via #754 status, updated register, or ebusd restart)
         _pub_mqtt(
             "ebusd/hmux0/HMUStatusCode",
             '{"status": {"value": "compressor_outlet_temp_too_high"}}',
@@ -980,11 +981,37 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             '{"status": {"value": "compressor_outlet_temp_too_high"}}',
         )
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
+        # Ordinary pre-existing status ('standby') must NOT falsely clear S.285 repair
         _pub_mqtt(
             "ebusd/hmux0/HMUStatusCode",
-            '{"status": {"value": "compressor_outlet_temp_too_low"}}',
+            '{"status": {"value": "standby"}}',
         )
+        self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
+        # A live updated register (RunDataSuperheatTarget) clears S.285 without S.285 recurring
+        _pub_mqtt("ebusd/hmux0/RunDataSuperheatTarget", '{"value": {"value": 5.5}}')
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
+
+        # Trigger S.285 again and verify MQTT-only ebusd restart (uptime drop) clears it
+        _pub_mqtt("ebusd/global/uptime", '{"value": {"value": 5000}}')
+        _pub_mqtt(
+            "ebusd/hmux0/HMUStatusCode",
+            '{"status": {"value": "compressor_outlet_temp_too_high"}}',
+        )
+        self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
+        _pub_mqtt("ebusd/global/uptime", '{"value": {"value": 12}}')
+        self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord_mqtt._active_repair_issues)
+
+        # Trigger S.285 on HMU and verify another #754 status code clears it
+        _pub_mqtt(
+            "ebusd/hmu/HMUStatusCode",
+            '{"status": {"value": "compressor_outlet_temp_too_high"}}',
+        )
+        self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
+        _pub_mqtt(
+            "ebusd/hmu/HMUStatusCode",
+            '{"status": {"value": "compressor_start_delay_active"}}',
+        )
+        self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
 
         _pub_mqtt("ebusd/hmu/RunDataHighPressureSwitch", "ERR: element not found")
         self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
@@ -995,6 +1022,49 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
         _pub_mqtt("ebusd/hmu/RunDataSubcoolingTarget", '{"value": {"value": 4.2}}')
         self.assertNotIn(ISSUE_OUTDATED_HMU_CSV, coord_mqtt._active_repair_issues)
+
+        # 6. VRC 720 Errorhistory TCP timeout / empty response must NOT clear active repair or markers
+        from custom_components.arotherm_genia_ebusd.const import (
+            ISSUE_OUTDATED_CONTROLLER_CSV,
+        )
+
+        coord_errhist = self._make_coord()
+        coord_errhist._missing_controller_registers.add("errorhistory_bcd")
+        coord_errhist._async_set_repair_issue(
+            ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+        )
+        sent_cmds_eh: list[str] = []
+        writer_eh = MagicMock()
+        writer_eh.write = MagicMock(
+            side_effect=lambda data: sent_cmds_eh.append(data.decode("ascii").strip())
+        )
+        writer_eh.drain = AsyncMock()
+        reader_eh = MagicMock()
+
+        async def _fake_read_timeout(
+            _reader: object, timeout: float = 2.0
+        ) -> list[str]:
+            cmd = sent_cmds_eh[-1]
+            if cmd == "find Hc3CircuitType":
+                return ["bass3 Hc3CircuitType = inactive"]
+            if cmd == "find -f Errorhistory":
+                return []  # Simulated TCP timeout / empty reply
+            return []
+
+        with patch.object(
+            coord_errhist, "_async_read_tcp_block", side_effect=_fake_read_timeout
+        ):
+            asyncio.run(
+                coord_errhist._async_verify_csvs_via_tcp(
+                    reader_eh,
+                    writer_eh,
+                    [{"address": "15", "id": "BASS3", "csv": "vaillant/15.bass3.csv"}],
+                )
+            )
+        self.assertIn(
+            ISSUE_OUTDATED_CONTROLLER_CSV, coord_errhist._active_repair_issues
+        )
+        self.assertIn("errorhistory_bcd", coord_errhist._missing_controller_registers)
 
     def test_mqtt_detects_v132_missing_registers_without_tcp(self) -> None:
         """MQTT ERR responses on v1.3.2/v1.4.0 registers trigger and clear HMUX0, HMU, VWZIO, and controller repairs."""

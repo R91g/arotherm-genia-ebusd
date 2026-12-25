@@ -311,8 +311,12 @@ class TestVrc720GoldenCharacterization(unittest.IsolatedAsyncioTestCase):
             cmd = sent_cmds[-1]
             if "Hc3CircuitType" in cmd:
                 return ["bass3 Hc3CircuitType = inactive"]
-            if "RunDataHighPressureSwitch" in cmd:
-                return ["r;u,hmux0,RunDataHighPressureSwitch,..."]
+            if "Errorhistory" in cmd:
+                return [
+                    "r;u,bass3,Errorhistory,err,,15,b503,0101,status,,UCH,,,time,,BTM,,,date,,BDA:3,,,"
+                ]
+            if "RunDataSuperheatTarget" in cmd:
+                return ["r;u,hmux0,RunDataSuperheatTarget,..."]
             if "LpcPowerLimit" in cmd:
                 return ["vwzio LpcPowerLimit = 655350"]
             return []

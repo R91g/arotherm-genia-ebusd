@@ -692,7 +692,14 @@ class ControllerProfile:
     ) -> str:
         """Return the Home Assistant Device Registry model label for the climate controller."""
         if self.is_vrc700:
-            return format_climate_controller_model(CIRCUIT_700, is_vaillant=is_vaillant)
+            vrc700_circuit = (
+                active_circuit
+                if active_circuit in self.controller_circuits
+                else CIRCUIT_700
+            )
+            return format_climate_controller_model(
+                vrc700_circuit, is_vaillant=is_vaillant
+            )
         return format_climate_controller_model(active_circuit, is_vaillant=is_vaillant)
 
     def matches_scan_id(self, device_id: str | None) -> bool | None:
@@ -781,7 +788,7 @@ VRC700_PROFILE = ControllerProfile(
     family=ControllerFamily.VRC700,
     default_circuit=CIRCUIT_700,
     controller_circuits=VRC700_CONTROLLER_CIRCUITS,
-    scan_id_prefixes=("700", "b7s"),
+    scan_id_prefixes=("700", "B7S"),
     schedule_protocol="b524",
     has_weekly_schedule_backend=True,
     supports_per_slot_temperature=False,

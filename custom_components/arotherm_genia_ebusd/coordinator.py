@@ -36,6 +36,7 @@ from .const import (
     CALC_THERMAL_POWER,
     CIRCUIT_700,
     CIRCUIT_720,
+    CIRCUIT_B7S,
     CIRCUIT_BASS2,
     CIRCUIT_BASS3,
     CIRCUIT_BASV2,
@@ -645,6 +646,9 @@ class SaunierGeniaCoordinator:
                 if self.manufacturer == MANUFACTURER_VAILLANT
                 else CIRCUIT_BASS3
             )
+        self._live_controller_circuit_seen: bool = False
+        self._last_ebusd_uptime: float | None = None
+        self._last_ebusd_running: bool | None = None
 
         # Active outdoor unit circuit name ('hmux0' or 'hmu')
         self._active_outdoor_circuit: str = CIRCUIT_HMUX0
@@ -2620,6 +2624,16 @@ class SaunierGeniaCoordinator:
         # Dynamic aliasing for climate controller circuits (profile-isolated)
         if circuit_key in self.controller_circuits:
             if not is_retained:
+                self._live_controller_circuit_seen = True
+                prev_ctrl_circuit = self._active_controller_circuit
+                self._active_controller_circuit = circuit_key
+                if prev_ctrl_circuit != circuit_key:
+                    self._async_update_device_registry(
+                        DEVICE_CLIMATE_CONTROLLER, model_only=True
+                    )
+            elif not self._live_controller_circuit_seen and not self._is_ebusd_err_msg(
+                parsed
+            ):
                 prev_ctrl_circuit = self._active_controller_circuit
                 self._active_controller_circuit = circuit_key
                 if prev_ctrl_circuit != circuit_key:
@@ -3307,6 +3321,70 @@ class SaunierGeniaCoordinator:
         )
 
         # 2. Detect legacy vs modern 08.hmux0.csv via StateCompressor, RunDataFlowRate & CompressorSilentOperationLevel
+        # 1a. MQTT-only ebusd restart detection clears stale S.285 legacy markers
+        #     so users who update outdoor CSVs and restart ebusd don't have to wait
+        #     for a rare S.285 fault to recur before the Repair clears.
+        if circuit_key == CIRCUIT_GLOBAL and not is_retained and not is_any_err:
+            ebusd_restarted = False
+            if msg_lower == "uptime":
+                uptime_val = _finite_float(
+                    parsed.get("value") if isinstance(parsed, dict) else None
+                )
+                if uptime_val is not None:
+                    if (
+                        self._last_ebusd_uptime is not None
+                        and uptime_val < self._last_ebusd_uptime
+                    ):
+                        ebusd_restarted = True
+                    self._last_ebusd_uptime = uptime_val
+            elif msg_lower == "running":
+                running_raw = (
+                    str(parsed.get("value", "")).strip().lower()
+                    if isinstance(parsed, dict)
+                    else ""
+                )
+                if running_raw in ("true", "1", "yes", "on"):
+                    if self._last_ebusd_running is False:
+                        ebusd_restarted = True
+                    self._last_ebusd_running = True
+                elif running_raw in ("false", "0", "no", "off"):
+                    self._last_ebusd_running = False
+            if ebusd_restarted:
+                if "hmustatuscode_s285" in self._missing_hmux0_registers:
+                    self._missing_hmux0_registers.discard("hmustatuscode_s285")
+                    if not self._has_hmux0_csv_incompatibility():
+                        self._async_set_repair_issue(
+                            ISSUE_OUTDATED_HMUX0_CSV, active=False
+                        )
+                if "hmustatuscode_s285" in self._missing_hmu_registers:
+                    self._missing_hmu_registers.discard("hmustatuscode_s285")
+                    if not self._has_hmu_csv_incompatibility(CIRCUIT_HMU):
+                        self._async_set_repair_issue(
+                            ISSUE_OUTDATED_HMU_CSV, active=False
+                        )
+
+        _s285_clear_status_codes = (
+            "compressor_outlet_temp_too_low",
+            "utility_supply_lockout",
+            "external_power_limitation_active",
+            "actuator_test_active",
+            "system_controller_connection_lost",
+            "building_circuit_flow_temp_too_low",
+            "building_circuit_lockout_contact_open",
+            "compressor_start_delay_active",
+        )
+        _s285_clear_registers = (
+            "rundatasuperheattarget",
+            "subcoolingtargettemp",
+            "rundatasubcoolingtarget",
+            "rundatainvertercurrentlimit",
+            "runstatscompressorsafetyrelayhours",
+            "runstatscompressorsafetyrelayswitches",
+            "rundatahwcoperationmode",
+            "rundatabackupheaterflowsetpoint",
+            "maxresidualheadsetting",
+        )
+
         if circuit_key == CIRCUIT_HMUX0:
             if msg_lower == "statecompressor":
                 if (
@@ -3350,7 +3428,7 @@ class SaunierGeniaCoordinator:
                 if not is_retained and status_val == "compressor_outlet_temp_too_high":
                     self._missing_hmux0_registers.add("hmustatuscode_s285")
                     self._async_set_repair_issue(ISSUE_OUTDATED_HMUX0_CSV, active=True)
-                elif status_val == "compressor_outlet_temp_too_low":
+                elif not is_retained and status_val in _s285_clear_status_codes:
                     self._missing_hmux0_registers.discard("hmustatuscode_s285")
                     if not self._has_hmux0_csv_incompatibility():
                         self._async_set_repair_issue(
@@ -3385,6 +3463,8 @@ class SaunierGeniaCoordinator:
                     self._async_set_repair_issue(ISSUE_OUTDATED_HMUX0_CSV, active=True)
                 elif not is_any_err:
                     self._missing_hmux0_registers.discard(msg_lower)
+                    if not is_retained and msg_lower in _s285_clear_registers:
+                        self._missing_hmux0_registers.discard("hmustatuscode_s285")
                     if not self._has_hmux0_csv_incompatibility():
                         self._async_set_repair_issue(
                             ISSUE_OUTDATED_HMUX0_CSV, active=False
@@ -3429,7 +3509,7 @@ class SaunierGeniaCoordinator:
                 if not is_retained and status_val == "compressor_outlet_temp_too_high":
                     self._missing_hmu_registers.add("hmustatuscode_s285")
                     self._async_set_repair_issue(ISSUE_OUTDATED_HMU_CSV, active=True)
-                elif status_val == "compressor_outlet_temp_too_low":
+                elif not is_retained and status_val in _s285_clear_status_codes:
                     self._missing_hmu_registers.discard("hmustatuscode_s285")
                     if not self._has_hmu_csv_incompatibility(circuit_key):
                         self._async_set_repair_issue(
@@ -3448,6 +3528,9 @@ class SaunierGeniaCoordinator:
                 "runstatscrankcaseheaterswitches",
                 "runstatscompressorsafetyrelayhours",
                 "runstatscompressorsafetyrelayswitches",
+                "rundatahwcoperationmode",
+                "rundatabackupheaterflowsetpoint",
+                "maxresidualheadsetting",
                 "prenergyelectrichc",
                 "subcoolingtemp",
                 "hwcoperatingmode",
@@ -3459,6 +3542,8 @@ class SaunierGeniaCoordinator:
                     self._async_set_repair_issue(ISSUE_OUTDATED_HMU_CSV, active=True)
                 elif not is_any_err:
                     self._missing_hmu_registers.discard(msg_lower)
+                    if not is_retained and msg_lower in _s285_clear_registers:
+                        self._missing_hmu_registers.discard("hmustatuscode_s285")
                     if not self._has_hmu_csv_incompatibility(circuit_key):
                         self._async_set_repair_issue(
                             ISSUE_OUTDATED_HMU_CSV, active=False
@@ -4684,10 +4769,14 @@ class SaunierGeniaCoordinator:
             self._async_sync_hmux0_only_entities(is_split_hmu=False)
         if is_split_hmu:
             # 1. Purge incompatible HMUX0-exclusive (and deferred b516 until probed) messages
-            excluded_hmu = HMUX0_EXCLUSIVE_MESSAGES | (
-                frozenset()
-                if self.has_outdoor_b516_energy()
-                else HMU_DEFERRED_B516_MESSAGES
+            excluded_hmu = (
+                HMUX0_EXCLUSIVE_MESSAGES
+                | OPTIONAL_HMUX0_EXCLUSIVE_MESSAGES
+                | (
+                    frozenset()
+                    if self.has_outdoor_b516_energy()
+                    else HMU_DEFERRED_B516_MESSAGES
+                )
             )
             self._pending_hydration = [
                 (c, m)
@@ -4877,6 +4966,7 @@ class SaunierGeniaCoordinator:
         for item in self._optional_poll_counts:
             if (
                 item not in missing
+                and not self._is_unsupported_optional_outdoor_message(item[0], item[1])
                 and not self._is_unsupported_optional_controller_message(
                     item[0], item[1]
                 )
@@ -4887,6 +4977,7 @@ class SaunierGeniaCoordinator:
         for item in self._optional_live_poll_counts:
             if (
                 item not in missing
+                and not self._is_unsupported_optional_outdoor_message(item[0], item[1])
                 and not self._is_unsupported_optional_controller_message(
                     item[0], item[1]
                 )
@@ -5725,10 +5816,7 @@ class SaunierGeniaCoordinator:
                         ISSUE_OUTDATED_CONTROLLER_CSV, active=True
                     )
                 elif ctrl_resp is not None and not ctrl_resp.startswith("ERR:"):
-                    self._missing_controller_registers.discard("hc3circuittype")
-                    errhist_defs, _missing_errhist = await _tcp_find_defs(
-                        "Errorhistory"
-                    )
+                    errhist_defs, missing_errhist = await _tcp_find_defs("Errorhistory")
                     ctrl_errhist_defs = [
                         line.lower()
                         for line in errhist_defs
@@ -5740,12 +5828,13 @@ class SaunierGeniaCoordinator:
                         "hda:3" in line and "bda:3" not in line
                         for line in ctrl_errhist_defs
                     )
-                    if has_legacy_hda:
+                    has_modern_bcd = any("bda:3" in line for line in ctrl_errhist_defs)
+                    if missing_errhist or has_legacy_hda:
                         self._missing_controller_registers.add("errorhistory_bcd")
                         self._async_set_repair_issue(
                             ISSUE_OUTDATED_CONTROLLER_CSV, active=True
                         )
-                    elif vr71_ok:
+                    elif has_modern_bcd and vr71_ok:
                         self._missing_controller_registers.clear()
                         for c in self.controller_circuits:
                             self._state.pop((c, "Z1HolidayTemp"), None)
@@ -9754,6 +9843,7 @@ class SaunierGeniaCoordinator:
             if not detected_ctrl_token:
                 for candidate_tok in (
                     "70000",
+                    "B7S00",
                     "CTLV3",
                     "CTLV2",
                     "CTLS3",
@@ -9816,6 +9906,34 @@ class SaunierGeniaCoordinator:
                         )
                     if matched_ctrl is not None:
                         target_circuit, label = matched_ctrl
+                        if self._active_controller_circuit != target_circuit:
+                            _LOGGER.info(
+                                "Detected %s on eBUS address 15; setting controller circuit to %s",
+                                label,
+                                target_circuit,
+                            )
+                            self._active_controller_circuit = target_circuit
+                            self._live_controller_circuit_seen = True
+                            controller_circuit_changed = True
+                else:
+                    vrc700_matches: tuple[tuple[str, str, str], ...] = (
+                        ("B7S", CIRCUIT_B7S, "Saunier Duval MiPro R (B7S00)"),
+                        (
+                            "700",
+                            CIRCUIT_700,
+                            "Vaillant multiMATIC VRC 700 / MiPro (70000)",
+                        ),
+                    )
+                    matched_vrc700: tuple[str, str] | None = None
+                    for token, target_circuit, label in vrc700_matches:
+                        if (
+                            clean_id_upper and clean_id_upper.startswith(token)
+                        ) or token in hint_upper:
+                            matched_vrc700 = (target_circuit, label)
+                            break
+                    if matched_vrc700 is not None:
+                        target_circuit, label = matched_vrc700
+                        self._live_controller_circuit_seen = True
                         if self._active_controller_circuit != target_circuit:
                             _LOGGER.info(
                                 "Detected %s on eBUS address 15; setting controller circuit to %s",
