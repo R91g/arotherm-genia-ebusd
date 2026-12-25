@@ -6527,7 +6527,7 @@ class SaunierGeniaCoordinator:
                 if override_boost_temp is not None
                 else dynamic_temp
             )
-            raw_temp = min(68.0, desired_boost)
+            raw_temp = min(self.controller_profile.hwc_temp_max_value, desired_boost)
             temp_setpoint = round(raw_temp * 2.0) / 2.0  # Round to 0.5 °C step
 
             _LOGGER.info(
@@ -6850,14 +6850,15 @@ class SaunierGeniaCoordinator:
         end_time: str | None = None,
     ) -> None:
         """Activate Holiday / Away Mode with specified setback temperature and time window."""
-        validated_temp = _finite_float(temp, min_val=5.0, max_val=30.0)
+        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
+        max_holiday_temp = profile.holiday_temp_max_value
+        validated_temp = _finite_float(temp, min_val=5.0, max_val=max_holiday_temp)
         if validated_temp is None:
             raise HomeAssistantError(
-                f"Invalid holiday temperature '{temp}'. Must be a finite value between 5.0 and 30.0 °C."
+                f"Invalid holiday temperature '{temp}'. Must be a finite value between 5.0 and {max_holiday_temp:.1f} °C."
             )
         temp = round(validated_temp * 2.0) / 2.0
 
-        profile = getattr(self, "_controller_profile", VRC720_PROFILE)
         now = dt_util.now()
         cur_date_str = f"{now.day:02d};{now.month:02d};{now.year % 100:02d}"
         cur_time_str = f"{now.hour:02d};{now.minute:02d};{now.second:02d}"
@@ -8175,47 +8176,43 @@ class SaunierGeniaCoordinator:
 
     def is_cooling_active(self, zone: int = 1) -> bool:
         """Return True if cooling mode for the specified zone (1..3) is currently active."""
-        hc_cooling_enabled = (
-            (self.get_str(CIRCUIT_BASS3, f"Hc{zone}CoolingEnabled", "value") or "")
-            .strip()
-            .lower()
-        )
-        if hc_cooling_enabled in ("off", "0", "no", "false"):
-            return False
         z_prefix = f"Z{zone}"
-        cool_mode = (
-            self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpModeCooling", "value") or ""
-        ).lower()
-        heat_mode = (
-            self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpMode", "value") or ""
-        ).lower()
-        cooling_release = (
-            self.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value") or ""
-        ).lower()
-
-        if cool_mode in ("auto", "day", "night"):
-            if cool_mode == "day":
-                return True
-            if cooling_release == "on":
-                return True
-            if cooling_release == "off":
-                return False
-            return heat_mode not in ("auto", "day", "night")
-
-        if self.controller_profile.has_manual_cooling_days:
-            manual_days = self.get_int(CIRCUIT_BASS3, "ManualCooling", "value")
-            if manual_days is not None and manual_days > 0:
-                # VRC 700 Manual Cooling (§5.4.1) overrides heating while active unless
-                # cooling release is blocked (e.g. T_ext < 4 °C) or the system is actively
-                # heating with Z{n}OpModeCooling='off'.
-                if cooling_release == "off":
-                    return False
-                sys_state = (
-                    self.get_str(CIRCUIT_BASS3, "SystemOperatingState", "value") or ""
-                ).lower()
-                return sys_state != "heating"
-
-        return False
+        profile = self.controller_profile
+        return profile.is_cooling_active(
+            hc_cooling_enabled=(
+                self.get_str(CIRCUIT_BASS3, f"Hc{zone}CoolingEnabled", "value") or ""
+            )
+            .strip()
+            .lower(),
+            cool_mode=(
+                self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpModeCooling", "value") or ""
+            )
+            .strip()
+            .lower(),
+            heat_mode=(self.get_str(CIRCUIT_BASS3, f"{z_prefix}OpMode", "value") or "")
+            .strip()
+            .lower(),
+            cooling_release=(
+                self.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value") or ""
+            )
+            .strip()
+            .lower(),
+            manual_cooling_days=(
+                self.get_int(CIRCUIT_BASS3, "ManualCooling", "value")
+                if profile.has_manual_cooling_days
+                else None
+            ),
+            system_operating_state=(
+                self.get_str(CIRCUIT_BASS3, "SystemOperatingState", "value") or ""
+            )
+            .strip()
+            .lower(),
+            broadcast_cooling_status=(
+                self.get_str(CIRCUIT_BROADCAST, "CoolingStatus", "status") or ""
+            )
+            .strip()
+            .lower(),
+        )
 
     def get_zone_quick_veto_remaining_minutes(self, zone: int = 1) -> int | None:
         """Return remaining Quick Veto minutes (heating or cooling) for the specified zone."""

@@ -2686,6 +2686,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_hc_last_year",
@@ -2699,6 +2700,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_hwc_this_month",
@@ -2748,6 +2750,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_hwc_last_year",
@@ -2761,6 +2764,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_cooling_total",
@@ -2774,6 +2778,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_total",
@@ -2800,6 +2805,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_total_last_month",
@@ -2813,6 +2819,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_total_this_year",
@@ -2826,6 +2833,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_energy_total_last_year",
@@ -2839,6 +2847,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_yield_total",
@@ -2865,6 +2874,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_yield_last_month",
@@ -2878,6 +2888,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_yield_this_year",
@@ -2891,6 +2902,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="bass3_yield_last_year",
@@ -2904,6 +2916,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         state_class=SensorStateClass.TOTAL,
         is_integer=True,
         entity_registry_enabled_default=False,
+        required_capability="has_extended_energy_counters",
     ),
     SaunierGeniaSensorEntityDescription(
         key="solar_yield_total",

@@ -115,7 +115,16 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             else 1
         )
         profile = get_coordinator_profile(coordinator)
-        subs = [(description.circuit, description.message)]
+        if description.key in {
+            "wireless_room_target_temp",
+            "z2_quick_veto_remaining_time",
+            "z3_quick_veto_remaining_time",
+            "holiday_duration_remaining",
+            "cooling_duration_remaining",
+        }:
+            subs: list[tuple[str, str]] = []
+        else:
+            subs = [(description.circuit, description.message)]
         if description.fallback_circuit and description.fallback_message:
             subs.append((description.fallback_circuit, description.fallback_message))
         if description.key == "water_pressure":
@@ -154,6 +163,7 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             if profile.has_quick_veto_duration_register:
                 subs.extend(
                     [
+                        (CIRCUIT_BASS3, f"{z_prefix}QuickVetoEndTime"),
                         (CIRCUIT_BASS3, f"{z_prefix}QuickVetoDuration"),
                         (CIRCUIT_BASS3, f"{z_prefix}QuickVetoEndDate"),
                     ]
@@ -187,7 +197,12 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
             if profile.has_manual_cooling_days:
                 subs.append((CIRCUIT_BASS3, "ManualCooling"))
             else:
-                subs.append((CIRCUIT_BASS3, "CoolingStartDate"))
+                subs.extend(
+                    [
+                        (CIRCUIT_BASS3, "CoolingStartDate"),
+                        (CIRCUIT_BASS3, "CoolingEndDate"),
+                    ]
+                )
         elif description.key == "vwzio_secondary_circuit_status":
             subs.extend(
                 [
@@ -359,6 +374,11 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
         desc = self.entity_description
         if desc.circuit == CIRCUIT_BASS3:
             profile = getattr(self.coordinator, "controller_profile", None)
+            poll_msg = (
+                profile.wire_message_for_logical(desc.message)
+                if profile is not None
+                else desc.message
+            )
             energy_msgs = (
                 profile.optional_controller_energy_messages
                 if profile is not None
@@ -374,16 +394,16 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                 if profile is not None
                 else OPTIONAL_CONTROLLER_LIVE_MESSAGES
             )
-            if desc.message in energy_msgs or desc.message in slow_msgs:
+            if poll_msg in energy_msgs or poll_msg in slow_msgs:
                 self.async_on_remove(
                     self.coordinator.async_register_optional_poll(
-                        desc.circuit, desc.message
+                        desc.circuit, poll_msg
                     )
                 )
-            elif desc.message in live_msgs:
+            elif poll_msg in live_msgs:
                 self.async_on_remove(
                     self.coordinator.async_register_optional_live_poll(
-                        desc.circuit, desc.message
+                        desc.circuit, poll_msg
                     )
                 )
         elif desc.circuit == CIRCUIT_HMUX0:

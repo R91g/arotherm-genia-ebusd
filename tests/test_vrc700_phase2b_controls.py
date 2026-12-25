@@ -289,9 +289,52 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
         _push_700(coord, "SystemOperatingState", {"value": "heating"})
         self.assertFalse(coord.is_cooling_active(1))
 
-        # 4. Explicit Z1OpModeCooling=day is active cooling even with ManualCooling=0
+        # 4. Explicit Z1OpModeCooling=day with heating OFF is active cooling even with ManualCooling=0
         _push_700(coord, "ManualCooling", {"value": 0})
+        _push_700(coord, "Z1OpMode", {"value": "off"})
         _push_700(coord, "Z1OpModeCooling", {"value": "day"})
+        self.assertTrue(coord.is_cooling_active(1))
+
+        # 5. Winter coexistence: Z1OpMode=auto/day + Z1OpModeCooling=auto + ManualCooling=0
+        # + CoolingReleaseStatus=on (installer setting) + SystemOperatingState=heating -> NOT cooling!
+        _push_700(coord, "Z1OpMode", {"value": "day"})
+        _push_700(coord, "Z1OpModeCooling", {"value": "auto"})
+        _push_700(coord, "CoolingReleaseStatus", {"value": "on"})
+        _push_700(coord, "SystemOperatingState", {"value": "heating"})
+        coord._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/broadcast/CoolingStatus",
+                payload=json.dumps({"status": "off"}),
+                retain=False,
+            )
+        )
+        self.assertFalse(coord.is_cooling_active(1))
+
+        # Real cooling evidence flips Z1OpModeCooling=auto to active cooling:
+        # (a) SystemOperatingState=cooling
+        _push_700(coord, "SystemOperatingState", {"value": "cooling"})
+        self.assertTrue(coord.is_cooling_active(1))
+
+        # (b) broadcast/CoolingStatus=on (even if SystemOperatingState is standby)
+        _push_700(coord, "SystemOperatingState", {"value": "standby"})
+        coord._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/broadcast/CoolingStatus",
+                payload=json.dumps({"status": "on"}),
+                retain=False,
+            )
+        )
+        self.assertTrue(coord.is_cooling_active(1))
+
+        # (c) Heating mode off while Z1OpModeCooling=auto & CoolingReleaseStatus=on
+        coord._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/broadcast/CoolingStatus",
+                payload=json.dumps({"status": "off"}),
+                retain=False,
+            )
+        )
+        _push_700(coord, "Z1OpMode", {"value": "off"})
         self.assertTrue(coord.is_cooling_active(1))
 
     async def test_quick_veto_6h_early_software_cancel_and_external_veto_protection(
@@ -1672,6 +1715,222 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
             for coro in tasks:
                 await coro
             clr_temp.assert_awaited()
+
+    async def test_vrc700_real_winter_fixtures_stay_in_heat_and_heating_quick_veto(
+        self,
+    ) -> None:
+        """Real winter VRC 700 community dumps (xUniverse & rama1981) stay in HEAT and route quick_veto to heating."""
+        from custom_components.arotherm_genia_ebusd.const import SERVICE_QUICK_VETO
+
+        fixtures_dir = os.path.join(os.path.dirname(__file__), "fixtures", "community")
+        cases = [
+            (
+                "vaillant_vrc700_sw0614_hmu00_sw0904_xuniverse.json",
+                1,
+                1,
+                21.0,
+                PRESET_MANUAL,
+            ),
+            (
+                "vaillant_vrc700_sw0110_vr70_2zone.json",
+                2,
+                2,
+                22.0,
+                PRESET_COMFORT,
+            ),
+        ]
+
+        def _load_fixture_json(path: str) -> dict[str, Any]:
+            with open(path, encoding="utf-8") as fp:
+                return json.load(fp)
+
+        for filename, zones, test_zone, expected_target, expected_preset in cases:
+            with self.subTest(fixture=filename, zone=test_zone):
+                dump = _load_fixture_json(os.path.join(fixtures_dir, filename))
+
+                hass = MagicMock()
+                registered_services: dict[str, Any] = {}
+                hass.services.has_service = MagicMock(return_value=False)
+                hass.services.async_register = MagicMock(
+                    side_effect=lambda _d, name, handler, _reg=registered_services, **_kw: (
+                        _reg.__setitem__(name, handler)
+                    )
+                )
+
+                entry = _make_vrc700_entry(zones=zones)
+                coord = SaunierGeniaCoordinator(hass, entry)
+                coord._last_telemetry_time = 1000000000.0
+                hass.data = {DOMAIN: {entry.entry_id: coord}}
+
+                # Replay every broadcast and 700 message from the real hardware dump
+                for circ_key in ("broadcast", "700"):
+                    for msg_name, payload in dump["values"].get(circ_key, {}).items():
+                        coord._async_on_mqtt_message(
+                            MagicMock(
+                                topic=f"ebusd/{circ_key}/{msg_name}",
+                                payload=json.dumps(payload),
+                                retain=False,
+                            )
+                        )
+
+                clims: list[Any] = []
+                await climate.async_setup_entry(hass, entry, clims.extend)
+                clim = clims[test_zone - 1]
+
+                self.assertFalse(coord.is_cooling_active(test_zone))
+                self.assertEqual(clim.hvac_mode, HVACMode.HEAT)
+                self.assertEqual(clim.preset_mode, expected_preset)
+                self.assertEqual(clim.target_temperature, expected_target)
+
+                # Calling quick_veto must trigger HEATING quick veto, NOT cooling quick veto
+                _async_register_services(hass)
+                published: list[tuple[str, str]] = []
+
+                async def _fake_pub(
+                    _h: Any,
+                    topic: str,
+                    payload: str,
+                    _out: list[tuple[str, str]] = published,
+                    **_kw: Any,
+                ) -> None:
+                    _out.append((topic, payload))
+
+                with (
+                    patch(
+                        "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+                        side_effect=_fake_pub,
+                    ),
+                    patch(
+                        "custom_components.arotherm_genia_ebusd.coordinator.asyncio.sleep",
+                        new=AsyncMock(),
+                    ),
+                    patch(
+                        "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                        return_value=MagicMock(),
+                    ),
+                    patch.object(
+                        coord, "_async_save_heating_veto_state", new=AsyncMock()
+                    ),
+                ):
+                    call = MagicMock()
+                    call.data = {
+                        "zone": test_zone,
+                        "temperature": 23.5,
+                        "duration": 2.0,
+                        "entry_id": entry.entry_id,
+                    }
+                    await registered_services[SERVICE_QUICK_VETO](call)
+
+                z_prefix = f"Z{test_zone}"
+                self.assertEqual(
+                    published,
+                    [
+                        (f"ebusd/700/{z_prefix}QuickVetoTemp/set", "23.5"),
+                        (f"ebusd/700/{z_prefix}SFMode/set", "veto"),
+                    ],
+                )
+                self.assertFalse(coord.is_cooling_quick_veto_active(test_zone))
+
+    async def test_vrc700_vs_vrc720_hwc_and_holiday_max_ranges(self) -> None:
+        """VRC 700 permits HwcTempDesired up to 70 °C and HolidayTemp up to 30 °C; VRC 720 stays at 68 °C / 24 °C."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            SERVICE_FORCE_DHW_BOOST,
+            SERVICE_SET_HOLIDAY_MODE,
+        )
+
+        hass = MagicMock()
+        registered_services: dict[str, Any] = {}
+        hass.services.has_service = MagicMock(return_value=False)
+        hass.services.async_register = MagicMock(
+            side_effect=lambda _d, name, handler, **_kw: (
+                registered_services.__setitem__(name, handler)
+            )
+        )
+
+        import time
+
+        entry_700 = _make_vrc700_entry(zones=1)
+        entry_700.entry_id = "range_700"
+        coord_700 = SaunierGeniaCoordinator(hass, entry_700)
+        coord_700._last_telemetry_time = time.monotonic()
+        _push_700(coord_700, "HwcTempDesired", {"value": 50.0})
+
+        entry_720 = _make_vrc700_entry(zones=1)
+        entry_720.entry_id = "range_720"
+        entry_720.data = {
+            **entry_720.data,
+            CONF_CONTROLLER_FAMILY: CONTROLLER_FAMILY_VRC720,
+        }
+        coord_720 = SaunierGeniaCoordinator(hass, entry_720)
+        coord_720._last_telemetry_time = time.monotonic()
+        coord_720._state[(CIRCUIT_BASS3, "HwcTempDesired")] = {"value": 50.0}
+
+        hass.data = {
+            DOMAIN: {
+                entry_700.entry_id: coord_700,
+                entry_720.entry_id: coord_720,
+            }
+        }
+
+        nums_700: list[Any] = []
+        await number.async_setup_entry(hass, entry_700, nums_700.extend)
+        by_key_700 = {
+            e.entity_description.key: e
+            for e in nums_700
+            if hasattr(e, "entity_description")
+        }
+        self.assertEqual(by_key_700["hwc_temp_desired"].native_max_value, 70.0)
+        self.assertEqual(by_key_700["holiday_temp"].native_max_value, 30.0)
+
+        wh_700: list[Any] = []
+        await water_heater.async_setup_entry(hass, entry_700, wh_700.extend)
+        self.assertEqual(wh_700[0]._attr_max_temp, 70.0)
+
+        nums_720: list[Any] = []
+        await number.async_setup_entry(hass, entry_720, nums_720.extend)
+        by_key_720 = {
+            e.entity_description.key: e
+            for e in nums_720
+            if hasattr(e, "entity_description")
+        }
+        self.assertEqual(by_key_720["hwc_temp_desired"].native_max_value, 68.0)
+        self.assertEqual(by_key_720["holiday_temp"].native_max_value, 24.0)
+
+        wh_720: list[Any] = []
+        await water_heater.async_setup_entry(hass, entry_720, wh_720.extend)
+        self.assertEqual(wh_720[0]._attr_max_temp, 68.0)
+
+        # Service-level validation enforces profile-specific ceilings
+        _async_register_services(hass)
+        coord_700.async_trigger_dhw_boost = AsyncMock()
+        coord_720.async_trigger_dhw_boost = AsyncMock()
+        coord_700.async_activate_holiday_mode = AsyncMock()
+        coord_720.async_activate_holiday_mode = AsyncMock()
+
+        # VRC 700 accepts 70.0 °C boost and 28.0 °C holiday
+        await registered_services[SERVICE_FORCE_DHW_BOOST](
+            MagicMock(data={"boost_temp": 70.0, "entry_id": entry_700.entry_id})
+        )
+        coord_700.async_trigger_dhw_boost.assert_awaited_once_with(
+            override_boost_temp=70.0
+        )
+        await registered_services[SERVICE_SET_HOLIDAY_MODE](
+            MagicMock(data={"temperature": 28.0, "entry_id": entry_700.entry_id})
+        )
+        coord_700.async_activate_holiday_mode.assert_awaited_once()
+
+        # VRC 720 rejects > 68.0 °C boost and > 24.0 °C holiday
+        with self.assertRaises(HomeAssistantError):
+            await registered_services[SERVICE_FORCE_DHW_BOOST](
+                MagicMock(data={"boost_temp": 69.0, "entry_id": entry_720.entry_id})
+            )
+        coord_720.async_trigger_dhw_boost.assert_not_awaited()
+
+        with self.assertRaises(HomeAssistantError):
+            await registered_services[SERVICE_SET_HOLIDAY_MODE](
+                MagicMock(data={"temperature": 26.0, "entry_id": entry_720.entry_id})
+            )
+        coord_720.async_activate_holiday_mode.assert_not_awaited()
 
 
 if __name__ == "__main__":

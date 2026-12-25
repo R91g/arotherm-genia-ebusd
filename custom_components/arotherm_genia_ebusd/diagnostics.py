@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -24,6 +25,16 @@ TO_REDACT: list[str] = [
     "password",
     "token",
     "secret",
+    "installer1",
+    "installer2",
+    "phonenumber1",
+    "phonenumber2",
+    "keycodeforconfigmenu",
+    "Installer1",
+    "Installer2",
+    "PhoneNumber1",
+    "PhoneNumber2",
+    "KeyCodeforConfigMenu",
 ]
 
 _REDACT_PATTERN_SUBSTRINGS: tuple[str, ...] = (
@@ -34,6 +45,10 @@ _REDACT_PATTERN_SUBSTRINGS: tuple[str, ...] = (
     "token",
     "api_key",
     "counter",
+    "installer",
+    "phonenumber",
+    "phone",
+    "keycode",
 )
 _REDACT_PATTERN_EXACT: frozenset[str] = frozenset(
     {
@@ -48,10 +63,12 @@ _REDACT_PATTERN_EXACT: frozenset[str] = frozenset(
         "user",
     }
 )
+_SERIAL_VALUE_RE = re.compile(r"^[0-9A-Za-z]{20,32}$")
+_EMBEDDED_SERIAL_DIGITS_RE = re.compile(r"\b\d{16,28}\b")
 
 
 def _redact_sensitive_patterns(data: Any) -> Any:
-    """Recursively redact sensitive keys matched by name or substring pattern."""
+    """Recursively redact sensitive keys and serial-like string values."""
     if isinstance(data, dict):
         redacted: dict[Any, Any] = {}
         for key, value in data.items():
@@ -65,6 +82,12 @@ def _redact_sensitive_patterns(data: Any) -> Any:
         return redacted
     if isinstance(data, list):
         return [_redact_sensitive_patterns(item) for item in data]
+    if isinstance(data, str):
+        stripped = data.strip()
+        if _SERIAL_VALUE_RE.match(stripped) and any(ch.isdigit() for ch in stripped):
+            return "**REDACTED**"
+        if _EMBEDDED_SERIAL_DIGITS_RE.search(data):
+            return _EMBEDDED_SERIAL_DIGITS_RE.sub("**REDACTED**", data)
     return data
 
 

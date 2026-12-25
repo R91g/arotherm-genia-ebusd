@@ -1423,6 +1423,121 @@ class TestDiagnosticServices(unittest.TestCase):
         asyncio.run(self.registered_services[SERVICE_FORCE_DHW_BOOST](make_call({})))
         c1.async_trigger_dhw_boost.assert_awaited_once()
 
+    def test_diagnostics_and_anonymize_redact_vrc700_pii_and_serial_values(
+        self,
+    ) -> None:
+        """Diagnostics, dump_mqtt_values, and record_topic_changes redact installer PII, PINs, and serial values."""
+        from custom_components.arotherm_genia_ebusd.diagnostics import (
+            TO_REDACT,
+            async_get_config_entry_diagnostics,
+        )
+
+        for key in (
+            "installer1",
+            "installer2",
+            "phonenumber1",
+            "phonenumber2",
+            "keycodeforconfigmenu",
+        ):
+            self.assertIn(key, TO_REDACT)
+
+        entry = MagicMock()
+        entry.entry_id = "pii_diag_entry"
+        entry.version = 1
+        entry.domain = DOMAIN
+        entry.title = "Vaillant VRC 700"
+        entry.data = {"mqtt_prefix": "ebusd"}
+        entry.options = {}
+
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+        coord._state[("700", "Installer1")] = {"value": "Hans Mueller"}
+        coord._state[("700", "Installer2")] = {"value": "Heizung GmbH"}
+        coord._state[("700", "PhoneNumber1")] = {"value": "+49 170 1234567"}
+        coord._state[("700", "PhoneNumber2")] = {"value": "089-998877"}
+        coord._state[("700", "KeyCodeforConfigMenu")] = {"value": 1234}
+        coord._state[("700", "RawDeviceInfo")] = {
+            "value": "21210400100253050001000012N3",
+            "note": "unit 002018484600000000001234 online",
+            "status": "heating",
+        }
+        self.hass.data = {DOMAIN: {entry.entry_id: coord}}
+
+        # 1. Diagnostics redacts PII keys AND serial values under generic keys
+        diag = asyncio.run(async_get_config_entry_diagnostics(self.hass, entry))
+        bus_700 = diag["bus_state"]["700"]
+        for pii_msg in (
+            "Installer1",
+            "Installer2",
+            "PhoneNumber1",
+            "PhoneNumber2",
+            "KeyCodeforConfigMenu",
+        ):
+            self.assertEqual(bus_700[pii_msg], "**REDACTED**", pii_msg)
+        self.assertEqual(bus_700["RawDeviceInfo"]["value"], "**REDACTED**")
+        self.assertNotIn("002018484600000000001234", bus_700["RawDeviceInfo"]["note"])
+        self.assertEqual(bus_700["RawDeviceInfo"]["status"], "heating")
+
+        # 2. dump_mqtt_values(anonymize=True) redacts PII strings AND integer PIN
+        _async_register_services(self.hass)
+        dump_handler = self.registered_services[SERVICE_DUMP_MQTT_VALUES]
+        dump_res = asyncio.run(dump_handler(MagicMock(data={"anonymize": True})))
+        dumped_700 = dump_res["values"]["700"]
+        for pii_msg in (
+            "Installer1",
+            "Installer2",
+            "PhoneNumber1",
+            "PhoneNumber2",
+            "KeyCodeforConfigMenu",
+        ):
+            self.assertEqual(
+                dumped_700[pii_msg]["value"], "**REDACTED**", f"dump {pii_msg}"
+            )
+        self.assertNotEqual(
+            dumped_700["RawDeviceInfo"]["value"], "21210400100253050001000012N3"
+        )
+        self.assertEqual(dumped_700["RawDeviceInfo"]["status"], "heating")
+
+        # 3. record_topic_changes(anonymize=True) redacts nested MQTT payloads by topic name
+        captured_cb: list[Any] = []
+
+        async def _fake_sub(_h: Any, _topic: str, cb: Any, **_kw: Any) -> MagicMock:
+            captured_cb.append(cb)
+            cb(
+                MagicMock(
+                    topic="ebusd/700/Installer1",
+                    payload=json.dumps({"0": {"value": "Hans Mueller"}}),
+                    retain=False,
+                    qos=0,
+                )
+            )
+            cb(
+                MagicMock(
+                    topic="ebusd/700/KeyCodeforConfigMenu",
+                    payload=json.dumps({"0": {"value": 1234}}),
+                    retain=False,
+                    qos=0,
+                )
+            )
+            return MagicMock()
+
+        rec_handler = self.registered_services[SERVICE_RECORD_TOPIC_CHANGES]
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.mqtt.async_subscribe",
+                side_effect=_fake_sub,
+            ),
+            patch("asyncio.sleep", new_callable=AsyncMock),
+        ):
+            rec_res = asyncio.run(
+                rec_handler(MagicMock(data={"duration": 5, "anonymize": True}))
+            )
+        self.assertEqual(
+            rec_res["records"][0]["payload"], {"0": {"value": "**REDACTED**"}}
+        )
+        self.assertEqual(
+            rec_res["records"][1]["payload"], {"0": {"value": "**REDACTED**"}}
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

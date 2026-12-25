@@ -21,6 +21,7 @@ from .const import (
     DEVICE_CLIMATE_CONTROLLER,
     DOMAIN,
 )
+from .controller_profiles import get_coordinator_profile
 from .coordinator import SaunierGeniaCoordinator, async_write_parameter_or_raise
 from .entity import SaunierGeniaEntity
 
@@ -76,6 +77,7 @@ class SaunierGeniaWaterHeater(SaunierGeniaEntity, WaterHeaterEntity):
 
     def __init__(self, coordinator: SaunierGeniaCoordinator) -> None:
         """Initialize the DHW water heater entity."""
+        self._attr_max_temp = get_coordinator_profile(coordinator).hwc_temp_max_value
         self._attr_operation_list = [OP_OFF, OP_ECO, OP_PERFORMANCE, OP_BOOST]
         subscriptions = [
             (CIRCUIT_BASS3, "HwcStorageTemp"),

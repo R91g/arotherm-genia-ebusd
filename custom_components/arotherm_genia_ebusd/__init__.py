@@ -76,6 +76,7 @@ from .const import (
 )
 from .controller_profiles import (
     VRC700_DAY_TEMP_UNIQUE_ID_SUFFIXES,
+    VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES,
     WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES,
     WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES,
     ControllerProfile,
@@ -200,7 +201,7 @@ SET_WEEKLY_TIMER_SCHEMA = vol.Schema(
 FORCE_DHW_BOOST_SCHEMA = vol.Schema(
     {
         vol.Optional("boost_temp"): vol.All(
-            vol.Coerce(float), vol.Range(min=40.0, max=68.0)
+            vol.Coerce(float), vol.Range(min=40.0, max=70.0)
         ),
         vol.Optional("entry_id"): cv.string,
     }
@@ -209,7 +210,7 @@ FORCE_DHW_BOOST_SCHEMA = vol.Schema(
 SET_HOLIDAY_MODE_SCHEMA = vol.Schema(
     {
         vol.Optional("temperature", default=DEFAULT_HOLIDAY_TEMP): vol.All(
-            vol.Coerce(float), vol.Range(min=5.0, max=24.0)
+            vol.Coerce(float), vol.Range(min=5.0, max=30.0)
         ),
         vol.Optional("start_date"): cv.string,
         vol.Optional("start_time"): cv.string,
@@ -522,6 +523,8 @@ def _async_sync_profile_entities(
         elif (
             suffix in active_exclusive or suffix in reopened_schedule_suffixes
         ) and disabled_by == er.RegistryEntryDisabler.INTEGRATION:
+            if suffix in VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES:
+                continue
             if suffix in WEEKLY_SCHEDULE_CALENDAR_UNIQUE_ID_SUFFIXES and (
                 not calendars_enabled or suffix not in default_enabled_calendar_suffixes
             ):
@@ -1167,10 +1170,38 @@ def _validate_daily_schedule(
 
 
 SERIAL_PATTERN = re.compile(r"^[0-9A-Za-z]{20,32}$")
+_PII_REDACT_KEY_SUBSTRINGS: tuple[str, ...] = (
+    "installer1",
+    "installer2",
+    "installer",
+    "phonenumber1",
+    "phonenumber2",
+    "phonenumber",
+    "phone",
+    "keycodeforconfigmenu",
+    "keycode",
+)
+
+
+def _is_pii_redact_key(key_name: str) -> bool:
+    """Return True if key_name refers to a PII or config PIN field to redact."""
+    key_lower = key_name.lower()
+    return any(tok in key_lower for tok in _PII_REDACT_KEY_SUBSTRINGS)
 
 
 def _anonymize_value(val: Any, key_name: str = "") -> Any:
-    """Recursively mask sensitive serial numbers and hardware identifiers."""
+    """Recursively mask sensitive serial numbers, hardware identifiers, and PII."""
+    if isinstance(val, dict):
+        return {
+            k: _anonymize_value(v, f"{key_name}/{k}" if key_name else str(k))
+            for k, v in val.items()
+        }
+    if isinstance(val, list):
+        return [_anonymize_value(item, key_name) for item in val]
+    if _is_pii_redact_key(key_name):
+        if val is None or (isinstance(val, str) and not val.strip()):
+            return val
+        return "**REDACTED**"
     if isinstance(val, str):
         val_stripped = val.strip()
         if SERIAL_PATTERN.match(val_stripped):
@@ -1184,10 +1215,6 @@ def _anonymize_value(val: Any, key_name: str = "") -> Any:
                 return f"{val_stripped[:4]}{'*' * (len(val_stripped) - 8)}{val_stripped[-4:]}"
             return "****"
         return val
-    if isinstance(val, dict):
-        return {k: _anonymize_value(v, str(k)) for k, v in val.items()}
-    if isinstance(val, list):
-        return [_anonymize_value(item, key_name) for item in val]
     return val
 
 
@@ -1579,6 +1606,15 @@ def _async_register_services(hass: HomeAssistant) -> None:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
                     )
+                if boost_temp is not None:
+                    max_hwc_temp = get_coordinator_profile(
+                        coordinator
+                    ).hwc_temp_max_value
+                    if boost_temp > max_hwc_temp:
+                        raise HomeAssistantError(
+                            f"Boost temperature {boost_temp} °C exceeds the maximum "
+                            f"supported by this controller ({max_hwc_temp} °C)."
+                        )
                 await coordinator.async_trigger_dhw_boost(
                     override_boost_temp=boost_temp
                 )
@@ -1700,6 +1736,14 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 if not coordinator.is_ebus_operational:
                     raise HomeAssistantError(
                         "Cannot execute service: eBUS communication is not operational."
+                    )
+                max_holiday_temp = get_coordinator_profile(
+                    coordinator
+                ).holiday_temp_max_value
+                if temp > max_holiday_temp:
+                    raise HomeAssistantError(
+                        f"Holiday temperature {temp} °C exceeds the maximum "
+                        f"supported by this controller ({max_holiday_temp} °C)."
                     )
                 await coordinator.async_activate_holiday_mode(
                     temp=temp,
@@ -1907,7 +1951,11 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 for (circuit, msg_name), values in list(coordinator._state.items()):
                     if target_circuit and target_circuit.lower() not in circuit.lower():
                         continue
-                    payload = _anonymize_value(values) if anonymize else values
+                    payload = (
+                        _anonymize_value(values, key_name=msg_name)
+                        if anonymize
+                        else values
+                    )
                     bus_state.setdefault(circuit, {})[msg_name] = payload
 
                 safe_entry_id = (

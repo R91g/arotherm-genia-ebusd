@@ -107,12 +107,8 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             self._attr_preset_modes.append(PRESET_VENTILATION)
         z = self._z
         hc = self._hc
-        cooling_timer_mon = (
-            "CoolingTimer_Monday" if zone == 1 else f"Z{zone}CoolingTimer_Monday"
-        )
         subscriptions = [
             (CIRCUIT_BASS3, f"{z}RoomTemp"),
-            (CIRCUIT_BASS3, f"{z}RoomHumidity"),
             (CIRCUIT_BASS3, f"{z}ActualRoomTempDesired"),
             (CIRCUIT_BASS3, profile.cooling_manual_temp_message(zone)),
             (CIRCUIT_BASS3, f"{z}NightTemp"),
@@ -130,17 +126,19 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             (CIRCUIT_BASS3, "HolidayTemp"),
             (CIRCUIT_BASS3, profile.holiday_start_message),
             (CIRCUIT_BASS3, profile.holiday_end_message),
-            (CIRCUIT_BASS3, cooling_timer_mon),
             (CIRCUIT_BASS3, "SystemOperatingState"),
             (CIRCUIT_BASS3, "DisplayedOutsideTemp"),
             (CIRCUIT_HMUX0, "HMUStatusCode"),
             (CIRCUIT_HMUX0, "PowerStatus"),
             (CIRCUIT_HMUX0, "StateCompressor"),
             (CIRCUIT_BROADCAST, "Outsidetemp"),
+            (CIRCUIT_BROADCAST, "CoolingStatus"),
             (CIRCUIT_GLOBAL, "signal"),
             (CIRCUIT_GLOBAL, "running"),
             (CALC_CIRCUIT, "HolidayRemaining"),
         ]
+        if zone == 1 or profile.multi_zone_humidity:
+            subscriptions.append((CIRCUIT_BASS3, f"{z}RoomHumidity"))
         if profile.has_quick_veto_duration_register:
             subscriptions.extend(
                 [
@@ -184,7 +182,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             coordinator=coordinator,
             device_key=DEVICE_CLIMATE_CONTROLLER,
             translation_key=f"zone_{zone}_climate",
-            subscriptions=subscriptions,
+            subscriptions=list(dict.fromkeys(subscriptions)),
             unique_id_suffix=f"climate_zone_{zone}",
         )
 

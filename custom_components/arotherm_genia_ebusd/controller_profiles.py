@@ -308,22 +308,46 @@ WEEKLY_SCHEDULE_SENSOR_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
     }
 )
 
+# Default-disabled VRC 720-exclusive optional energy/yield sensors.
+# Kept separate so _async_sync_profile_entities disables them if active when switching
+# 720 -> 700, but never auto-enables them by default when restarting or switching to 720.
+VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES: frozenset[str] = frozenset(
+    {
+        "bass3_prenergysumhcthisyear_value",
+        "bass3_prenergysumhclastyear_value",
+        "bass3_prenergysumhwcthisyear_value",
+        "bass3_prenergysumhwclastyear_value",
+        "bass3_prenergysumcooling_value",
+        "bass3_prenergysumtotalthismonth_value",
+        "bass3_prenergysumtotallastmonth_value",
+        "bass3_prenergysumtotalthisyear_value",
+        "bass3_prenergysumtotallastyear_value",
+        "bass3_yieldthismonth_value",
+        "bass3_yieldlastmonth_value",
+        "bass3_yieldthisyear_value",
+        "bass3_yieldlastyear_value",
+    }
+)
+
 # Entity unique_id suffixes (lowercase, without entry_id prefix) exclusive to each family.
 # Used by _async_sync_profile_entities for reversible 720 <-> 700 reconfiguration.
-VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
-    {
-        "switch_bass3_ventilation_boost",
-        "switch_bass3_coolinglock1_season",
-        "datetime_bass3_cooling_start",
-        "datetime_bass3_cooling_end",
-        "calculated_ventilationboostremaining_value",
-        "bass3_z2roomhumidity_value",
-        "bass3_z3roomhumidity_value",
-        *(f"binary_bass3_z{z}heatingstate_value" for z in (1, 2, 3)),
-        *(f"number_bass3_z{z}manualtemp_value" for z in (1, 2, 3)),
-        *(f"number_bass3_z{z}coolingmanualtemp_value" for z in (1, 2, 3)),
-        *(f"number_bass3_z{z}quickvetoduration_value" for z in (1, 2, 3)),
-    }
+VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = (
+    frozenset(
+        {
+            "switch_bass3_ventilation_boost",
+            "switch_bass3_coolinglock1_season",
+            "datetime_bass3_cooling_start",
+            "datetime_bass3_cooling_end",
+            "calculated_ventilationboostremaining_value",
+            "bass3_z2roomhumidity_value",
+            "bass3_z3roomhumidity_value",
+            *(f"binary_bass3_z{z}heatingstate_value" for z in (1, 2, 3)),
+            *(f"number_bass3_z{z}manualtemp_value" for z in (1, 2, 3)),
+            *(f"number_bass3_z{z}coolingmanualtemp_value" for z in (1, 2, 3)),
+            *(f"number_bass3_z{z}quickvetoduration_value" for z in (1, 2, 3)),
+        }
+    )
+    | VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES
 )
 
 VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
@@ -358,6 +382,7 @@ class ControllerProfile:
     has_ventilation_boost: bool
     has_heating_state_register: bool
     has_holiday_time_registers: bool
+    has_extended_energy_counters: bool
     multi_zone_humidity: bool
     has_manual_heating_temp_register: bool
     has_day_temp_register: bool
@@ -370,9 +395,12 @@ class ControllerProfile:
     holiday_reset_date_payload: str
     holiday_indefinite_end_date_payload: str
     scoped_message_aliases: Mapping[str, str]
+    logical_to_wire_messages: Mapping[str, str]
     z1_day_temp_is_legacy_probe: bool
     night_temp_max_value: float
     dew_point_offset_min_value: float
+    hwc_temp_max_value: float
+    holiday_temp_max_value: float
     cooling_op_mode_options: tuple[str, ...]
     exclusive_unique_id_suffixes: frozenset[str]
     inactive_profile_unique_id_suffixes: frozenset[str]
@@ -426,6 +454,61 @@ class ControllerProfile:
             and duration < self.default_quick_veto_duration_hours - 1e-6
         )
 
+    def is_cooling_active(
+        self,
+        *,
+        hc_cooling_enabled: str,
+        cool_mode: str,
+        heat_mode: str,
+        cooling_release: str,
+        manual_cooling_days: int | None,
+        system_operating_state: str,
+        broadcast_cooling_status: str,
+    ) -> bool:
+        """Evaluate whether cooling mode is active for a zone under this controller's seasonal rules.
+
+        - VRC 720 (date-locked cooling season): ``CoolingReleaseStatus`` tracks live hardware
+          authorization (date window + outdoor temp), so ``cool_mode == 'day'`` or
+          ``cool_mode in ('auto', 'night')`` with ``cooling_release == 'on'`` is active cooling.
+        - VRC 700 (no cooling date lock): ``Z{n}OpMode`` and ``Z{n}OpModeCooling='auto'``
+          coexist year-round by default and ``CoolingReleaseStatus`` reflects the installer
+          automatic-cooling setting (stays ``'on'`` in winter). With active heating and
+          ``ManualCooling == 0``, cooling requires live cooling evidence
+          (``SystemOperatingState == 'cooling'`` or ``broadcast/CoolingStatus == 'on'``)
+          or heating explicitly off (``Z{n}OpMode == 'off'``).
+        """
+        if hc_cooling_enabled in ("off", "0", "no", "false"):
+            return False
+
+        if self.has_manual_cooling_days and not self.has_cooling_date_lock:
+            heat_active = heat_mode in ("auto", "day", "night")
+            real_cooling_evidence = (
+                system_operating_state == "cooling"
+                or broadcast_cooling_status in ("on", "1", "true")
+            )
+            if manual_cooling_days is not None and manual_cooling_days > 0:
+                if cooling_release == "off":
+                    return False
+                return system_operating_state != "heating"
+            if cool_mode in ("auto", "day", "night"):
+                return (not heat_active) or real_cooling_evidence
+            return False
+
+        if cool_mode in ("auto", "day", "night"):
+            if cool_mode == "day":
+                return True
+            if cooling_release == "on":
+                return True
+            if cooling_release == "off":
+                return False
+            return heat_mode not in ("auto", "day", "night")
+
+        return False
+
+    def wire_message_for_logical(self, logical_message: str) -> str:
+        """Map a logical entity register name to the wire CSV name for active polling."""
+        return self.logical_to_wire_messages.get(logical_message, logical_message)
+
     def number_bounds_override(self, key: str) -> tuple[float | None, float | None]:
         """Return optional (min_override, max_override) bounds for profile-specific number ranges."""
         if key in ("z1_night_temp", "z2_night_temp", "z3_night_temp"):
@@ -436,6 +519,10 @@ class ControllerProfile:
             "hc3_dew_point_offset",
         ):
             return (self.dew_point_offset_min_value, None)
+        if key == "hwc_temp_desired":
+            return (None, self.hwc_temp_max_value)
+        if key == "holiday_temp":
+            return (None, self.holiday_temp_max_value)
         return (None, None)
 
     def select_options_override(self, key: str) -> list[str] | None:
@@ -637,6 +724,7 @@ VRC720_PROFILE = ControllerProfile(
     has_ventilation_boost=True,
     has_heating_state_register=True,
     has_holiday_time_registers=True,
+    has_extended_energy_counters=True,
     multi_zone_humidity=True,
     has_manual_heating_temp_register=True,
     has_day_temp_register=False,
@@ -649,9 +737,12 @@ VRC720_PROFILE = ControllerProfile(
     holiday_reset_date_payload=HOLIDAY_RESET_DATE,
     holiday_indefinite_end_date_payload=HOLIDAY_INDEFINITE_END_DATE,
     scoped_message_aliases={},
+    logical_to_wire_messages={},
     z1_day_temp_is_legacy_probe=True,
     night_temp_max_value=25.0,
     dew_point_offset_min_value=-5.0,
+    hwc_temp_max_value=68.0,
+    holiday_temp_max_value=24.0,
     cooling_op_mode_options=("off", "auto", "day", "night"),
     exclusive_unique_id_suffixes=VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
     inactive_profile_unique_id_suffixes=VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
@@ -692,6 +783,7 @@ VRC700_PROFILE = ControllerProfile(
     has_ventilation_boost=False,
     has_heating_state_register=False,
     has_holiday_time_registers=False,
+    has_extended_energy_counters=False,
     multi_zone_humidity=False,
     has_manual_heating_temp_register=False,
     has_day_temp_register=True,
@@ -703,10 +795,18 @@ VRC700_PROFILE = ControllerProfile(
     holiday_cancel_message=None,
     holiday_reset_date_payload="01.01.2015",
     holiday_indefinite_end_date_payload="01.01.2099",
-    scoped_message_aliases={"roomhumidity": "Z1RoomHumidity"},
+    scoped_message_aliases={
+        "roomhumidity": "Z1RoomHumidity",
+        "prenergysum": "PrEnergySumTotal",
+    },
+    logical_to_wire_messages={
+        "PrEnergySumTotal": "PrEnergySum",
+    },
     z1_day_temp_is_legacy_probe=False,
     night_temp_max_value=30.0,
     dew_point_offset_min_value=-10.0,
+    hwc_temp_max_value=70.0,
+    holiday_temp_max_value=30.0,
     cooling_op_mode_options=("off", "auto", "day"),
     exclusive_unique_id_suffixes=VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
     inactive_profile_unique_id_suffixes=VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES,

@@ -86,6 +86,7 @@ from .const import (
     resolve_heating_circuits,
     resolve_mixer_module,
 )
+from .controller_profiles import get_controller_profile_from_data
 from .ebusd_tcp import (
     LOOPBACK_HOSTS,
     EbusdBusHardware,
@@ -904,48 +905,56 @@ class SaunierGeniaOptionsFlowHandler(OptionsFlow):
         )
 
         section_fn = getattr(data_entry_flow, "section", None)
+        profile = get_controller_profile_from_data(self.config_entry.data)
         base_schema_dict: dict[Any, Any] = {
             vol.Required(
                 CONF_FORCE_DHW_BOOST,
                 default=options.get(CONF_FORCE_DHW_BOOST, DEFAULT_FORCE_DHW_BOOST),
             ): BooleanSelector(),
-            vol.Required(
-                CONF_AUTO_COOLING_LOCK_BYPASS,
-                default=options.get(
-                    CONF_AUTO_COOLING_LOCK_BYPASS,
-                    DEFAULT_AUTO_COOLING_LOCK_BYPASS,
-                ),
-            ): BooleanSelector(),
-            vol.Required(
-                CONF_ENABLE_SCHEDULE_CALENDARS,
-                default=options.get(
-                    CONF_ENABLE_SCHEDULE_CALENDARS,
-                    DEFAULT_ENABLE_SCHEDULE_CALENDARS,
-                ),
-            ): BooleanSelector(),
-            vol.Required(
-                CONF_FALLBACK_POLL_INTERVAL,
-                default=options.get(
-                    CONF_FALLBACK_POLL_INTERVAL,
-                    DEFAULT_FALLBACK_POLL_INTERVAL,
-                ),
-            ): NumberSelector(
-                NumberSelectorConfig(
-                    min=60,
-                    max=3600,
-                    step=10,
-                    unit_of_measurement="s",
-                    mode=NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Required(
-                CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
-                default=options.get(
-                    CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
-                    DEFAULT_POLL_OUTDOOR_STATS_WITH_GATEWAY,
-                ),
-            ): BooleanSelector(),
         }
+        if profile.has_cooling_date_lock:
+            base_schema_dict[
+                vol.Required(
+                    CONF_AUTO_COOLING_LOCK_BYPASS,
+                    default=options.get(
+                        CONF_AUTO_COOLING_LOCK_BYPASS,
+                        DEFAULT_AUTO_COOLING_LOCK_BYPASS,
+                    ),
+                )
+            ] = BooleanSelector()
+        base_schema_dict.update(
+            {
+                vol.Required(
+                    CONF_ENABLE_SCHEDULE_CALENDARS,
+                    default=options.get(
+                        CONF_ENABLE_SCHEDULE_CALENDARS,
+                        DEFAULT_ENABLE_SCHEDULE_CALENDARS,
+                    ),
+                ): BooleanSelector(),
+                vol.Required(
+                    CONF_FALLBACK_POLL_INTERVAL,
+                    default=options.get(
+                        CONF_FALLBACK_POLL_INTERVAL,
+                        DEFAULT_FALLBACK_POLL_INTERVAL,
+                    ),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=60,
+                        max=3600,
+                        step=10,
+                        unit_of_measurement="s",
+                        mode=NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Required(
+                    CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+                    default=options.get(
+                        CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+                        DEFAULT_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+                    ),
+                ): BooleanSelector(),
+            }
+        )
 
         if section_fn is not None:
             base_schema_dict[vol.Required(SECTION_ADVANCED_OPTIONS)] = section_fn(

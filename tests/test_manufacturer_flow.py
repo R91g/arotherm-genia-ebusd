@@ -253,6 +253,34 @@ class TestConfigFlowPrerequisites(unittest.TestCase):
         self.assertEqual(res_ok["type"], "form")
         self.assertEqual(res_ok["step_id"], "models")
 
+    def test_options_flow_hides_auto_cooling_lock_bypass_on_vrc700(self) -> None:
+        """OptionsFlow omits auto_cooling_lock_bypass on VRC 700 and shows it on VRC 720."""
+        from custom_components.arotherm_genia_ebusd.config_flow import (
+            SaunierGeniaOptionsFlowHandler,
+        )
+        from custom_components.arotherm_genia_ebusd.const import (
+            CONF_AUTO_COOLING_LOCK_BYPASS,
+            CONF_CONTROLLER_FAMILY,
+            CONTROLLER_FAMILY_VRC700,
+            CONTROLLER_FAMILY_VRC720,
+        )
+
+        def _schema_keys(family: str) -> set[str]:
+            entry = MagicMock()
+            entry.data = {CONF_CONTROLLER_FAMILY: family}
+            entry.options = {}
+            handler = SaunierGeniaOptionsFlowHandler()
+            handler.config_entry = entry
+            handler.hass = None  # type: ignore[assignment]
+            res = asyncio.run(handler.async_step_init())
+            self.assertEqual(res["type"], "form")
+            return {getattr(k, "schema", k) for k in res["data_schema"].schema}
+
+        keys_700 = _schema_keys(CONTROLLER_FAMILY_VRC700)
+        keys_720 = _schema_keys(CONTROLLER_FAMILY_VRC720)
+        self.assertNotIn(CONF_AUTO_COOLING_LOCK_BYPASS, keys_700)
+        self.assertIn(CONF_AUTO_COOLING_LOCK_BYPASS, keys_720)
+
 
 if __name__ == "__main__":
     unittest.main()

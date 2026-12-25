@@ -893,6 +893,151 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(ok_720)
             mock_pub.assert_awaited_once()
 
+    async def test_vrc700_prenergysum_alias_optional_poll_and_default_disabled_sync(
+        self,
+    ) -> None:
+        """VRC 700 aliases PrEnergySum -> PrEnergySumTotal, polls PrEnergySum, and keeps 720 energy sensors default-disabled."""
+        from custom_components.arotherm_genia_ebusd.controller_profiles import (
+            VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES,
+        )
+
+        hass = MagicMock()
+        entry_700 = _make_entry(entry_id="energy_700", family=CONTROLLER_FAMILY_VRC700)
+        coord_700 = SaunierGeniaCoordinator(hass, entry_700)
+        hass.data = {DOMAIN: {entry_700.entry_id: coord_700}}
+
+        # Incoming ebusd/700/PrEnergySum aliases into logical PrEnergySumTotal
+        coord_700._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/700/PrEnergySum",
+                payload=json.dumps({"value": 7482}),
+                retain=False,
+            )
+        )
+        desc_total = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "bass3_energy_total"
+        )
+        ent_700 = SaunierGeniaSensor(coord_700, desc_total)
+        ent_700.hass = hass
+        ent_700.async_on_remove = MagicMock()
+        self.assertEqual(ent_700.native_value, 7482)
+
+        with patch.object(
+            coord_700, "async_register_optional_poll", return_value=MagicMock()
+        ) as reg_700:
+            await ent_700.async_added_to_hass()
+            reg_700.assert_called_once_with(CIRCUIT_BASS3, "PrEnergySum")
+
+        # VRC 720 still polls PrEnergySumTotal directly
+        entry_720 = _make_entry(entry_id="energy_720", family=CONTROLLER_FAMILY_VRC720)
+        coord_720 = SaunierGeniaCoordinator(hass, entry_720)
+        ent_720 = SaunierGeniaSensor(coord_720, desc_total)
+        ent_720.hass = hass
+        ent_720.async_on_remove = MagicMock()
+        with patch.object(
+            coord_720, "async_register_optional_poll", return_value=MagicMock()
+        ) as reg_720:
+            await ent_720.async_added_to_hass()
+            reg_720.assert_called_once_with(CIRCUIT_BASS3, "PrEnergySumTotal")
+
+        # Registry sync: switching 720 -> 700 disables active 720 energy sensors,
+        # while restarting or switching 700 -> 720 never auto-enables default-disabled ones.
+        sample_suffix = next(iter(sorted(VRC720_DEFAULT_DISABLED_EXCLUSIVE_SUFFIXES)))
+        active_720_energy = _make_reg_entry(
+            "sensor.energy_hc_year",
+            f"{entry_700.entry_id}_{sample_suffix}",
+            disabled_by=None,
+        )
+        default_disabled_720_energy = _make_reg_entry(
+            "sensor.yield_this_year",
+            f"{entry_700.entry_id}_bass3_yieldthisyear_value",
+            disabled_by=er_mod.RegistryEntryDisabler.INTEGRATION,
+        )
+        mock_reg = MagicMock()
+        with (
+            patch.object(er_mod, "async_get", return_value=mock_reg),
+            patch.object(
+                er_mod,
+                "async_entries_for_config_entry",
+                return_value=[active_720_energy, default_disabled_720_energy],
+            ),
+        ):
+            changed_to_700 = _async_sync_profile_entities(
+                hass, entry_700, VRC700_PROFILE
+            )
+            self.assertTrue(changed_to_700)
+            mock_reg.async_update_entity.assert_called_once_with(
+                "sensor.energy_hc_year",
+                disabled_by=er_mod.RegistryEntryDisabler.INTEGRATION,
+            )
+
+            mock_reg.async_update_entity.reset_mock()
+            active_720_energy.disabled_by = er_mod.RegistryEntryDisabler.INTEGRATION
+            changed_to_720 = _async_sync_profile_entities(
+                hass, entry_700, VRC720_PROFILE
+            )
+            self.assertFalse(changed_to_720)
+            mock_reg.async_update_entity.assert_not_called()
+
+    async def test_vrc700_zero_residual_720_only_subscriptions_across_all_platforms(
+        self,
+    ) -> None:
+        """No VRC 700 entity across all 11 platforms may register a dead 720-only subscription."""
+        from custom_components.arotherm_genia_ebusd.controller_profiles import (
+            VRC720_ONLY_REGISTERS,
+        )
+
+        hass = MagicMock()
+        entry = _make_entry(
+            entry_id="sub_audit_700",
+            family=CONTROLLER_FAMILY_VRC700,
+            zones=3,
+            mixer=MIXER_MODULE_VR71,
+            has_wireless=True,
+        )
+        coord = SaunierGeniaCoordinator(hass, entry)
+        hass.data = {DOMAIN: {entry.entry_id: coord}}
+
+        allowed_aliases = set(VRC700_PROFILE.scoped_message_aliases.values())
+        by_uid: dict[str, Any] = {}
+        violations: list[tuple[str, str, str]] = []
+
+        for platform_name, mod in _PLATFORM_MODULES.items():
+            added: list[Any] = []
+            await mod.async_setup_entry(hass, entry, added.extend)
+            for entity in added:
+                by_uid[entity.unique_id] = entity
+                for circ, msg in getattr(entity, "_subscriptions", []):
+                    if (
+                        circ == CIRCUIT_BASS3
+                        and msg in VRC720_ONLY_REGISTERS
+                        and msg not in allowed_aliases
+                    ):
+                        violations.append((platform_name, entity.unique_id, msg))
+
+        self.assertEqual(violations, [])
+
+        # Spot-check that refactored sensors kept exact unique_ids and subscribed to 700 registers
+        wireless = by_uid[f"{entry.entry_id}_04_roomtargettemp_temp"]
+        self.assertEqual(wireless._subscriptions, [(CIRCUIT_BASS3, "Z1DayTemp")])
+
+        holiday = by_uid[f"{entry.entry_id}_bass3_holidayenddate_day"]
+        self.assertIn((CIRCUIT_BASS3, "HolidayStartPeriod"), holiday._subscriptions)
+        self.assertIn((CIRCUIT_BASS3, "HolidayEndPeriod"), holiday._subscriptions)
+        self.assertNotIn((CIRCUIT_BASS3, "HolidayEndDate"), holiday._subscriptions)
+
+        cooling = by_uid[f"{entry.entry_id}_bass3_coolingenddate_day"]
+        self.assertIn((CIRCUIT_BASS3, "ManualCooling"), cooling._subscriptions)
+        self.assertNotIn((CIRCUIT_BASS3, "CoolingEndDate"), cooling._subscriptions)
+
+        z2_qv = by_uid[f"{entry.entry_id}_bass3_z2quickvetoendtime_value"]
+        self.assertIn((CIRCUIT_BASS3, "Z2CoolingTemp"), z2_qv._subscriptions)
+        self.assertNotIn((CIRCUIT_BASS3, "Z2QuickVetoEndTime"), z2_qv._subscriptions)
+
+        clim2 = by_uid[f"{entry.entry_id}_climate_zone_2"]
+        self.assertNotIn((CIRCUIT_BASS3, "Z2RoomHumidity"), clim2._subscriptions)
+        self.assertNotIn((CIRCUIT_BASS3, "CoolingTimer_Monday"), clim2._subscriptions)
+
 
 if __name__ == "__main__":
     unittest.main()
