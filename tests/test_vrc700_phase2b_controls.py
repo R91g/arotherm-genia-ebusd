@@ -274,9 +274,14 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
         _push_700(coord, "Z2OpModeCooling", {"value": "off"})
         _push_700(coord, "ManualCooling", {"value": 3})
 
-        # 1. ManualCooling=3 with CoolingReleaseStatus=on and standby -> Z1 cooling active, Z2 (cooling disabled) inactive
+        # 1. Explicit Z1OpModeCooling=off is NOT cooling even when ManualCooling=3 (P1-3 multi-zone isolation);
+        #    with Z1OpModeCooling=auto and CoolingReleaseStatus=on + standby -> Z1 cooling active, Z2 (cooling disabled) inactive
         _push_700(coord, "CoolingReleaseStatus", {"value": "on"})
         _push_700(coord, "SystemOperatingState", {"value": "standby"})
+        self.assertFalse(coord.is_cooling_active(1))
+        self.assertFalse(coord.is_cooling_active(2))
+
+        _push_700(coord, "Z1OpModeCooling", {"value": "auto"})
         self.assertTrue(coord.is_cooling_active(1))
         self.assertFalse(coord.is_cooling_active(2))
 

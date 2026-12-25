@@ -290,14 +290,14 @@ class TestCoordinatorLogic(unittest.TestCase):
         coord = MockCoordinator()
 
         with patch("asyncio.sleep", new_callable=AsyncMock):
-            # 1. Activation with explicit parameters
+            # 1. Activation with explicit future parameters
             writes.clear()
             asyncio.run(
                 coord.async_activate_holiday_mode(
                     temp=14.0,
-                    start_date="2026-11-01",
+                    start_date="2028-11-01",
                     start_time="09:00",
-                    end_date="2026-11-10",
+                    end_date="2028-11-10",
                     end_time="18:30",
                 )
             )
@@ -305,9 +305,9 @@ class TestCoordinatorLogic(unittest.TestCase):
                 writes,
                 [
                     ("bass3", "HolidayTemp", 14.0),
-                    ("bass3", "HolidayStartDate", "01;11;26"),
+                    ("bass3", "HolidayStartDate", "01;11;28"),
                     ("bass3", "HolidayStartTime", "09;00;00"),
-                    ("bass3", "HolidayEndDate", "10;11;26"),
+                    ("bass3", "HolidayEndDate", "10;11;28"),
                     ("bass3", "HolidayEndTime", "18;30;00"),
                 ],
             )

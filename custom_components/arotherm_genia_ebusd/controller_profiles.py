@@ -474,6 +474,7 @@ class ControllerProfile:
         manual_cooling_days: int | None,
         system_operating_state: str,
         broadcast_cooling_status: str,
+        latched_cooling_season: bool = False,
     ) -> bool:
         """Evaluate whether cooling mode is active for a zone under this controller's seasonal rules.
 
@@ -482,27 +483,34 @@ class ControllerProfile:
           ``cool_mode in ('auto', 'night')`` with ``cooling_release == 'on'`` is active cooling.
         - VRC 700 (no cooling date lock): ``Z{n}OpMode`` and ``Z{n}OpModeCooling='auto'``
           coexist year-round by default and ``CoolingReleaseStatus`` reflects the installer
-          automatic-cooling setting (stays ``'on'`` in winter). With active heating and
-          ``ManualCooling == 0``, cooling requires live cooling evidence
-          (``SystemOperatingState == 'cooling'`` or ``broadcast/CoolingStatus == 'on'``)
+          automatic-cooling setting (stays ``'on'`` in winter). Cooling requires
+          ``cool_mode`` enabled for this zone; with active heating and ``ManualCooling == 0``,
+          cooling requires live cooling evidence (``SystemOperatingState == 'cooling'`` or
+          ``broadcast/CoolingStatus == 'on'``), a latched cooling season while in standby/dhw,
           or heating explicitly off (``Z{n}OpMode == 'off'``).
         """
         if hc_cooling_enabled in ("off", "0", "no", "false"):
             return False
 
         if self.has_manual_cooling_days and not self.has_cooling_date_lock:
-            heat_active = heat_mode in ("auto", "day", "night")
-            real_cooling_evidence = (
-                system_operating_state == "cooling"
-                or broadcast_cooling_status in ("on", "1", "true")
-            )
+            if cool_mode == "off":
+                return False
             if manual_cooling_days is not None and manual_cooling_days > 0:
                 if cooling_release == "off":
                     return False
                 return system_operating_state != "heating"
-            if cool_mode in ("auto", "day", "night"):
-                return (not heat_active) or real_cooling_evidence
-            return False
+            if cool_mode not in ("auto", "day", "night"):
+                return False
+            heat_active = heat_mode in ("auto", "day", "night")
+            if not heat_active:
+                return True
+            real_cooling_evidence = (
+                system_operating_state == "cooling"
+                or broadcast_cooling_status in ("on", "1", "true")
+            )
+            if real_cooling_evidence:
+                return True
+            return latched_cooling_season and system_operating_state != "heating"
 
         if cool_mode in ("auto", "day", "night"):
             if cool_mode == "day":

@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
@@ -241,11 +242,19 @@ class ParsedTimeSlot:
         return result
 
 
+def _validate_finite_float(value: Any) -> float:
+    """Coerce numeric value to float and reject NaN/Inf."""
+    val = float(value)
+    if not math.isfinite(val):
+        raise vol.Invalid("Value must be a finite number.")
+    return val
+
+
 TIME_PROGRAM_SLOT_SCHEMA = vol.Schema(
     {
         vol.Required("start"): cv.string,
         vol.Required("end"): cv.string,
-        vol.Optional("temperature"): vol.Any(None, vol.Coerce(float)),
+        vol.Optional("temperature"): vol.Any(None, _validate_finite_float),
     }
 )
 
@@ -796,18 +805,21 @@ def decode_b524_day_message(
 
         if fh == 0 and fm == 0 and th == 0 and tm == 0:
             continue
+        if fm % B524_MINUTE_STEP != 0 or tm % B524_MINUTE_STEP != 0:
+            return None
         if (th * 60 + tm) <= (fh * 60 + fm):
             return None
 
-        slots.append(
-            ParsedTimeSlot(
-                from_hour=fh,
-                from_min=fm,
-                to_hour=th,
-                to_min=tm,
-                temperature=None,
-            )
+        new_slot = ParsedTimeSlot(
+            from_hour=fh,
+            from_min=fm,
+            to_hour=th,
+            to_min=tm,
+            temperature=None,
         )
+        if slots and new_slot.start_minutes < slots[-1].end_minutes:
+            return None
+        slots.append(new_slot)
 
     return slots
 
@@ -1558,10 +1570,18 @@ class B524ScheduleBackend(ScheduleBackend):
         logical_prefix: str,
         day: str,
     ) -> tuple[int, list[str], dict[str, Any]]:
-        slots = self.read_day_slots_from_cache(coordinator, logical_prefix, day) or []
-        formatted = [f"{s.start_str} - {s.end_str}" for s in slots]
+        raw_slots = self.read_day_slots_from_cache(coordinator, logical_prefix, day)
+        if raw_slots is None:
+            day_entry: dict[str, Any] = {
+                "active_slots": None,
+                "Slot 1": None,
+                "Slot 2": None,
+                "Slot 3": None,
+            }
+            return 0, [], day_entry
+        formatted = [f"{s.start_str} - {s.end_str}" for s in raw_slots]
         active_count = len(formatted)
-        day_entry: dict[str, Any] = {
+        day_entry = {
             "active_slots": active_count,
             "Slot 1": formatted[0] if active_count >= 1 else None,
             "Slot 2": formatted[1] if active_count >= 2 else None,
@@ -1651,6 +1671,7 @@ class B524ScheduleBackend(ScheduleBackend):
         ]
         confirmed_days: dict[str, list[dict[str, Any]]] = {}
 
+        applied_days: list[str] = []
         async with coordinator.timer_write_lock:
             for idx, day_canonical in enumerate(target_days):
                 msg_name = f"{wire}_{day_canonical}"
@@ -1661,15 +1682,31 @@ class B524ScheduleBackend(ScheduleBackend):
                         CIRCUIT_BASS3, msg_name, payload
                     )
                     if write_ok is False:
+                        applied_note = (
+                            f" (already written: {', '.join(applied_days)})"
+                            if applied_days
+                            else ""
+                        )
                         raise HomeAssistantError(
                             f"eBUSd failed to write {msg_name} after retries "
-                            "(bus communication error)."
+                            f"(bus communication error){applied_note}."
                         )
-                except HomeAssistantError:
+                    applied_days.append(day_canonical.lower())
+                except HomeAssistantError as err:
+                    if applied_days and "already written:" not in str(err):
+                        raise HomeAssistantError(
+                            f"Failed writing {spec.program} for {day_canonical.lower()}: "
+                            f"{err} (already written: {', '.join(applied_days)})"
+                        ) from err
                     raise
                 except Exception as err:
+                    applied_note = (
+                        f" (already written: {', '.join(applied_days)})"
+                        if applied_days
+                        else ""
+                    )
                     raise HomeAssistantError(
-                        f"Failed writing {spec.program} for {day_canonical.lower()}: {err}"
+                        f"Failed writing {spec.program} for {day_canonical.lower()}: {err}{applied_note}"
                     ) from err
 
             await asyncio.sleep(READBACK_SETTLE_SECONDS)
@@ -1789,11 +1826,11 @@ class B524ScheduleBackend(ScheduleBackend):
         """Execute a validated b5 24 set/delete/clear weekly timer update atomically per day."""
         wire = self.wire_prefix(spec.program)
         async with coordinator.timer_write_lock:
-            plans: list[tuple[str, str, str]] = []
+            plans: list[tuple[str, str, str, list[ParsedTimeSlot]]] = []
             for day_name in target_days:
                 msg_name = f"{wire}_{day_name}"
                 if action == "clear":
-                    plans.append((day_name, msg_name, encode_b524_day_payload([])))
+                    plans.append((day_name, msg_name, encode_b524_day_payload([]), []))
                     continue
 
                 if action == "set" and slot == 1 and reset_remaining:
@@ -1805,24 +1842,29 @@ class B524ScheduleBackend(ScheduleBackend):
                         temperature=None,
                     )
                     plans.append(
-                        (day_name, msg_name, encode_b524_day_payload([new_slot]))
+                        (
+                            day_name,
+                            msg_name,
+                            encode_b524_day_payload([new_slot]),
+                            [new_slot],
+                        )
                     )
                     continue
 
-                existing = self.read_day_slots_from_cache(
-                    coordinator, spec.program, day_name
-                )
-                if existing is None:
+                # Always force-read the day from the controller when the bus is operational
+                # so stale cached schedules never overwrite changes made on the wall unit/app.
+                existing: list[ParsedTimeSlot] | None = None
+                if not _is_bus_explicitly_offline(coordinator):
                     fetched = await _async_force_read_controller_message(
                         coordinator, msg_name
                     )
                     existing = decode_b524_day_message(fetched)
                 if existing is None:
                     raise HomeAssistantError(
-                        f"Cannot modify schedule for {day_name}: current schedule "
-                        f"({msg_name}) is not known yet. Wait for eBUS telemetry, "
+                        f"Cannot modify schedule for {day_name}: failed to read current "
+                        f"schedule ({msg_name}) from controller. Wait for eBUS telemetry, "
                         "or pass 'reset_remaining: true' with slot 1 to overwrite "
-                        "the schedule without waiting."
+                        "the schedule without reading existing slots."
                     )
 
                 if action == "delete":
@@ -1839,7 +1881,12 @@ class B524ScheduleBackend(ScheduleBackend):
                         s for idx, s in enumerate(existing, start=1) if idx != slot
                     ]
                     plans.append(
-                        (day_name, msg_name, encode_b524_day_payload(remaining))
+                        (
+                            day_name,
+                            msg_name,
+                            encode_b524_day_payload(remaining),
+                            remaining,
+                        )
                     )
                     continue
 
@@ -1877,9 +1924,12 @@ class B524ScheduleBackend(ScheduleBackend):
                             f"on {day_name}. Slots must be in chronological order without overlapping."
                         )
 
-                plans.append((day_name, msg_name, encode_b524_day_payload(updated)))
+                plans.append(
+                    (day_name, msg_name, encode_b524_day_payload(updated), updated)
+                )
 
-            for idx, (day_name, msg_name, payload) in enumerate(plans):
+            applied_days: list[str] = []
+            for idx, (day_name, msg_name, payload, _expected_slots) in enumerate(plans):
                 try:
                     if idx > 0:
                         await asyncio.sleep(WRITE_PACING_SECONDS)
@@ -1887,16 +1937,65 @@ class B524ScheduleBackend(ScheduleBackend):
                         CIRCUIT_BASS3, msg_name, payload
                     )
                     if write_ok is False:
+                        applied_note = (
+                            f" (already written: {', '.join(applied_days)})"
+                            if applied_days
+                            else ""
+                        )
                         raise HomeAssistantError(
                             f"eBUSd failed to write {msg_name} after retries "
-                            "(bus communication error)."
+                            f"(bus communication error){applied_note}."
                         )
-                except HomeAssistantError:
+                    applied_days.append(day_name.lower())
+                except HomeAssistantError as err:
+                    if applied_days and "already written:" not in str(err):
+                        raise HomeAssistantError(
+                            f"Failed to complete weekly timer write on {day_name}: "
+                            f"{err} (already written: {', '.join(applied_days)})"
+                        ) from err
                     raise
                 except Exception as err:
+                    applied_note = (
+                        f" (already written: {', '.join(applied_days)})"
+                        if applied_days
+                        else ""
+                    )
                     raise HomeAssistantError(
-                        f"Failed to complete weekly timer write on {day_name}: {err}"
+                        f"Failed to complete weekly timer write on {day_name}: {err}{applied_note}"
                     ) from err
+
+            if plans:
+                await asyncio.sleep(READBACK_SETTLE_SECONDS)
+                for idx, (day_name, msg_name, _payload, expected_slots) in enumerate(
+                    plans
+                ):
+                    if idx > 0:
+                        await asyncio.sleep(READBACK_STEP_DELAY_SECONDS)
+                    fetched = await _async_force_read_controller_message(
+                        coordinator, msg_name
+                    )
+                    actual_slots = decode_b524_day_message(fetched)
+                    if actual_slots is None:
+                        raise HomeAssistantError(
+                            f"Write confirmation failed: could not read back {msg_name} from controller."
+                        )
+                    if len(actual_slots) != len(expected_slots) or any(
+                        a.start_minutes != e.start_minutes
+                        or a.end_minutes != e.end_minutes
+                        for a, e in zip(actual_slots, expected_slots, strict=True)
+                    ):
+                        expected_dicts = [
+                            s.to_response_dict(include_temperature=False)
+                            for s in expected_slots
+                        ]
+                        actual_dicts = [
+                            s.to_response_dict(include_temperature=False)
+                            for s in actual_slots
+                        ]
+                        raise HomeAssistantError(
+                            f"Write verification mismatch for {spec.program} on {day_name.lower()}: "
+                            f"expected {expected_dicts}, controller reports {actual_dicts}."
+                        )
 
 
 B555_SCHEDULE_BACKEND = B555ScheduleBackend()

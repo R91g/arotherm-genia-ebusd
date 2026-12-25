@@ -720,10 +720,14 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
             3,
         )
 
-        # Climate read telemetry: ManualCooling > 0 -> COOL when not actively heating;
-        # CoolingTempDesired=99.0 filtered to None in auto
+        # Climate read telemetry: Z1OpModeCooling=off keeps HEAT even with ManualCooling > 0 (P1-3);
+        # enabling Z1OpModeCooling=auto switches to COOL when not actively heating, and
+        # CoolingTempDesired=99.0 is filtered to None in auto.
         push_700("SystemOperatingState", {"value": "standby"})
         clim1 = climate.SaunierGeniaZone1Climate(coord)
+        self.assertEqual(clim1.hvac_mode, HVACMode.HEAT)
+
+        push_700("Z1OpModeCooling", {"value": "auto"})
         self.assertEqual(clim1.hvac_mode, HVACMode.COOL)
         self.assertEqual(clim1.preset_mode, PRESET_COMFORT)
         self.assertIsNone(clim1.native_target_temperature)  # 99.0 °C sentinel filtered

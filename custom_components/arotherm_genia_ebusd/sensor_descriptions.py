@@ -52,7 +52,6 @@ from .const import (
     CALC_THERMAL_POWER,
     CIRCUIT_BASS3,
     CIRCUIT_BROADCAST,
-    CIRCUIT_CTLV2,
     CIRCUIT_GLOBAL,
     CIRCUIT_HMU,
     CIRCUIT_HMU00,
@@ -2407,9 +2406,6 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         circuit=CIRCUIT_BASS3,
         message="Currenterror",
         field="error",
-        fallback_circuit=CIRCUIT_CTLV2,
-        fallback_message="Currenterror",
-        fallback_field="error",
         value_fn=_get_controller_error,
     ),
     SaunierGeniaSensorEntityDescription(

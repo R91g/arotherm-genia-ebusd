@@ -238,6 +238,10 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
     def _is_cooling_active(self) -> bool:
         """Return True if cooling mode is currently active for this zone."""
+        if self._is_cooling_veto_active_for_zone():
+            return True
+        if self._is_heating_veto_active():
+            return False
         if self._zone == 1:
             return self.coordinator.is_cooling_active()
         return self.coordinator.is_cooling_active(zone=self._zone)
@@ -277,13 +281,34 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             if other_zone == self._zone:
                 continue
             if ignore_manual_cooling:
+                other_hc_cool = (
+                    self.coordinator.get_str(
+                        CIRCUIT_BASS3, f"Hc{other_zone}CoolingEnabled", "value"
+                    )
+                    or ""
+                ).lower()
+                if other_hc_cool in ("off", "0", "no", "false"):
+                    continue
                 other_cool = (
                     self.coordinator.get_str(
                         CIRCUIT_BASS3, f"Z{other_zone}OpModeCooling", "value"
                     )
                     or ""
                 ).lower()
-                if other_cool in COOLING_ACTIVE_MODES:
+                other_heat = (
+                    self.coordinator.get_str(
+                        CIRCUIT_BASS3, f"Z{other_zone}OpMode", "value"
+                    )
+                    or ""
+                ).lower()
+                if (
+                    other_cool == "day"
+                    or (other_cool in COOLING_ACTIVE_MODES and other_heat == "off")
+                    or (
+                        hasattr(self.coordinator, "is_cooling_quick_veto_active")
+                        and self.coordinator.is_cooling_quick_veto_active(other_zone)
+                    )
+                ):
                     return True
             elif self.coordinator.is_cooling_active(zone=other_zone):
                 return True
@@ -317,7 +342,12 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         elif self._is_heating_active():
             self._active_season = SEASON_HEATING
 
-        if self._transition_in_progress or self._is_cooling_veto_active_for_zone():
+        if (
+            self._transition_in_progress
+            or self._is_cooling_veto_active_for_zone()
+            or self._is_heating_veto_active()
+            or self.preset_mode == PRESET_AWAY
+        ):
             return
 
         profile = get_coordinator_profile(self.coordinator)
@@ -336,22 +366,24 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
                 if val is not None and val < SENTINEL_COOLING_THRESHOLD:
                     self._saved_cooling_target = val
         elif self._active_season == SEASON_HEATING:
-            actual_desired = self.coordinator.get_float(
-                CIRCUIT_BASS3, f"{self._z}ActualRoomTempDesired", "value"
+            manual_temp = self.coordinator.get_float(
+                CIRCUIT_BASS3,
+                profile.heating_manual_temp_message(self._zone),
+                "value",
             )
-            if (
-                actual_desired is not None
-                and actual_desired > SENTINEL_HEATING_THRESHOLD
-            ):
-                self._saved_heating_target = actual_desired
+            if manual_temp is not None and manual_temp > SENTINEL_HEATING_THRESHOLD:
+                self._saved_heating_target = manual_temp
             else:
-                manual_temp = self.coordinator.get_float(
-                    CIRCUIT_BASS3,
-                    profile.heating_manual_temp_message(self._zone),
-                    "value",
-                )
-                if manual_temp is not None and manual_temp > SENTINEL_HEATING_THRESHOLD:
-                    self._saved_heating_target = manual_temp
+                _, heat_mode = self._read_modes()
+                if heat_mode != "night":
+                    actual_desired = self.coordinator.get_float(
+                        CIRCUIT_BASS3, f"{self._z}ActualRoomTempDesired", "value"
+                    )
+                    if (
+                        actual_desired is not None
+                        and actual_desired > SENTINEL_HEATING_THRESHOLD
+                    ):
+                        self._saved_heating_target = actual_desired
 
     @callback
     def _handle_coordinator_update(self) -> None:

@@ -786,20 +786,33 @@ class TestVrc700Phase3B524Schedules(unittest.IsolatedAsyncioTestCase):
             entry_id="swt700", zones=2, mixer=MIXER_MODULE_VR70
         )
         # Seed Monday with 1 slot: 08:00 - 12:00
+        bus_state: dict[str, dict[str, Any]] = {
+            "Z1Timer_Monday": _b524_dict("08:00", "12:00"),
+        }
         coord._async_on_mqtt_message(
-            _make_mqtt_msg("ebusd/700/Z1Timer_Monday", _b524_dict("08:00", "12:00"))
+            _make_mqtt_msg("ebusd/700/Z1Timer_Monday", bus_state["Z1Timer_Monday"])
         )
 
         written: list[tuple[str, str, str]] = []
 
         async def _fake_write(circuit: str, msg_name: str, payload: str) -> bool:
             written.append((circuit, msg_name, payload))
+            tokens = payload.split(";")
+            bus_state[msg_name] = {
+                str(idx): {"value": tok} for idx, tok in enumerate(tokens)
+            }
             coord._apply_optimistic_update(CIRCUIT_700, msg_name, payload)
             coord._apply_optimistic_update(CIRCUIT_BASS3, msg_name, payload)
             return True
 
+        async def _fake_get(_circuit: str, msg_name: str) -> None:
+            if msg_name in bus_state:
+                coord._async_on_mqtt_message(
+                    _make_mqtt_msg(f"ebusd/700/{msg_name}", bus_state[msg_name])
+                )
+
         coord.async_write_parameter = AsyncMock(side_effect=_fake_write)
-        coord.async_request_get = AsyncMock()
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)
 
         def _call(data: dict[str, Any]) -> MagicMock:
             c = MagicMock()

@@ -826,6 +826,13 @@ class SaunierGeniaOptionsFlowHandler(OptionsFlow):
                 )
             if CONF_EBUSD_TCP_PORT in user_input:
                 user_input[CONF_EBUSD_TCP_PORT] = int(user_input[CONF_EBUSD_TCP_PORT])
+            if (
+                CONF_AUTO_COOLING_LOCK_BYPASS not in user_input
+                and CONF_AUTO_COOLING_LOCK_BYPASS in self.config_entry.options
+            ):
+                user_input[CONF_AUTO_COOLING_LOCK_BYPASS] = self.config_entry.options[
+                    CONF_AUTO_COOLING_LOCK_BYPASS
+                ]
             return self.async_create_entry(title="", data=user_input)
 
         options = self.config_entry.options

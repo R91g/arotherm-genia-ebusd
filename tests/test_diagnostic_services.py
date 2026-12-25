@@ -222,8 +222,8 @@ class TestDiagnosticServices(unittest.TestCase):
         self.assertEqual(res_anon["entry_id"], "anonymized_entry_id")
         masked_id = res_anon["values"]["08.hmux0"]["Scan.08"]["id"]
         self.assertNotEqual(masked_id, raw_serial)
-        self.assertIn("************", masked_id)
-        self.assertTrue(masked_id.startswith("212105001002"))
+        self.assertEqual(masked_id, "2121********************34N5")
+        self.assertTrue(masked_id.startswith("2121"))
         self.assertTrue(masked_id.endswith("34N5"))
 
         # 2. Test with anonymize=False
@@ -341,7 +341,7 @@ class TestDiagnosticServices(unittest.TestCase):
 
         self.assertEqual(result["records"][3]["topic"], "ebusd/08/Scan.08")
         self.assertEqual(
-            result["records"][3]["payload"]["id"], "212105001002************34N5"
+            result["records"][3]["payload"]["id"], "2121********************34N5"
         )
 
         mock_unsub.assert_called_once()

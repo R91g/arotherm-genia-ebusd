@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import math
 import re
 from collections.abc import Callable, Mapping
 from time import monotonic as _monotonic_time
@@ -171,6 +172,27 @@ def normalize_day_name(day_str: str) -> str:
     )
 
 
+def _finite_float_validator(value: Any) -> float:
+    """Coerce value to float and reject NaN/Inf in service schemas."""
+    val = float(value)
+    if not math.isfinite(val):
+        raise vol.Invalid("Value must be a finite number.")
+    return val
+
+
+def _validate_write_parameter_value(value: Any) -> str | int | float | bool:
+    """Validate write_parameter value, rejecting NaN/Inf floats."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise vol.Invalid("Value must be a finite number.")
+        return value
+    if isinstance(value, (int, str)):
+        return value
+    raise vol.Invalid("Expected string, int, float, or bool.")
+
+
 SET_WEEKLY_TIMER_SCHEMA = vol.Schema(
     {
         vol.Required("circuit_type"): vol.In(
@@ -193,7 +215,9 @@ SET_WEEKLY_TIMER_SCHEMA = vol.Schema(
         ),
         vol.Optional("start_time"): cv.string,
         vol.Optional("end_time"): cv.string,
-        vol.Optional("temp"): vol.All(vol.Coerce(float), vol.Range(min=5.0, max=80.0)),
+        vol.Optional("temp"): vol.All(
+            _finite_float_validator, vol.Range(min=5.0, max=80.0)
+        ),
         vol.Optional("reset_remaining", default=False): cv.boolean,
         vol.Optional("entry_id"): cv.string,
     }
@@ -202,7 +226,7 @@ SET_WEEKLY_TIMER_SCHEMA = vol.Schema(
 FORCE_DHW_BOOST_SCHEMA = vol.Schema(
     {
         vol.Optional("boost_temp"): vol.All(
-            vol.Coerce(float), vol.Range(min=40.0, max=70.0)
+            _finite_float_validator, vol.Range(min=40.0, max=70.0)
         ),
         vol.Optional("entry_id"): cv.string,
     }
@@ -211,7 +235,7 @@ FORCE_DHW_BOOST_SCHEMA = vol.Schema(
 SET_HOLIDAY_MODE_SCHEMA = vol.Schema(
     {
         vol.Optional("temperature", default=DEFAULT_HOLIDAY_TEMP): vol.All(
-            vol.Coerce(float), vol.Range(min=5.0, max=30.0)
+            _finite_float_validator, vol.Range(min=5.0, max=30.0)
         ),
         vol.Optional("start_date"): cv.string,
         vol.Optional("start_time"): cv.string,
@@ -234,10 +258,10 @@ SET_LEGIONELLA_PROTECTION_SCHEMA = vol.Schema(
 QUICK_VETO_SCHEMA = vol.Schema(
     {
         vol.Optional("temperature"): vol.All(
-            vol.Coerce(float), vol.Range(min=10.0, max=30.0)
+            _finite_float_validator, vol.Range(min=10.0, max=30.0)
         ),
         vol.Optional("duration"): vol.All(
-            vol.Coerce(float), vol.Range(min=0.5, max=12.0)
+            _finite_float_validator, vol.Range(min=0.5, max=12.0)
         ),
         vol.Optional("zone", default=1): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=3)
@@ -282,7 +306,7 @@ SEND_HEX_COMMAND_SCHEMA = vol.Schema(
         vol.Optional("host"): cv.string,
         vol.Optional("port"): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
         vol.Optional("timeout", default=5.0): vol.All(
-            vol.Coerce(float), vol.Range(min=1.0, max=30.0)
+            _finite_float_validator, vol.Range(min=1.0, max=30.0)
         ),
         vol.Optional("entry_id"): cv.string,
     }
@@ -294,7 +318,7 @@ READ_PARAMETER_SCHEMA = vol.Schema(
         vol.Required("name"): cv.string,
         vol.Optional("force", default=False): cv.boolean,
         vol.Optional("timeout", default=5.0): vol.All(
-            vol.Coerce(float), vol.Range(min=1.0, max=30.0)
+            _finite_float_validator, vol.Range(min=1.0, max=30.0)
         ),
         vol.Optional("entry_id"): cv.string,
     }
@@ -304,7 +328,7 @@ WRITE_PARAMETER_SCHEMA = vol.Schema(
     {
         vol.Required("circuit"): cv.string,
         vol.Required("name"): cv.string,
-        vol.Required("value"): vol.Any(cv.string, int, float, bool),
+        vol.Required("value"): _validate_write_parameter_value,
         vol.Optional("entry_id"): cv.string,
     }
 )
@@ -480,7 +504,9 @@ def _async_sync_profile_entities(
       are disabled with ``disabled_by=RegistryEntryDisabler.INTEGRATION`` (preserving
       history if the user reverts). Entities already disabled by USER are untouched.
     - Entities exclusive to the active controller family that were previously disabled
-      by ``RegistryEntryDisabler.INTEGRATION`` are re-enabled (``disabled_by=None``).
+      by ``RegistryEntryDisabler.INTEGRATION`` are re-enabled (``disabled_by=None``),
+      except default-disabled exclusive entities (e.g. optional yearly energy counters
+      or ``hwc_enabled``) which stay disabled by default to avoid unexpected bus polling.
       Entities disabled by ``RegistryEntryDisabler.USER`` are NEVER touched.
     """
     if profile is None:
@@ -1193,6 +1219,14 @@ def _is_pii_redact_key(key_name: str) -> bool:
     return any(tok in key_lower for tok in _PII_REDACT_KEY_SUBSTRINGS)
 
 
+_SEMICOLON_SERIAL_RE = re.compile(
+    r"\b\d{2};\d{2};\d{2};\d{8,12};\d{3,6};\d{5,8};[A-Za-z0-9]{1,4}\b"
+)
+_SCAN_SERIAL_JSON_FIELDS: frozenset[str] = frozenset(
+    {"prefix", "year", "week", "product", "supplier", "counter", "suffix"}
+)
+
+
 def _anonymize_value(val: Any, key_name: str = "") -> Any:
     """Recursively mask sensitive serial numbers, hardware identifiers, and PII."""
     if isinstance(val, dict):
@@ -1206,15 +1240,21 @@ def _anonymize_value(val: Any, key_name: str = "") -> Any:
         if val is None or (isinstance(val, str) and not val.strip()):
             return val
         return "**REDACTED**"
+    key_lower = key_name.lower()
+    if "scan." in key_lower and any(
+        key_lower.endswith(f"/{f}") or f"/{f}/" in key_lower
+        for f in _SCAN_SERIAL_JSON_FIELDS
+    ):
+        return "**REDACTED**"
     if isinstance(val, str):
         val_stripped = val.strip()
+        if _SEMICOLON_SERIAL_RE.search(val_stripped):
+            return _SEMICOLON_SERIAL_RE.sub("**REDACTED_SERIAL**", val_stripped)
         if SERIAL_PATTERN.match(val_stripped):
-            if len(val_stripped) > 16:
-                return f"{val_stripped[:12]}{'*' * (len(val_stripped) - 16)}{val_stripped[-4:]}"
-            return (
-                f"{val_stripped[:4]}{'*' * (len(val_stripped) - 8)}{val_stripped[-4:]}"
-            )
-        if any(s in key_name.lower() for s in ("serial", "barcode", "ident")):
+            if len(val_stripped) > 8:
+                return f"{val_stripped[:4]}{'*' * (len(val_stripped) - 8)}{val_stripped[-4:]}"
+            return "****"
+        if any(s in key_lower for s in ("serial", "barcode", "ident")):
             if len(val_stripped) > 8:
                 return f"{val_stripped[:4]}{'*' * (len(val_stripped) - 8)}{val_stripped[-4:]}"
             return "****"

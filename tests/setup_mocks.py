@@ -104,6 +104,11 @@ class MockMarker:
         self.default = kwargs.get("default")
 
 
+class VolInvalid(Exception):
+    """Mock voluptuous.Invalid."""
+
+
+sys.modules["voluptuous"].Invalid = VolInvalid
 sys.modules["voluptuous"].Schema = MockSchema
 sys.modules["voluptuous"].Required = MockMarker
 sys.modules["voluptuous"].Optional = MockMarker

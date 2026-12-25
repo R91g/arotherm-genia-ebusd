@@ -647,6 +647,7 @@ class SaunierGeniaCoordinator:
                 else CIRCUIT_BASS3
             )
         self._live_controller_circuit_seen: bool = False
+        self._vrc700_cooling_season_latched: bool = False
         self._last_ebusd_uptime: float | None = None
         self._last_ebusd_running: bool | None = None
 
@@ -1902,9 +1903,7 @@ class SaunierGeniaCoordinator:
                 and (self.get_str(CIRCUIT_BASS3, "Z1Status", "value") or "").lower()
                 == "ventilation"
             ):
-                self.hass.async_create_task(
-                    self.async_request_get(CIRCUIT_BASS3, "Z1Status")
-                )
+                self._schedule_task(self.async_request_get(CIRCUIT_BASS3, "Z1Status"))
 
         if (
             self.get_str(CIRCUIT_BASS3, "Z1Status", "value") or ""
@@ -2321,12 +2320,20 @@ class SaunierGeniaCoordinator:
                     f"{circuit_key}/{message_name}: {raw_payload.strip()}",
                     write_failure=False,
                 )
-            if not is_retained and self._is_invalid_position_err(parsed, raw_payload):
+            if not is_retained and (
+                self._is_invalid_position_err(parsed, raw_payload)
+                or (
+                    circuit_key in (CIRCUIT_HMU, CIRCUIT_HMU00)
+                    and message_name
+                    in ("FlowPressure", *_HMU_SW902_COMPRESSOR_MESSAGES)
+                    and self._is_missing_element_err(raw_payload)
+                )
+            ):
                 unsup_key = self._unsupported_msg_key(circuit_key, message_name)
                 if unsup_key not in self._unsupported_bus_messages:
                     self._unsupported_bus_messages.add(unsup_key)
                     _LOGGER.debug(
-                        "Suppressing periodic fallback polling for unsupported register %s/%s (ERR: invalid position)",
+                        "Suppressing periodic fallback polling for unsupported register %s/%s",
                         circuit_key,
                         message_name,
                     )
@@ -2444,6 +2451,19 @@ class SaunierGeniaCoordinator:
         self._message_sources[(circuit_key, msg_lower)] = msg_source
         if not is_retained:
             self._live_message_timestamps[(circuit_key, msg_lower)] = now
+            if (
+                circuit_key in self.controller_circuits
+                and msg_lower == "systemoperatingstate"
+            ):
+                sys_state = str(parsed.get("value", "")).strip().lower()
+                if sys_state == "cooling":
+                    self._vrc700_cooling_season_latched = True
+                elif sys_state == "heating":
+                    self._vrc700_cooling_season_latched = False
+            elif circuit_key == CIRCUIT_BROADCAST and msg_lower == "coolingstatus":
+                bc_cool = str(parsed.get("status", "")).strip().lower()
+                if bc_cool in ("on", "1", "true"):
+                    self._vrc700_cooling_season_latched = True
             now_mono = time.monotonic()
             if circuit_key == CIRCUIT_GLOBAL and msg_lower in ("running", "signal"):
                 self._async_refresh_ebus_health(notify_if_degraded=False)
@@ -2550,19 +2570,36 @@ class SaunierGeniaCoordinator:
                             self._async_enqueue_missing_hmu_b516_hydration()
                 if old_outdoor != circuit_key:
                     self._async_on_outdoor_circuit_changed(circuit_key)
+            is_inactive_outdoor_retained = (
+                is_retained and circuit_key != self._active_outdoor_circuit
+            )
             for alt_circuit in OUTDOOR_CIRCUITS:
                 if alt_circuit != circuit_key:
-                    self._canonical_names[(alt_circuit, msg_lower)] = message_name
-                    self._state[(alt_circuit, message_name)] = parsed
-                    self._message_timestamps[(alt_circuit, msg_lower)] = now
-                    self._message_sources[(alt_circuit, msg_lower)] = msg_source
-                    if not is_retained:
-                        self._live_message_timestamps[(alt_circuit, msg_lower)] = now
-                    self._async_notify_message_listeners(alt_circuit, message_name)
+                    if not (
+                        is_inactive_outdoor_retained
+                        and self._message_sources.get((alt_circuit, msg_lower))
+                        == "live"
+                    ):
+                        self._canonical_names[(alt_circuit, msg_lower)] = message_name
+                        self._state[(alt_circuit, message_name)] = parsed
+                        self._message_timestamps[(alt_circuit, msg_lower)] = now
+                        self._message_sources[(alt_circuit, msg_lower)] = msg_source
+                        if not is_retained:
+                            self._live_message_timestamps[(alt_circuit, msg_lower)] = (
+                                now
+                            )
+                        self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
                         canonical_alias
                         and canonical_alias != message_name
                         and alias_parsed
+                        and not (
+                            is_inactive_outdoor_retained
+                            and self._message_sources.get(
+                                (alt_circuit, canonical_alias.lower())
+                            )
+                            == "live"
+                        )
                     ):
                         self._canonical_names[
                             (alt_circuit, canonical_alias.lower())
@@ -2587,19 +2624,36 @@ class SaunierGeniaCoordinator:
             old_hydraulic = self._active_hydraulic_circuit
             if not is_retained:
                 self._active_hydraulic_circuit = circuit_key
+            is_inactive_hydraulic_retained = (
+                is_retained and circuit_key != self._active_hydraulic_circuit
+            )
             for alt_circuit in HYDRAULIC_CIRCUITS:
                 if alt_circuit != circuit_key:
-                    self._canonical_names[(alt_circuit, msg_lower)] = message_name
-                    self._state[(alt_circuit, message_name)] = parsed
-                    self._message_timestamps[(alt_circuit, msg_lower)] = now
-                    self._message_sources[(alt_circuit, msg_lower)] = msg_source
-                    if not is_retained:
-                        self._live_message_timestamps[(alt_circuit, msg_lower)] = now
-                    self._async_notify_message_listeners(alt_circuit, message_name)
+                    if not (
+                        is_inactive_hydraulic_retained
+                        and self._message_sources.get((alt_circuit, msg_lower))
+                        == "live"
+                    ):
+                        self._canonical_names[(alt_circuit, msg_lower)] = message_name
+                        self._state[(alt_circuit, message_name)] = parsed
+                        self._message_timestamps[(alt_circuit, msg_lower)] = now
+                        self._message_sources[(alt_circuit, msg_lower)] = msg_source
+                        if not is_retained:
+                            self._live_message_timestamps[(alt_circuit, msg_lower)] = (
+                                now
+                            )
+                        self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
                         canonical_alias
                         and canonical_alias != message_name
                         and alias_parsed
+                        and not (
+                            is_inactive_hydraulic_retained
+                            and self._message_sources.get(
+                                (alt_circuit, canonical_alias.lower())
+                            )
+                            == "live"
+                        )
                     ):
                         self._canonical_names[
                             (alt_circuit, canonical_alias.lower())
@@ -2631,6 +2685,7 @@ class SaunierGeniaCoordinator:
                     self._async_update_device_registry(
                         DEVICE_CLIMATE_CONTROLLER, model_only=True
                     )
+                    self._async_on_controller_circuit_changed(circuit_key)
             elif not self._live_controller_circuit_seen and not self._is_ebusd_err_msg(
                 parsed
             ):
@@ -2646,19 +2701,36 @@ class SaunierGeniaCoordinator:
                 and not self._is_ebusd_err_msg(parsed)
             ):
                 self._async_maybe_auto_enable_solar_entity(msg_lower, parsed)
+            is_inactive_ctrl_retained = (
+                is_retained and circuit_key != self._active_controller_circuit
+            )
             for alt_circuit in self._controller_state_targets:
                 if alt_circuit != circuit_key:
-                    self._canonical_names[(alt_circuit, msg_lower)] = message_name
-                    self._state[(alt_circuit, message_name)] = parsed
-                    self._message_timestamps[(alt_circuit, msg_lower)] = now
-                    self._message_sources[(alt_circuit, msg_lower)] = msg_source
-                    if not is_retained:
-                        self._live_message_timestamps[(alt_circuit, msg_lower)] = now
-                    self._async_notify_message_listeners(alt_circuit, message_name)
+                    if not (
+                        is_inactive_ctrl_retained
+                        and self._message_sources.get((alt_circuit, msg_lower))
+                        == "live"
+                    ):
+                        self._canonical_names[(alt_circuit, msg_lower)] = message_name
+                        self._state[(alt_circuit, message_name)] = parsed
+                        self._message_timestamps[(alt_circuit, msg_lower)] = now
+                        self._message_sources[(alt_circuit, msg_lower)] = msg_source
+                        if not is_retained:
+                            self._live_message_timestamps[(alt_circuit, msg_lower)] = (
+                                now
+                            )
+                        self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
                         canonical_alias
                         and canonical_alias != message_name
                         and alias_parsed
+                        and not (
+                            is_inactive_ctrl_retained
+                            and self._message_sources.get(
+                                (alt_circuit, canonical_alias.lower())
+                            )
+                            == "live"
+                        )
                     ):
                         self._canonical_names[
                             (alt_circuit, canonical_alias.lower())
@@ -2972,7 +3044,7 @@ class SaunierGeniaCoordinator:
                         not just_activated and (now_mono - last_sync) >= 30.0
                     ):
                         self._set_last_sfmode_sync_time(msg_zone, now_mono)
-                        self.hass.async_create_task(
+                        self._schedule_task(
                             self.async_request_get(CIRCUIT_BASS3, f"{z_prefix}SFMode")
                         )
                 elif (
@@ -2982,7 +3054,7 @@ class SaunierGeniaCoordinator:
                     and (now_mono - last_sync) >= 30.0
                 ):
                     self._set_last_sfmode_sync_time(msg_zone, now_mono)
-                    self.hass.async_create_task(
+                    self._schedule_task(
                         self.async_request_get(CIRCUIT_BASS3, f"{z_prefix}SFMode")
                     )
 
@@ -3052,6 +3124,19 @@ class SaunierGeniaCoordinator:
                 self._active_repair_issues.discard(issue_id)
                 self._cleared_repair_issues.add(issue_id)
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def _schedule_task(
+        self, coro: Coroutine[Any, Any, None]
+    ) -> asyncio.Task[None] | None:
+        """Schedule a task on hass and close unused coroutines in offline mocks."""
+        if not self.hass or self._unloaded:
+            coro.close()
+            return None
+        task = self.hass.async_create_task(coro)
+        if isinstance(task, asyncio.Future):
+            return task  # type: ignore[return-value]
+        coro.close()
+        return None
 
     def _schedule_background_task(
         self, coro: Coroutine[Any, Any, None], name: str
@@ -4353,7 +4438,7 @@ class SaunierGeniaCoordinator:
         @callback
         def _confirm_get(_now: datetime) -> None:
             self._pending_get_unsubs.pop(key, None)
-            self.hass.async_create_task(self.async_request_get(circuit, message))
+            self._schedule_task(self.async_request_get(circuit, message))
 
         self._pending_get_unsubs[key] = async_call_later(
             self.hass, SET_CONFIRMATION_DELAY_SECONDS, _confirm_get
@@ -4822,6 +4907,57 @@ class SaunierGeniaCoordinator:
             self._async_recalculate_thermodynamics()
 
     @callback
+    def _async_on_controller_circuit_changed(self, new_circuit: str) -> None:
+        """Re-hydrate missing controller messages when active controller circuit changes late (e.g. 700 -> b7s)."""
+        self._unsupported_bus_messages = {
+            k for k in self._unsupported_bus_messages if k[0] != CIRCUIT_BASS3
+        }
+        if self._missing_controller_registers:
+            self._missing_controller_registers.clear()
+            self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
+        if not self._initial_hydration_started or self._unloaded:
+            return
+        candidate_messages = [
+            *self._controller_profile.controller_hydration_messages(
+                self.heating_circuits
+            ),
+            *self._controller_profile.timer_hydration_messages(self.heating_circuits),
+            *(
+                (c, m)
+                for c, m in self._optional_poll_counts
+                if c == CIRCUIT_BASS3
+                and not self._is_unsupported_optional_controller_message(c, m)
+            ),
+            *(
+                (c, m)
+                for c, m in self._optional_live_poll_counts
+                if c == CIRCUIT_BASS3
+                and not self._is_unsupported_optional_controller_message(c, m)
+            ),
+        ]
+        pending_set = set(self._pending_hydration)
+        missing_ctrl = [
+            (CIRCUIT_BASS3, m)
+            for _c, m in dict.fromkeys(candidate_messages)
+            if not self.has_message(CIRCUIT_BASS3, m)
+            and (CIRCUIT_BASS3, m) not in pending_set
+        ]
+        if not missing_ctrl:
+            return
+        _LOGGER.info(
+            "Controller circuit switched to '%s'; re-hydrating %d missing messages",
+            new_circuit,
+            len(missing_ctrl),
+        )
+        if self._hydration_task is not None and not self._hydration_task.done():
+            self._pending_hydration.extend(missing_ctrl)
+        else:
+            self._hydration_task = self._schedule_background_task(
+                self._async_run_hydration_queue(missing_ctrl),
+                name=f"{self.entry.domain}_controller_late_hydration",
+            )
+
+    @callback
     def _async_on_hydraulic_circuit_changed(self, new_circuit: str) -> None:
         """Re-hydrate missing hydraulic registers when active circuit switches (e.g. vwzio -> vwz)."""
         if self._unloaded:
@@ -5072,6 +5208,13 @@ class SaunierGeniaCoordinator:
                 if (
                     circuit in OUTDOOR_CIRCUITS
                     and not self._is_hmu_message_supported_for_sw(message)
+                ):
+                    continue
+                if (
+                    self._unsupported_msg_key(circuit, message)
+                    in self._unsupported_bus_messages
+                    or self._unsupported_msg_key(self.resolve_circuit(circuit), message)
+                    in self._unsupported_bus_messages
                 ):
                     continue
                 await self.async_request_get(circuit, message)
@@ -5588,8 +5731,11 @@ class SaunierGeniaCoordinator:
                         queue.append(item)
                 continue
             circuit, message = queue.pop(0)
-            if self._unsupported_msg_key(circuit, message) in (
-                self._unsupported_bus_messages
+            if (
+                self._unsupported_msg_key(circuit, message)
+                in self._unsupported_bus_messages
+                or self._unsupported_msg_key(self.resolve_circuit(circuit), message)
+                in self._unsupported_bus_messages
             ):
                 continue
             await self.async_request_get(circuit, message)
@@ -5745,6 +5891,9 @@ class SaunierGeniaCoordinator:
         has_ctrl_csv = any("15." in d["csv"] for d in loaded_csv_devices)
         has_outdoor_csv = any("08." in d["csv"] for d in loaded_csv_devices)
         has_vwzio_csv = any("76." in d["csv"] for d in loaded_csv_devices)
+        has_vr70_csv = any(
+            "52." in d["csv"] or "vr_70" in d["csv"].lower() for d in loaded_csv_devices
+        )
         has_vr71_csv = any(
             "26." in d["csv"] or "vr_71" in d["csv"].lower() for d in loaded_csv_devices
         )
@@ -5757,11 +5906,13 @@ class SaunierGeniaCoordinator:
                 for d in missing_csv_devices
             )
         )
+        check_vr70 = self.has_vr70 and has_vr70_csv
         check_vr71 = self.has_vr71 and (has_vr71_csv or missing_vr71_csv)
         if (
             not has_ctrl_csv
             and not has_outdoor_csv
             and not has_vwzio_csv
+            and not check_vr70
             and not check_vr71
         ):
             return
@@ -5807,6 +5958,44 @@ class SaunierGeniaCoordinator:
                     )
                 elif vr71_resp is not None and not vr71_resp.startswith("ERR:"):
                     self._missing_controller_registers.discard("vr_71_sensordata1")
+
+        if check_vr70 or (check_vr71 and has_vr71_csv):
+            mc_defs, _missing_mc = await _tcp_find_defs("Mc1Operation", write_only=True)
+            target_vr_circuits: set[str] = set()
+            if check_vr70:
+                target_vr_circuits.add(CIRCUIT_VR70)
+            if check_vr71 and has_vr71_csv:
+                target_vr_circuits.add(CIRCUIT_VR71)
+            vr_mc_defs = [
+                line.lower()
+                for line in mc_defs
+                if len(parts := line.split(",", 3)) >= 4
+                and parts[1].strip().lower() in target_vr_circuits
+                and parts[2].strip().lower() == "mc1operation"
+            ]
+            if vr_mc_defs:
+                has_inverted_mc = any(
+                    ",status," in line
+                    and ",pump," in line
+                    and line.index(",status,") < line.index(",pump,")
+                    for line in vr_mc_defs
+                )
+                has_fixed_mc = any(
+                    ",pump," in line
+                    and ",status," in line
+                    and line.index(",pump,") < line.index(",status,")
+                    for line in vr_mc_defs
+                )
+                if has_inverted_mc:
+                    vr71_ok = False
+                    self._missing_controller_registers.add("vr7x_mc1operation_order")
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                    )
+                elif has_fixed_mc:
+                    self._missing_controller_registers.discard(
+                        "vr7x_mc1operation_order"
+                    )
 
         if has_ctrl_csv:
             if not self._controller_profile.is_vrc700:
@@ -5900,7 +6089,11 @@ class SaunierGeniaCoordinator:
                     self._async_set_repair_issue(
                         ISSUE_OUTDATED_CONTROLLER_CSV, active=False
                     )
-        elif check_vr71 and vr71_ok and not self._missing_controller_registers:
+        elif (
+            (check_vr70 or check_vr71)
+            and vr71_ok
+            and not self._missing_controller_registers
+        ):
             self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
 
         # 2. Outdoor (08.hmux0 / 08.hmu*) CSVs — verify RunDataSuperheatTarget is
@@ -6248,6 +6441,16 @@ class SaunierGeniaCoordinator:
             clean = re.sub(
                 r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b",
                 "**REDACTED_MAC**",
+                clean,
+            )
+            clean = re.sub(
+                r"\b\d{2};\d{2};\d{2};\d{8,12};\d{3,6};\d{5,8};[A-Za-z0-9]{1,4}\b",
+                "**REDACTED_SERIAL**",
+                clean,
+            )
+            clean = re.sub(
+                r"\b(?=[0-9A-Za-z]{20,32}\b)(?=.*\d)[0-9A-Za-z]{20,32}\b",
+                "**REDACTED_SERIAL**",
                 clean,
             )
             clean = re.sub(r"\b\d{16,28}\b", "**REDACTED_SERIAL**", clean)
@@ -7057,6 +7260,24 @@ class SaunierGeniaCoordinator:
 
         sd, sm, sy = (int(p) for p in target_start_date.split(";"))
         ed, em, ey = (int(p) for p in target_end_date.split(";"))
+        if target_end_date != HOLIDAY_INDEFINITE_END_DATE:
+            end_d = date(2000 + ey, em, ed)
+            if not profile.has_holiday_time_registers:
+                if end_d < now.date():
+                    raise HomeAssistantError(
+                        f"Holiday end date ({ed:02d}.{em:02d}.{2000 + ey:04d}) is in the past. "
+                        "Select today or a future end date."
+                    )
+            else:
+                eh, emin, esec = (int(p) for p in target_end_time.split(";"))
+                end_dt_local = datetime(
+                    2000 + ey, em, ed, eh, emin, esec, tzinfo=now.tzinfo
+                )
+                if end_dt_local <= now:
+                    raise HomeAssistantError(
+                        f"Holiday end date/time ({ed:02d}.{em:02d}.{2000 + ey:04d} {eh:02d}:{emin:02d}) "
+                        "is in the past. Select a future end date/time."
+                    )
         wire_start_date = profile.format_holiday_date_payload(sd, sm, 2000 + sy)
         wire_end_date = profile.format_holiday_date_payload(ed, em, 2000 + ey)
 
@@ -7071,7 +7292,8 @@ class SaunierGeniaCoordinator:
             else f"{wire_end_date} {target_end_time}",
         )
 
-        # Ensure any active synthetic cooling quick veto across configured zones is restored before Holiday takes over
+        # Ensure any active heating or synthetic cooling quick veto across configured zones
+        # is cleanly cancelled before Holiday takes over so timers cannot fire mid-holiday.
         active_zones = getattr(self, "heating_circuits", 1)
         for z in range(1, active_zones + 1):
             is_cv = (
@@ -7084,6 +7306,28 @@ class SaunierGeniaCoordinator:
                     await self.async_cancel_cooling_quick_veto(restore=True)
                 else:
                     await self.async_cancel_cooling_quick_veto(restore=True, zone=z)
+                await asyncio.sleep(0.4)
+            z_sf = (
+                (self.get_str(CIRCUIT_BASS3, f"Z{z}SFMode", "value") or "")
+                .strip()
+                .lower()
+                if hasattr(self, "get_str")
+                else ""
+            )
+            if (
+                (
+                    hasattr(self, "is_heating_veto_tracked")
+                    and self.is_heating_veto_tracked(z)
+                )
+                or (
+                    hasattr(self, "is_pending_heating_veto_restore")
+                    and self.is_pending_heating_veto_restore(z)
+                )
+                or z_sf == "veto"
+            ):
+                await self._async_execute_cancel_zone_quick_veto(
+                    z, restore_opmode=False
+                )
                 await asyncio.sleep(0.4)
 
         # Step 1: Set setback temperature (EXP float)
@@ -8352,6 +8596,7 @@ class SaunierGeniaCoordinator:
             )
             .strip()
             .lower(),
+            latched_cooling_season=self._vrc700_cooling_season_latched,
         )
 
     def get_zone_quick_veto_remaining_minutes(self, zone: int = 1) -> int | None:
@@ -8890,9 +9135,7 @@ class SaunierGeniaCoordinator:
         @callback
         def _async_refresh_cooling_desired(_now: datetime) -> None:
             self._set_cv_get_unsub(zone, None)
-            self.hass.async_create_task(
-                self.async_request_get(CIRCUIT_BASS3, desired_msg)
-            )
+            self._schedule_task(self.async_request_get(CIRCUIT_BASS3, desired_msg))
 
         self._set_cv_get_unsub(
             zone,
@@ -9827,9 +10070,20 @@ class SaunierGeniaCoordinator:
 
         hint_upper = f"{detected_id} {payload_hint}".upper()
         clean_id_upper = detected_id.strip().upper()
+        # A real eBUS scan device ID is a short token (<= 10 chars, e.g. BASS3, 70000, B7S00).
+        # Never treat a 28-char serial number or serial-only payload_hint as a scan ID.
+        if len(clean_id_upper) > 10 or ";" in clean_id_upper:
+            clean_id_upper = ""
+        is_serial_only_update = (
+            not clean_id_upper
+            and not detected_sw
+            and not detected_hw
+            and bool(detected_serial)
+        )
 
         # Detect active controller circuit from address 15 scan without ever mutating
         # the configured ControllerProfile live (cross-family mismatch raises a Repair).
+        controller_circuit_changed = False
         if addr_lower == "15":
             # Never act on stale retained scan.15 topics: wait for live MQTT or TCP scan
             # before creating mismatch Repairs or updating controller SW/HW/serial.
@@ -9841,26 +10095,31 @@ class SaunierGeniaCoordinator:
                 return
 
             detected_ctrl_token = clean_id_upper
-            if not detected_ctrl_token:
-                for candidate_tok in (
-                    "70000",
-                    "B7S00",
-                    "CTLV3",
-                    "CTLV2",
-                    "CTLS3",
-                    "CTLS2",
-                    "BASV3",
-                    "BASV2",
-                    "BASS3",
-                    "BASS2",
-                    "72000",
+            if (
+                not detected_ctrl_token
+                and not is_serial_only_update
+                and ";" in payload_hint
+            ):
+                # Extract structured ID from MF;ID;SW;HW scan strings only (never substring-search serials)
+                semi_tokens = [
+                    t.strip().upper() for t in payload_hint.split(";") if t.strip()
+                ]
+                if len(semi_tokens) >= 2 and semi_tokens[0] in (
+                    "VAILLANT",
+                    "SAUNIER DUVAL",
+                    "SAUNIERDUVAL",
+                    "SD",
                 ):
-                    if candidate_tok in hint_upper:
-                        detected_ctrl_token = candidate_tok
-                        break
+                    cand = semi_tokens[1]
+                    if len(cand) <= 10:
+                        detected_ctrl_token = cand
+                        clean_id_upper = cand
 
-            family_match = self._controller_profile.matches_scan_id(detected_ctrl_token)
-            controller_circuit_changed = False
+            family_match = (
+                self._controller_profile.matches_scan_id(detected_ctrl_token)
+                if detected_ctrl_token
+                else None
+            )
             if family_match is False:
                 _LOGGER.warning(
                     "Detected controller '%s' on eBUS address 15, which does not match configured controller family '%s'. Use Reconfigure to switch controller family.",
@@ -9878,7 +10137,7 @@ class SaunierGeniaCoordinator:
                 # Do not contaminate the configured controller's Device Registry with
                 # SW/HW/serial metadata from a different controller family.
                 return
-            else:
+            elif detected_ctrl_token:
                 if family_match is True:
                     self._async_set_repair_issue(
                         ISSUE_CONTROLLER_FAMILY_MISMATCH, active=False
@@ -9897,16 +10156,17 @@ class SaunierGeniaCoordinator:
                     )
                     matched_ctrl: tuple[str, str] | None = None
                     for token, target_circuit, label in controller_matches:
-                        if token in hint_upper:
+                        if detected_ctrl_token.startswith(token):
                             matched_ctrl = (target_circuit, label)
                             break
-                    if matched_ctrl is None and clean_id_upper == "720":
+                    if matched_ctrl is None and detected_ctrl_token == "720":
                         matched_ctrl = (
                             CIRCUIT_720,
                             "Vaillant sensoCOMFORT VRC 720 (720)",
                         )
                     if matched_ctrl is not None:
                         target_circuit, label = matched_ctrl
+                        self._live_controller_circuit_seen = True
                         if self._active_controller_circuit != target_circuit:
                             _LOGGER.info(
                                 "Detected %s on eBUS address 15; setting controller circuit to %s",
@@ -9914,8 +10174,8 @@ class SaunierGeniaCoordinator:
                                 target_circuit,
                             )
                             self._active_controller_circuit = target_circuit
-                            self._live_controller_circuit_seen = True
                             controller_circuit_changed = True
+                            self._async_on_controller_circuit_changed(target_circuit)
                 else:
                     vrc700_matches: tuple[tuple[str, str, str], ...] = (
                         ("B7S", CIRCUIT_B7S, "Saunier Duval MiPro R (B7S00)"),
@@ -9927,9 +10187,7 @@ class SaunierGeniaCoordinator:
                     )
                     matched_vrc700: tuple[str, str] | None = None
                     for token, target_circuit, label in vrc700_matches:
-                        if (
-                            clean_id_upper and clean_id_upper.startswith(token)
-                        ) or token in hint_upper:
+                        if detected_ctrl_token.startswith(token):
                             matched_vrc700 = (target_circuit, label)
                             break
                     if matched_vrc700 is not None:
@@ -9943,11 +10201,10 @@ class SaunierGeniaCoordinator:
                             )
                             self._active_controller_circuit = target_circuit
                             controller_circuit_changed = True
-        else:
-            controller_circuit_changed = False
+                            self._async_on_controller_circuit_changed(target_circuit)
 
         # Detect active outdoor unit circuit from address 08 scan
-        if addr_lower == "08":
+        if addr_lower == "08" and not is_serial_only_update:
             if (
                 ("HMU00" in hint_upper or "HMU" in hint_upper)
                 and "HMUX" not in hint_upper
@@ -9968,7 +10225,7 @@ class SaunierGeniaCoordinator:
                 self._async_on_outdoor_circuit_changed(CIRCUIT_HMUX0)
 
         # Detect active hydraulic interface circuit from address 76 scan (VWZIO vs VWZ00/VWZ)
-        if addr_lower == "76":
+        if addr_lower == "76" and not is_serial_only_update:
             if (
                 "VWZIO" in hint_upper
                 and self._active_hydraulic_circuit != CIRCUIT_VWZIO
@@ -10115,13 +10372,61 @@ class SaunierGeniaCoordinator:
             if self._is_valid_serial_candidate(clean_val, exact_len=28):
                 detected_serial = clean_val
 
+        is_id_subtopic = len(parts) >= 2 and parts[1].lower() in (
+            "id",
+            "identification",
+        )
+        # An `id` / `identification` subtopic can carry either a 28-char serial
+        # (e.g. Scan.15/Id = "21;24;10;0020123456;1234;567890;N1" or JSON serial fields)
+        # OR a short device ID token (<= 10 alphanumeric chars, e.g. scan.08/id = "hmu00").
+        # Never interpret a serial payload as a device ID or controller family hint.
+        is_serial_only_payload = is_id_subtopic and (
+            bool(detected_serial)
+            or ";" in val_str
+            or len(val_str) > 10
+            or not val_str.isalnum()
+            or any(
+                k in parsed
+                for k in (
+                    "prefix",
+                    "year",
+                    "week",
+                    "product",
+                    "supplier",
+                    "counter",
+                    "suffix",
+                    "serial",
+                    "serial_number",
+                    "serialnumber",
+                )
+            )
+        )
+        raw_scan_id = ""
+        if not is_serial_only_payload:
+            cand_id = str(parsed.get("id") or parsed.get("ID") or "").strip()
+            if cand_id and len(cand_id) <= 10 and ";" not in cand_id:
+                raw_scan_id = cand_id
+            elif (
+                is_id_subtopic and val_str and len(val_str) <= 10 and val_str.isalnum()
+            ):
+                raw_scan_id = val_str
+            elif ";" in val_str:
+                tokens_id = [t.strip() for t in val_str.split(";") if t.strip()]
+                if (
+                    len(tokens_id) >= 4
+                    and tokens_id[0].lower()
+                    in ("vaillant", "saunier duval", "saunierduval", "sd")
+                    and len(tokens_id[1]) <= 10
+                ):
+                    raw_scan_id = tokens_id[1]
+
         self._async_apply_scan_device_info(
             addr,
-            detected_id=str(parsed.get("id") or parsed.get("ID") or "").strip(),
-            detected_sw=detected_sw,
-            detected_hw=detected_hw,
+            detected_id=raw_scan_id,
+            detected_sw=None if is_serial_only_payload else detected_sw,
+            detected_hw=None if is_serial_only_payload else detected_hw,
             detected_serial=detected_serial,
-            payload_hint=val_str,
+            payload_hint="" if is_serial_only_payload else val_str,
             is_retained=is_retained,
         )
 
