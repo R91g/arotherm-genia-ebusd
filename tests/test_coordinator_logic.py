@@ -3610,7 +3610,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertEqual(state_data["total_scanned"], 2)
 
     def test_ebusd_tcp_polling_ignores_known_no_csv_needed_devices(self) -> None:
-        """VR_91, VR_92, and virtual SOL00 (ec) do not trigger missing_csv_devices alerts but stay visible in attributes."""
+        """VR_91, VR_92, and ec:SOL00 do not trigger missing_csv_devices alerts but stay visible in no_csv_needed_devices."""
         from custom_components.arotherm_genia_ebusd.const import CONF_ENABLE_EBUSD_TCP
 
         entry = MagicMock()
@@ -3650,6 +3650,31 @@ class TestCoordinatorLogic(unittest.TestCase):
             ],
         )
         self.assertEqual(state_data["total_scanned"], 4)
+
+        # If a user manually loads ec.sol.sc.csv, ec:SOL00 moves to loaded_devices automatically
+        sample_lines_loaded = [
+            b"version: ebusd 26.1.26.1\n",
+            b'address 08: slave #11, scanned "MF=Vaillant;ID=HMU00;SW=0905;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
+            b'address 75: slave #4, scanned "MF=Vaillant;ID=VR_92;SW=0709;HW=3904"\n',
+            b'address ec: slave, scanned "MF=Vaillant;ID=SOL00;SW=0514;HW=1104", loaded "vaillant/ec.sol.sc.csv"\n',
+            b"\n",
+        ]
+        mock_reader_loaded = AsyncMock()
+        mock_reader_loaded.readline = AsyncMock(side_effect=sample_lines_loaded)
+        with patch(
+            "asyncio.open_connection", return_value=(mock_reader_loaded, mock_writer)
+        ):
+            asyncio.run(coord._async_fetch_ebusd_tcp_info())
+        state_loaded = coord._state.get((CIRCUIT_GLOBAL, "missing_csv_devices"))
+        assert state_loaded is not None
+        self.assertEqual(state_loaded["value"], "OK")
+        self.assertIn(
+            "ec: SOL00 (vaillant/ec.sol.sc.csv)", state_loaded["loaded_devices"]
+        )
+        self.assertEqual(
+            state_loaded["no_csv_needed_devices"],
+            ["VR_92 (addr: 75, SW: 0709, HW: 3904)"],
+        )
 
     def test_ebusd_tcp_reload_and_scan_commands(self) -> None:
         """Verify reload and scan TCP commands send exact payloads and refresh info."""

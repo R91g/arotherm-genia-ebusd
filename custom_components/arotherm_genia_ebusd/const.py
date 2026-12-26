@@ -431,10 +431,13 @@ SCAN_ADDRESS_TO_DEVICE_KEY: dict[str, str] = {
     "f6": DEVICE_WIRELESS_THERMOSTAT,
 }
 
-# Known eBUS slave devices that intentionally do not need a dedicated CSV file:
-# - VR_91 / VR_92: remote room units whose telemetry is relayed through the main
-#   controller's Z1..Z3 registers (15.*.csv).
-# - SOL00 on address `ec`: virtual solar sub-device embedded inside the VRC 720.
+# Known eBUS slave devices that do not need a dedicated CSV for this integration:
+# - VR_91 / VR_92: remote room units (no upstream CSV in ebusd-configuration)
+#   whose telemetry is relayed through the main controller's Z1..Z3 registers (15.*.csv).
+# - ec:SOL00: although upstream ebusd-configuration ships `ec.sol.sc.csv` (for VR 68),
+#   this integration reads all solar telemetry via the main controller's `Solar*`
+#   registers (15.*.csv) and does not use the `sc` circuit (VRC 720 also announces a
+#   virtual `ec:SOL00` sub-device with matching controller SW/HW).
 EBUSD_NO_CSV_NEEDED_DEVICE_IDS: frozenset[str] = frozenset({"VR_91", "VR_92"})
 EBUSD_NO_CSV_NEEDED_ADDR_IDS: frozenset[tuple[str, str]] = frozenset({("ec", "SOL00")})
 
