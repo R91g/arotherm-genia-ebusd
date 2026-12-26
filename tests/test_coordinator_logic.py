@@ -3606,7 +3606,50 @@ class TestCoordinatorLogic(unittest.TestCase):
             state_data["loaded_devices"],
             ["08: HMUX0 (vaillant/08.hmux0.csv)", "76: VWZIO (vaillant/76.vwzio.csv)"],
         )
+        self.assertEqual(state_data["no_csv_needed_devices"], [])
         self.assertEqual(state_data["total_scanned"], 2)
+
+    def test_ebusd_tcp_polling_ignores_known_no_csv_needed_devices(self) -> None:
+        """VR_91, VR_92, and virtual SOL00 (ec) do not trigger missing_csv_devices alerts but stay visible in attributes."""
+        from custom_components.arotherm_genia_ebusd.const import CONF_ENABLE_EBUSD_TCP
+
+        entry = MagicMock()
+        entry.data = {"mqtt_prefix": "ebusd"}
+        entry.options = {CONF_ENABLE_EBUSD_TCP: True}
+        coord = SaunierGeniaCoordinator(MagicMock(), entry)
+
+        sample_lines = [
+            b"version: ebusd 26.1.26.1\n",
+            b'address 08: slave #11, scanned "MF=Vaillant;ID=HMU00;SW=0905;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
+            b'address 15: slave #2, scanned "MF=Vaillant;ID=CTLV2;SW=0514;HW=1104", loaded "vaillant/15.ctlv2.csv"\n',
+            b'address 75: slave #4, scanned "MF=Vaillant;ID=VR_92;SW=0709;HW=3904"\n',
+            b'address ec: slave, scanned "MF=Vaillant;ID=SOL00;SW=0514;HW=1104"\n',
+            b"\n",
+        ]
+
+        mock_reader = AsyncMock()
+        mock_reader.readline = AsyncMock(side_effect=sample_lines)
+        mock_writer = MagicMock()
+        mock_writer.drain = AsyncMock()
+        mock_writer.wait_closed = AsyncMock()
+
+        with patch("asyncio.open_connection", return_value=(mock_reader, mock_writer)):
+            asyncio.run(coord._async_fetch_ebusd_tcp_info())
+
+        state_data = coord._state.get((CIRCUIT_GLOBAL, "missing_csv_devices"))
+        self.assertIsNotNone(state_data)
+        assert state_data is not None
+        self.assertEqual(state_data["value"], "OK")
+        self.assertEqual(state_data["missing_count"], 0)
+        self.assertEqual(state_data["missing_devices"], [])
+        self.assertEqual(
+            state_data["no_csv_needed_devices"],
+            [
+                "VR_92 (addr: 75, SW: 0709, HW: 3904)",
+                "SOL00 (addr: ec, SW: 0514, HW: 1104)",
+            ],
+        )
+        self.assertEqual(state_data["total_scanned"], 4)
 
     def test_ebusd_tcp_reload_and_scan_commands(self) -> None:
         """Verify reload and scan TCP commands send exact payloads and refresh info."""

@@ -111,6 +111,8 @@ from .const import (
     EBUS_RX_STALL_THRESHOLD_SECONDS,
     EBUS_TX_R1_STALL_THRESHOLD_SECONDS,
     EBUS_TX_WRITE_ERROR_HOLD_SECONDS,
+    EBUSD_NO_CSV_NEEDED_ADDR_IDS,
+    EBUSD_NO_CSV_NEEDED_DEVICE_IDS,
     EBUSD_TRAFFIC_TIMEOUT_SECONDS,
     ELECTRIC_POWER_UNAVAILABLE_TIMEOUT_SECONDS,
     ESSENTIAL_HYDRATION_MESSAGES,
@@ -6212,6 +6214,7 @@ class SaunierGeniaCoordinator:
         lines: list[str] = []
         loaded_csv_devices: list[dict[str, str]] = []
         missing_csv_devices: list[dict[str, str]] = []
+        no_csv_needed_devices: list[dict[str, str]] = []
         scanned_addrs: list[str] = []
         total_scanned = 0
 
@@ -6327,14 +6330,21 @@ class SaunierGeniaCoordinator:
                             }
                         )
                     else:
-                        missing_csv_devices.append(
-                            {
-                                "address": addr,
-                                "id": dev_id,
-                                "sw": sw_ver,
-                                "hw": hw_ver,
-                            }
-                        )
+                        dev_entry = {
+                            "address": addr,
+                            "id": dev_id,
+                            "sw": sw_ver,
+                            "hw": hw_ver,
+                        }
+                        dev_id_upper = dev_id.strip().upper()
+                        if (
+                            dev_id_upper in EBUSD_NO_CSV_NEEDED_DEVICE_IDS
+                            or (addr_lower, dev_id_upper)
+                            in EBUSD_NO_CSV_NEEDED_ADDR_IDS
+                        ):
+                            no_csv_needed_devices.append(dev_entry)
+                        else:
+                            missing_csv_devices.append(dev_entry)
 
             await self._async_verify_csvs_via_tcp(
                 reader,
@@ -6373,6 +6383,10 @@ class SaunierGeniaCoordinator:
             "missing_devices": [
                 f"{d['id']} (addr: {d['address']}, SW: {d['sw']}, HW: {d['hw']})"
                 for d in missing_csv_devices
+            ],
+            "no_csv_needed_devices": [
+                f"{d['id']} (addr: {d['address']}, SW: {d['sw']}, HW: {d['hw']})"
+                for d in no_csv_needed_devices
             ],
             "loaded_devices": [
                 f"{d['address']}: {d['id']} ({d['csv']})" for d in loaded_csv_devices
