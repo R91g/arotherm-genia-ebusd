@@ -654,6 +654,9 @@ class SaunierGeniaCoordinator:
         # Active outdoor unit circuit name ('hmux0' or 'hmu')
         self._active_outdoor_circuit: str = CIRCUIT_HMUX0
 
+        # Direct (non-mirrored) controller messages observed per physical circuit
+        self._direct_controller_messages: dict[str, set[str]] = {}
+
         # Active hydraulic interface circuit name ('vwzio', 'vwz', or 'vwz00')
         self._active_hydraulic_circuit: str = CIRCUIT_VWZIO
 
@@ -2677,6 +2680,10 @@ class SaunierGeniaCoordinator:
 
         # Dynamic aliasing for climate controller circuits (profile-isolated)
         if circuit_key in self.controller_circuits:
+            if not self._is_ebusd_err_msg(parsed):
+                self._direct_controller_messages.setdefault(circuit_key, set()).add(
+                    msg_lower
+                )
             if not is_retained:
                 self._live_controller_circuit_seen = True
                 prev_ctrl_circuit = self._active_controller_circuit
@@ -2695,6 +2702,7 @@ class SaunierGeniaCoordinator:
                     self._async_update_device_registry(
                         DEVICE_CLIMATE_CONTROLLER, model_only=True
                     )
+                    self._async_on_controller_circuit_changed(circuit_key)
             if (
                 not is_retained
                 and msg_lower in PASSIVE_AUTO_ENABLE_UID_SUFFIXES
@@ -2706,11 +2714,11 @@ class SaunierGeniaCoordinator:
             )
             for alt_circuit in self._controller_state_targets:
                 if alt_circuit != circuit_key:
-                    if not (
-                        is_inactive_ctrl_retained
-                        and self._message_sources.get((alt_circuit, msg_lower))
-                        == "live"
-                    ):
+                    skip_primary_mirror = is_inactive_ctrl_retained and (
+                        self._live_controller_circuit_seen
+                        or self._message_sources.get((alt_circuit, msg_lower)) == "live"
+                    )
+                    if not skip_primary_mirror:
                         self._canonical_names[(alt_circuit, msg_lower)] = message_name
                         self._state[(alt_circuit, message_name)] = parsed
                         self._message_timestamps[(alt_circuit, msg_lower)] = now
@@ -2726,10 +2734,13 @@ class SaunierGeniaCoordinator:
                         and alias_parsed
                         and not (
                             is_inactive_ctrl_retained
-                            and self._message_sources.get(
-                                (alt_circuit, canonical_alias.lower())
+                            and (
+                                self._live_controller_circuit_seen
+                                or self._message_sources.get(
+                                    (alt_circuit, canonical_alias.lower())
+                                )
+                                == "live"
                             )
-                            == "live"
                         )
                     ):
                         self._canonical_names[
@@ -4908,13 +4919,42 @@ class SaunierGeniaCoordinator:
 
     @callback
     def _async_on_controller_circuit_changed(self, new_circuit: str) -> None:
-        """Re-hydrate missing controller messages when active controller circuit changes late (e.g. 700 -> b7s)."""
+        """Purge stale retained state from old circuits and re-hydrate when controller circuit switches (e.g. 700 -> b7s)."""
         self._unsupported_bus_messages = {
             k for k in self._unsupported_bus_messages if k[0] != CIRCUIT_BASS3
         }
         if self._missing_controller_registers:
             self._missing_controller_registers.clear()
             self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
+
+        # Purge mirrored entries sourced only from retained frames of a previous controller
+        # circuit (e.g. stale retained 700/* received before b7s/* during 700 -> b7s migration)
+        # so initial or late hydration fetches authoritative values from new_circuit.
+        new_circuit_lower = new_circuit.lower()
+        new_circuit_msgs = set(
+            self._direct_controller_messages.get(new_circuit_lower, ())
+        )
+        for (
+            src_low,
+            dst_name,
+        ) in self._controller_profile.scoped_message_aliases.items():
+            if src_low in new_circuit_msgs:
+                new_circuit_msgs.add(dst_name.lower())
+
+        for target_circuit in self._controller_state_targets:
+            stale_keys = [
+                (c, m)
+                for (c, m) in self._state
+                if c == target_circuit
+                and self._message_sources.get((target_circuit, m.lower())) == "retained"
+                and m.lower() not in new_circuit_msgs
+            ]
+            for stale_c, stale_m in stale_keys:
+                self._state.pop((stale_c, stale_m), None)
+                self._canonical_names.pop((stale_c, stale_m.lower()), None)
+                self._message_timestamps.pop((stale_c, stale_m.lower()), None)
+                self._message_sources.pop((stale_c, stale_m.lower()), None)
+
         if not self._initial_hydration_started or self._unloaded:
             return
         candidate_messages = [
@@ -8558,8 +8598,27 @@ class SaunierGeniaCoordinator:
         await self._async_clear_store(self._get_hv_store(zone), store_label)
         self._notify_zone_veto_remaining(zone)
 
+    def is_heating_quick_veto_active(self, zone: int = 1) -> bool:
+        """Return True if a heating quick veto is active on bus state or coordinator."""
+        z_prefix = f"Z{zone}"
+        sf_mode = (
+            self.get_str(CIRCUIT_BASS3, f"{z_prefix}SFMode", "value") or ""
+        ).lower()
+        z_status = (
+            self.get_str(CIRCUIT_BASS3, f"{z_prefix}Status", "value") or ""
+        ).lower()
+        return (
+            sf_mode == "veto"
+            or z_status == "veto"
+            or self.is_heating_veto_tracked(zone)
+        )
+
     def is_cooling_active(self, zone: int = 1) -> bool:
         """Return True if cooling mode for the specified zone (1..3) is currently active."""
+        if self.is_cooling_quick_veto_active(zone):
+            return True
+        if self.is_heating_quick_veto_active(zone):
+            return False
         z_prefix = f"Z{zone}"
         profile = self.controller_profile
         return profile.is_cooling_active(

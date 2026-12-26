@@ -3078,6 +3078,9 @@ class TestCoordinatorLogic(unittest.TestCase):
         asyncio.run(coord.async_set_quick_veto(temperature=21.0, duration=20.0))
         self.assertIn((CIRCUIT_BASS3, "Z1QuickVetoDuration", 12.0), writes)
 
+        # Cancel active heating veto from step 5 before switching to cooling scenario
+        asyncio.run(registered_services[SERVICE_CANCEL_QUICK_VETO](call))
+
         # 6. Cooling Quick Veto: in cooling AUTO, outside slot (desired=99) -> takes manual temp (23.5), sets day
         writes.clear()
         coord._state[(CIRCUIT_BASS3.lower(), "z1opmodecooling")] = {"value": "auto"}

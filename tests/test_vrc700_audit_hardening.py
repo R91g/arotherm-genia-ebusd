@@ -59,6 +59,7 @@ from custom_components.arotherm_genia_ebusd.const import (
     MIXER_MODULE_VR70,
     MIXER_MODULE_VR71,
     PRESET_AWAY,
+    SERVICE_QUICK_VETO,
     SERVICE_SET_WEEKLY_TIMER,
     SERVICE_WRITE_TIME_PROGRAM,
 )
@@ -909,6 +910,167 @@ class TestVrc700AuditHardening(unittest.IsolatedAsyncioTestCase):
             label = data["selector"]["controller_family_saunier"]["options"]["vrc700"]
             self.assertIn("B7S00", label, f"Missing B7S00 in {rel}")
             self.assertIn("MiPro R", label, f"Missing MiPro R in {rel}")
+
+    async def test_quick_veto_service_routes_by_active_veto_in_coordinator(
+        self,
+    ) -> None:
+        """quick_veto service routes by active cooling/heating veto even after restart with latch=False."""
+        hass = MagicMock()
+        registered: dict[str, Any] = {}
+        hass.services.has_service = MagicMock(return_value=False)
+        hass.services.async_register = MagicMock(
+            side_effect=lambda _d, name, handler, **_kw: registered.__setitem__(
+                name, handler
+            )
+        )
+        entry = _make_entry(
+            entry_id="qv_route_700",
+            family=CONTROLLER_FAMILY_VRC700,
+            zones=2,
+            mixer=MIXER_MODULE_VR70,
+        )
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._last_telemetry_time = 1000000000.0
+        hass.data = {DOMAIN: {entry.entry_id: coord}}
+        _async_register_services(hass)
+
+        # Summer restart scenario: Z1/Z2 in auto/auto, ManualCooling=0, SystemOperatingState=standby,
+        # _vrc700_cooling_season_latched=False, but restored cooling quick veto is active.
+        _push_mqtt(coord, "ebusd/700/Z1OpMode", {"value": "auto"})
+        _push_mqtt(coord, "ebusd/700/Z1OpModeCooling", {"value": "auto"})
+        _push_mqtt(coord, "ebusd/700/Z2OpMode", {"value": "auto"})
+        _push_mqtt(coord, "ebusd/700/Z2OpModeCooling", {"value": "auto"})
+        _push_mqtt(coord, "ebusd/700/ManualCooling", {"value": 0})
+        _push_mqtt(coord, "ebusd/700/SystemOperatingState", {"value": "standby"})
+        self.assertFalse(coord._vrc700_cooling_season_latched)
+
+        coord.async_set_cooling_quick_veto = AsyncMock()
+        coord.async_set_quick_veto = AsyncMock()
+        coord.async_set_zone_quick_veto = AsyncMock()
+
+        # 1. Active cooling veto on Zone 1 -> service routes to cooling veto (NOT heating veto)
+        coord._cooling_veto_end_time = dt_util.utcnow() + timedelta(minutes=30)
+        self.assertTrue(coord.is_cooling_active(1))
+        await registered[SERVICE_QUICK_VETO](
+            MagicMock(
+                data={
+                    "zone": 1,
+                    "temperature": 21.0,
+                    "duration": 2.0,
+                    "entry_id": entry.entry_id,
+                }
+            )
+        )
+        coord.async_set_cooling_quick_veto.assert_awaited_once_with(
+            temperature=21.0, duration=2.0
+        )
+        coord.async_set_quick_veto.assert_not_awaited()
+        coord._cooling_veto_end_time = None
+
+        # 2. Active cooling veto on Zone 2 -> service routes to Zone 2 cooling veto
+        coord.async_set_cooling_quick_veto.reset_mock()
+        coord._z_cooling_veto_end_time[2] = dt_util.utcnow() + timedelta(minutes=30)
+        self.assertTrue(coord.is_cooling_active(2))
+        await registered[SERVICE_QUICK_VETO](
+            MagicMock(
+                data={
+                    "zone": 2,
+                    "temperature": 20.5,
+                    "duration": 1.5,
+                    "entry_id": entry.entry_id,
+                }
+            )
+        )
+        coord.async_set_cooling_quick_veto.assert_awaited_once_with(
+            temperature=20.5, duration=1.5, zone=2
+        )
+        coord.async_set_zone_quick_veto.assert_not_awaited()
+        coord._z_cooling_veto_end_time.pop(2, None)
+
+        # 3. Symmetric: latched summer COOL + active heating veto on Zone 1 -> routes to heating veto
+        coord.async_set_cooling_quick_veto.reset_mock()
+        _push_mqtt(coord, "ebusd/700/SystemOperatingState", {"value": "cooling"})
+        _push_mqtt(coord, "ebusd/700/SystemOperatingState", {"value": "standby"})
+        self.assertTrue(coord._vrc700_cooling_season_latched)
+        self.assertTrue(coord.is_cooling_active(1))
+
+        _push_mqtt(coord, "ebusd/700/Z1SFMode", {"value": "veto"})
+        self.assertFalse(coord.is_cooling_active(1))
+        await registered[SERVICE_QUICK_VETO](
+            MagicMock(
+                data={
+                    "zone": 1,
+                    "temperature": 23.0,
+                    "duration": 1.0,
+                    "entry_id": entry.entry_id,
+                }
+            )
+        )
+        coord.async_set_quick_veto.assert_awaited_once_with(
+            temperature=23.0, duration=1.0
+        )
+        coord.async_set_cooling_quick_veto.assert_not_awaited()
+
+    def test_cold_start_700_to_b7s_retained_migration_race_purges_stale_and_rehydrates(
+        self,
+    ) -> None:
+        """Migrating 700 -> b7s with stale retained 700/* in broker purges old retained keys and re-hydrates from b7s."""
+        hass = MagicMock()
+
+        # Case A: Stale retained 700/* arrives first, then retained b7s/* arrives before hydration
+        coord_ret = SaunierGeniaCoordinator(
+            hass, _make_entry(entry_id="mig_ret", family=CONTROLLER_FAMILY_VRC700)
+        )
+        _push_mqtt(coord_ret, "ebusd/700/Z1DayTemp", {"value": 19.0}, retain=True)
+        _push_mqtt(coord_ret, "ebusd/700/Z1OpMode", {"value": "off"}, retain=True)
+        self.assertEqual(coord_ret.get_float(CIRCUIT_BASS3, "Z1DayTemp", "value"), 19.0)
+
+        # Retained b7s/* switches active circuit to b7s and purges stale 700 retained mirrors
+        _push_mqtt(coord_ret, "ebusd/b7s/Z1OpMode", {"value": "auto"}, retain=True)
+        self.assertEqual(coord_ret.active_controller_circuit, CIRCUIT_B7S)
+        self.assertEqual(coord_ret.get_str(CIRCUIT_BASS3, "Z1OpMode", "value"), "auto")
+        self.assertFalse(coord_ret.has_message(CIRCUIT_BASS3, "Z1DayTemp"))
+
+        # Case B: Stale retained 700/* arrives first, hydration already ran, then live b7s/* arrives ->
+        # purges stale retained Z1DayTemp and queues it for late re-hydration from b7s.
+        coord_live = SaunierGeniaCoordinator(
+            hass, _make_entry(entry_id="mig_live", family=CONTROLLER_FAMILY_VRC700)
+        )
+        _push_mqtt(coord_live, "ebusd/700/Z1DayTemp", {"value": 18.5}, retain=True)
+        coord_live._initial_hydration_started = True
+        queued: list[tuple[str, str]] = []
+
+        def _capture_bg(coro: Any, name: str = "") -> MagicMock:
+            coro.close()
+            t = MagicMock()
+            t.done.return_value = True
+            return t
+
+        hass.async_create_background_task = MagicMock(side_effect=_capture_bg)
+        with patch.object(
+            coord_live,
+            "_async_run_hydration_queue",
+            new=MagicMock(
+                side_effect=lambda items: (
+                    queued.extend(items),
+                    MagicMock(close=MagicMock()),
+                )[1]
+            ),
+        ):
+            _push_mqtt(
+                coord_live,
+                "ebusd/b7s/SystemOperatingState",
+                {"value": "heating"},
+                retain=False,
+            )
+
+        self.assertEqual(coord_live.active_controller_circuit, CIRCUIT_B7S)
+        self.assertFalse(coord_live.has_message(CIRCUIT_BASS3, "Z1DayTemp"))
+        self.assertTrue(any(m == "Z1DayTemp" for _c, m in queued))
+
+        # Case C: Once live b7s/* is confirmed, late stale retained 700/* for an empty key never enters bass3
+        _push_mqtt(coord_live, "ebusd/700/Z1NightTemp", {"value": 15.0}, retain=True)
+        self.assertFalse(coord_live.has_message(CIRCUIT_BASS3, "Z1NightTemp"))
 
 
 if __name__ == "__main__":

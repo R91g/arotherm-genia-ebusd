@@ -943,6 +943,8 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
 
     def _is_heating_veto_active(self) -> bool:
         """Return True if a heating quick veto is active on bus state or coordinator."""
+        if hasattr(self.coordinator, "is_heating_quick_veto_active"):
+            return self.coordinator.is_heating_quick_veto_active(self._zone)
         sf_mode = (
             self.coordinator.get_str(CIRCUIT_BASS3, f"{self._z}SFMode", "value") or ""
         ).lower()
