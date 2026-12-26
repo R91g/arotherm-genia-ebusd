@@ -289,6 +289,8 @@ DUMP_MQTT_VALUES_SCHEMA = vol.Schema(
     }
 )
 
+MAX_RECORDED_TOPIC_MESSAGES = 5000
+
 RECORD_TOPIC_CHANGES_SCHEMA = vol.Schema(
     {
         vol.Optional("duration", default=30): vol.All(
@@ -2079,11 +2081,16 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 )
 
             records: list[dict[str, Any]] = []
+            truncated = False
 
             @callback
             def _on_record_message(msg: mqtt.ReceiveMessage) -> None:
+                nonlocal truncated
                 topic = msg.topic
                 if target_circuit and target_circuit.lower() not in topic.lower():
+                    return
+                if len(records) >= MAX_RECORDED_TOPIC_MESSAGES:
+                    truncated = True
                     return
 
                 raw_payload = msg.payload
@@ -2134,6 +2141,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 "mqtt_prefixes": prefixes if len(prefixes) > 1 else prefixes[0],
                 "circuit_filter": target_circuit,
                 "message_count": len(records),
+                "truncated": truncated,
                 "records": records,
             }
 

@@ -453,9 +453,11 @@ class SaunierGeniaCoordinator:
 
         # State storage indexed by (circuit_lower, message_name)
         self._state: dict[tuple[str, str], dict[str, Any]] = {}
-        # Timestamps and provenance of last received/written update indexed by (circuit_lower, message_lower)
+        # Timestamps, monotonic live sequences, and provenance indexed by (circuit_lower, message_lower)
         self._message_timestamps: dict[tuple[str, str], float] = {}
         self._live_message_timestamps: dict[tuple[str, str], float] = {}
+        self._live_update_counter: int = 0
+        self._live_message_sequences: dict[tuple[str, str], int] = {}
         self._message_sources: dict[tuple[str, str], str] = {}
         # Case-insensitive index mapping (circuit_lower, message_lower) -> canonical message_name
         self._canonical_names: dict[tuple[str, str], str] = {}
@@ -2450,12 +2452,16 @@ class SaunierGeniaCoordinator:
 
         now = time.time()
         msg_source = "retained" if is_retained else "live"
+        live_seq: int | None = None
         self._canonical_names[(circuit_key, msg_lower)] = message_name
         self._state[(circuit_key, message_name)] = parsed
         self._message_timestamps[(circuit_key, msg_lower)] = now
         self._message_sources[(circuit_key, msg_lower)] = msg_source
         if not is_retained:
+            self._live_update_counter += 1
+            live_seq = self._live_update_counter
             self._live_message_timestamps[(circuit_key, msg_lower)] = now
+            self._live_message_sequences[(circuit_key, msg_lower)] = live_seq
             if (
                 circuit_key in self.controller_circuits
                 and msg_lower == "systemoperatingstate"
@@ -2518,10 +2524,13 @@ class SaunierGeniaCoordinator:
             self._state[(circuit_key, canonical_alias)] = alias_parsed
             self._message_timestamps[(circuit_key, canonical_alias.lower())] = now
             self._message_sources[(circuit_key, canonical_alias.lower())] = msg_source
-            if not is_retained:
+            if not is_retained and live_seq is not None:
                 self._live_message_timestamps[
                     (circuit_key, canonical_alias.lower())
                 ] = now
+                self._live_message_sequences[(circuit_key, canonical_alias.lower())] = (
+                    live_seq
+                )
             self._async_notify_message_listeners(circuit_key, canonical_alias)
 
             # If passive schedule update carried total_slots, keep active slots in sync
@@ -2589,9 +2598,12 @@ class SaunierGeniaCoordinator:
                         self._state[(alt_circuit, message_name)] = parsed
                         self._message_timestamps[(alt_circuit, msg_lower)] = now
                         self._message_sources[(alt_circuit, msg_lower)] = msg_source
-                        if not is_retained:
+                        if not is_retained and live_seq is not None:
                             self._live_message_timestamps[(alt_circuit, msg_lower)] = (
                                 now
+                            )
+                            self._live_message_sequences[(alt_circuit, msg_lower)] = (
+                                live_seq
                             )
                         self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
@@ -2616,10 +2628,13 @@ class SaunierGeniaCoordinator:
                         self._message_sources[
                             (alt_circuit, canonical_alias.lower())
                         ] = msg_source
-                        if not is_retained:
+                        if not is_retained and live_seq is not None:
                             self._live_message_timestamps[
                                 (alt_circuit, canonical_alias.lower())
                             ] = now
+                            self._live_message_sequences[
+                                (alt_circuit, canonical_alias.lower())
+                            ] = live_seq
                         self._async_notify_message_listeners(
                             alt_circuit, canonical_alias
                         )
@@ -2643,9 +2658,12 @@ class SaunierGeniaCoordinator:
                         self._state[(alt_circuit, message_name)] = parsed
                         self._message_timestamps[(alt_circuit, msg_lower)] = now
                         self._message_sources[(alt_circuit, msg_lower)] = msg_source
-                        if not is_retained:
+                        if not is_retained and live_seq is not None:
                             self._live_message_timestamps[(alt_circuit, msg_lower)] = (
                                 now
+                            )
+                            self._live_message_sequences[(alt_circuit, msg_lower)] = (
+                                live_seq
                             )
                         self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
@@ -2670,10 +2688,13 @@ class SaunierGeniaCoordinator:
                         self._message_sources[
                             (alt_circuit, canonical_alias.lower())
                         ] = msg_source
-                        if not is_retained:
+                        if not is_retained and live_seq is not None:
                             self._live_message_timestamps[
                                 (alt_circuit, canonical_alias.lower())
                             ] = now
+                            self._live_message_sequences[
+                                (alt_circuit, canonical_alias.lower())
+                            ] = live_seq
                         self._async_notify_message_listeners(
                             alt_circuit, canonical_alias
                         )
@@ -2725,9 +2746,12 @@ class SaunierGeniaCoordinator:
                         self._state[(alt_circuit, message_name)] = parsed
                         self._message_timestamps[(alt_circuit, msg_lower)] = now
                         self._message_sources[(alt_circuit, msg_lower)] = msg_source
-                        if not is_retained:
+                        if not is_retained and live_seq is not None:
                             self._live_message_timestamps[(alt_circuit, msg_lower)] = (
                                 now
+                            )
+                            self._live_message_sequences[(alt_circuit, msg_lower)] = (
+                                live_seq
                             )
                         self._async_notify_message_listeners(alt_circuit, message_name)
                     if (
@@ -2755,10 +2779,13 @@ class SaunierGeniaCoordinator:
                         self._message_sources[
                             (alt_circuit, canonical_alias.lower())
                         ] = msg_source
-                        if not is_retained:
+                        if not is_retained and live_seq is not None:
                             self._live_message_timestamps[
                                 (alt_circuit, canonical_alias.lower())
                             ] = now
+                            self._live_message_sequences[
+                                (alt_circuit, canonical_alias.lower())
+                            ] = live_seq
                         self._async_notify_message_listeners(
                             alt_circuit, canonical_alias
                         )
@@ -4091,6 +4118,11 @@ class SaunierGeniaCoordinator:
         """Return the Unix timestamp when (circuit, message) last received live (non-retained) telemetry."""
         val = self._lookup_message_meta(self._live_message_timestamps, circuit, message)
         return float(val) if isinstance(val, (int, float)) else None
+
+    def get_live_message_sequence(self, circuit: str, message: str) -> int:
+        """Return monotonic live-delivery sequence number for (circuit, message), or 0."""
+        val = self._lookup_message_meta(self._live_message_sequences, circuit, message)
+        return int(val) if isinstance(val, int) else 0
 
     def get_message_source(self, circuit: str, message: str) -> str | None:
         """Return provenance of the current cached value ('live', 'retained', or 'optimistic')."""

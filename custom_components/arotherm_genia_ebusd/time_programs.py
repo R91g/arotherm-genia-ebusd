@@ -476,16 +476,53 @@ async def _async_force_read_controller_message(
     *,
     timeout: float = BUS_READ_TIMEOUT_SECONDS,
 ) -> dict[str, Any] | None:
-    """Actively query a controller message via MQTT /get and await the fresh reply."""
+    """Actively query a controller message via MQTT /get and await a fresh live reply.
+
+    Ignores retained broker frames and optimistic cache writes so a reconnect or
+    stale retained copy can never be mistaken for a live controller response.
+    """
     if not hasattr(coordinator, "async_request_get"):
         return coordinator.get_message(CIRCUIT_BASS3, msg_name)
 
     target_circuit = coordinator.resolve_circuit(CIRCUIT_BASS3)
+    track_live_seq = hasattr(coordinator, "get_live_message_sequence")
+    seq_before = (
+        max(
+            coordinator.get_live_message_sequence(target_circuit, msg_name),
+            coordinator.get_live_message_sequence(CIRCUIT_BASS3, msg_name),
+        )
+        if track_live_seq
+        else 0
+    )
     event = asyncio.Event()
+    live_reply: dict[str, Any] | None = None
+    req_mono = _monotonic_time()
 
     @callback
     def _on_update() -> None:
-        event.set()
+        nonlocal live_reply
+        if not track_live_seq:
+            event.set()
+            return
+
+        active_ctrl = coordinator.resolve_circuit(CIRCUIT_BASS3)
+        if coordinator.get_recent_error(
+            active_ctrl, msg_name, since_mono=req_mono
+        ) or coordinator.get_recent_error(CIRCUIT_BASS3, msg_name, since_mono=req_mono):
+            event.set()
+            return
+
+        seq_now = coordinator.get_live_message_sequence(active_ctrl, msg_name)
+        src_now = coordinator.get_message_source(active_ctrl, msg_name)
+        if seq_now <= seq_before or src_now != "live":
+            return
+
+        candidate = coordinator.get_message(
+            active_ctrl, msg_name
+        ) or coordinator.get_message(CIRCUIT_BASS3, msg_name)
+        if candidate is not None and not coordinator._is_ebusd_err_msg(candidate):
+            live_reply = dict(candidate)
+            event.set()
 
     unsub_target = coordinator.async_add_listener(target_circuit, msg_name, _on_update)
     unsub_base = (
@@ -494,7 +531,6 @@ async def _async_force_read_controller_message(
         else None
     )
 
-    req_mono = _monotonic_time()
     try:
         await coordinator.async_request_get(CIRCUIT_BASS3, msg_name)
         await asyncio.wait_for(event.wait(), timeout=timeout)
@@ -511,17 +547,21 @@ async def _async_force_read_controller_message(
         if unsub_base is not None:
             unsub_base()
 
+    active_ctrl = coordinator.resolve_circuit(CIRCUIT_BASS3)
     recent_err = coordinator.get_recent_error(
-        target_circuit, msg_name, since_mono=req_mono
+        active_ctrl, msg_name, since_mono=req_mono
     ) or coordinator.get_recent_error(CIRCUIT_BASS3, msg_name, since_mono=req_mono)
     if recent_err is not None:
         _LOGGER.debug(
             "eBUSd returned error while reading %s/%s: %s",
-            target_circuit,
+            active_ctrl,
             msg_name,
             recent_err,
         )
         return None
+
+    if track_live_seq:
+        return live_reply
 
     msg = coordinator.get_message(CIRCUIT_BASS3, msg_name)
     if msg is None or coordinator._is_ebusd_err_msg(msg):
@@ -1711,6 +1751,11 @@ class B524ScheduleBackend(ScheduleBackend):
 
             await asyncio.sleep(READBACK_SETTLE_SECONDS)
 
+            sent_note = (
+                f" (all days already sent to controller: {', '.join(applied_days)})"
+                if len(applied_days) > 1
+                else ""
+            )
             for idx, day_canonical in enumerate(target_days):
                 if idx > 0:
                     await asyncio.sleep(READBACK_STEP_DELAY_SECONDS)
@@ -1722,7 +1767,7 @@ class B524ScheduleBackend(ScheduleBackend):
                 actual_slots = decode_b524_day_message(fetched)
                 if actual_slots is None:
                     raise HomeAssistantError(
-                        f"Write confirmation failed: could not read back {msg_name} from controller."
+                        f"Write confirmation failed: could not read back {msg_name} from controller{sent_note}."
                     )
                 actual_dicts = [
                     s.to_response_dict(include_temperature=False) for s in actual_slots
@@ -1733,7 +1778,7 @@ class B524ScheduleBackend(ScheduleBackend):
                 ):
                     raise HomeAssistantError(
                         f"Write verification mismatch for {spec.program} on {day_lower}: "
-                        f"expected {expected_dicts}, controller reports {actual_dicts}."
+                        f"expected {expected_dicts}, controller reports {actual_dicts}{sent_note}."
                     )
                 confirmed_days[day_lower] = actual_dicts
 
@@ -1966,6 +2011,11 @@ class B524ScheduleBackend(ScheduleBackend):
 
             if plans:
                 await asyncio.sleep(READBACK_SETTLE_SECONDS)
+                sent_note = (
+                    f" (all days already sent to controller: {', '.join(applied_days)})"
+                    if len(applied_days) > 1
+                    else ""
+                )
                 for idx, (day_name, msg_name, _payload, expected_slots) in enumerate(
                     plans
                 ):
@@ -1977,7 +2027,7 @@ class B524ScheduleBackend(ScheduleBackend):
                     actual_slots = decode_b524_day_message(fetched)
                     if actual_slots is None:
                         raise HomeAssistantError(
-                            f"Write confirmation failed: could not read back {msg_name} from controller."
+                            f"Write confirmation failed: could not read back {msg_name} from controller{sent_note}."
                         )
                     if len(actual_slots) != len(expected_slots) or any(
                         a.start_minutes != e.start_minutes
@@ -1994,7 +2044,7 @@ class B524ScheduleBackend(ScheduleBackend):
                         ]
                         raise HomeAssistantError(
                             f"Write verification mismatch for {spec.program} on {day_name.lower()}: "
-                            f"expected {expected_dicts}, controller reports {actual_dicts}."
+                            f"expected {expected_dicts}, controller reports {actual_dicts}{sent_note}."
                         )
 
 

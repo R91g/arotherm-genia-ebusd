@@ -60,6 +60,7 @@ from custom_components.arotherm_genia_ebusd.const import (
     MIXER_MODULE_VR71,
     PRESET_AWAY,
     SERVICE_QUICK_VETO,
+    SERVICE_RECORD_TOPIC_CHANGES,
     SERVICE_SET_WEEKLY_TIMER,
     SERVICE_WRITE_TIME_PROGRAM,
 )
@@ -70,6 +71,7 @@ from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
 )
 from custom_components.arotherm_genia_ebusd.time_programs import (
     B524ScheduleBackend,
+    _async_force_read_controller_message,
     _validate_finite_float,
     decode_b524_day_message,
 )
@@ -1071,6 +1073,251 @@ class TestVrc700AuditHardening(unittest.IsolatedAsyncioTestCase):
         # Case C: Once live b7s/* is confirmed, late stale retained 700/* for an empty key never enters bass3
         _push_mqtt(coord_live, "ebusd/700/Z1NightTemp", {"value": 15.0}, retain=True)
         self.assertFalse(coord_live.has_message(CIRCUIT_BASS3, "Z1NightTemp"))
+
+    async def test_force_read_ignores_retained_and_optimistic_until_live_reply(
+        self,
+    ) -> None:
+        """_async_force_read_controller_message ignores retained/optimistic updates and awaits genuine live replies."""
+        hass = MagicMock()
+        registered: dict[str, Any] = {}
+        hass.services.has_service = MagicMock(return_value=False)
+        hass.services.async_register = MagicMock(
+            side_effect=lambda _d, name, handler, **_kw: registered.__setitem__(
+                name, handler
+            )
+        )
+        entry = _make_entry(entry_id="fresh_700", family=CONTROLLER_FAMILY_VRC700)
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._last_telemetry_time = 1000000000.0
+        hass.data = {DOMAIN: {entry.entry_id: coord}}
+        _async_register_services(hass)
+
+        # Subcase A: retained -> optimistic -> live during read -> returns live frame
+        async def _retained_opt_then_live(_circ: str, msg_name: str) -> None:
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                _b524_dict("06:00", "08:00"),
+                retain=True,
+            )
+            coord._apply_optimistic_update(
+                CIRCUIT_700, msg_name, "05:00;06:00;-:-;-:-;-:-;-:-"
+            )
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                _b524_dict("08:00", "12:00"),
+                retain=False,
+            )
+
+        coord.async_request_get = AsyncMock(side_effect=_retained_opt_then_live)
+        res_a = await _async_force_read_controller_message(
+            coord, "Z1Timer_Monday", timeout=0.2
+        )
+        self.assertIsNotNone(res_a)
+        slots_a = decode_b524_day_message(res_a)
+        self.assertIsNotNone(slots_a)
+        assert slots_a is not None
+        self.assertEqual(
+            [(s.start_str, s.end_str) for s in slots_a], [("08:00", "12:00")]
+        )
+
+        # Subcase B: retained only (no live reply) -> times out and returns None
+        async def _retained_only(_circ: str, msg_name: str) -> None:
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                _b524_dict("06:00", "08:00"),
+                retain=True,
+            )
+
+        coord.async_request_get = AsyncMock(side_effect=_retained_only)
+        res_b = await _async_force_read_controller_message(
+            coord, "Z1Timer_Monday", timeout=0.05
+        )
+        self.assertIsNone(res_b)
+
+        # Subcase C: live reply immediately followed by optimistic cache overwrite before resume ->
+        # returns exact live reply snapshot (09:00-11:00), not the optimistic overwrite (05:00-06:00)
+        async def _live_then_optimistic(_circ: str, msg_name: str) -> None:
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                _b524_dict("09:00", "11:00"),
+                retain=False,
+            )
+            coord._apply_optimistic_update(
+                CIRCUIT_700, msg_name, "05:00;06:00;-:-;-:-;-:-;-:-"
+            )
+
+        coord.async_request_get = AsyncMock(side_effect=_live_then_optimistic)
+        res_c = await _async_force_read_controller_message(
+            coord, "Z1Timer_Monday", timeout=0.2
+        )
+        slots_c = decode_b524_day_message(res_c)
+        self.assertIsNotNone(slots_c)
+        assert slots_c is not None
+        self.assertEqual(
+            [(s.start_str, s.end_str) for s in slots_c], [("09:00", "11:00")]
+        )
+
+        # Subcase D: set_weekly_timer during reconnect with retained stale frame before live reply
+        # merges slot 2 against live (07:00-11:00), NOT retained (06:00-07:00)
+        bus_mem: dict[str, dict[str, dict[str, str]]] = {
+            "Z1Timer_Tuesday": _b524_dict("07:00", "11:00"),
+        }
+        written: list[tuple[str, str, str]] = []
+
+        async def _reconnect_get(_circ: str, msg_name: str) -> None:
+            # Stale retained arrives first during reconnect
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                _b524_dict("06:00", "07:00"),
+                retain=True,
+            )
+            if msg_name in bus_mem:
+                _push_mqtt(
+                    coord,
+                    f"ebusd/700/{msg_name}",
+                    bus_mem[msg_name],
+                    retain=False,
+                )
+
+        async def _fake_write(circ: str, msg_name: str, payload: str) -> bool:
+            written.append((circ, msg_name, payload))
+            bus_mem[msg_name] = _b524_dict(*payload.split(";"))
+            return True
+
+        coord.async_request_get = AsyncMock(side_effect=_reconnect_get)
+        coord.async_write_parameter = AsyncMock(side_effect=_fake_write)
+        with patch(
+            "custom_components.arotherm_genia_ebusd.time_programs.asyncio.sleep",
+            new=AsyncMock(),
+        ):
+            await registered[SERVICE_SET_WEEKLY_TIMER](
+                MagicMock(
+                    data={
+                        "circuit_type": "heating",
+                        "day": "Tuesday",
+                        "action": "set",
+                        "slot": 2,
+                        "start_time": "14:00",
+                        "end_time": "16:00",
+                        "entry_id": entry.entry_id,
+                    }
+                )
+            )
+        self.assertEqual(
+            written,
+            [(CIRCUIT_BASS3, "Z1Timer_Tuesday", "07:00;11:00;14:00;16:00;-:-;-:-")],
+        )
+
+    async def test_b524_multiday_readback_error_lists_all_sent_days(self) -> None:
+        """Multi-day b5 24 read-back mismatch clearly lists all days already sent to controller."""
+        hass = MagicMock()
+        registered: dict[str, Any] = {}
+        hass.services.has_service = MagicMock(return_value=False)
+        hass.services.async_register = MagicMock(
+            side_effect=lambda _d, name, handler, **_kw: registered.__setitem__(
+                name, handler
+            )
+        )
+        entry = _make_entry(entry_id="rb_multi", family=CONTROLLER_FAMILY_VRC700)
+        coord = SaunierGeniaCoordinator(hass, entry)
+        _push_mqtt(coord, "ebusd/global/signal", "true")
+        _push_mqtt(coord, "ebusd/global/running", "on")
+        hass.data = {DOMAIN: {entry.entry_id: coord}}
+        _async_register_services(hass)
+
+        coord.async_write_parameter = AsyncMock(return_value=True)
+
+        async def _partial_readback(_circ: str, msg_name: str) -> None:
+            if msg_name == "Z1Timer_Monday":
+                _push_mqtt(coord, f"ebusd/700/{msg_name}", _b524_dict("08:00", "12:00"))
+            elif msg_name == "Z1Timer_Tuesday":
+                # Mismatch on Tuesday
+                _push_mqtt(coord, f"ebusd/700/{msg_name}", _b524_dict("06:00", "09:00"))
+
+        coord.async_request_get = AsyncMock(side_effect=_partial_readback)
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.time_programs.asyncio.sleep",
+                new=AsyncMock(),
+            ),
+            self.assertRaises(HomeAssistantError) as ctx,
+        ):
+            await registered[SERVICE_WRITE_TIME_PROGRAM](
+                MagicMock(
+                    data={
+                        "program": "Z1Timer",
+                        "days": ["monday", "tuesday"],
+                        "slots": [{"start": "08:00", "end": "12:00"}],
+                        "entry_id": entry.entry_id,
+                    }
+                )
+            )
+        err_text = str(ctx.exception).lower()
+        self.assertIn("all days already sent to controller", err_text)
+        self.assertIn("monday", err_text)
+        self.assertIn("tuesday", err_text)
+
+    async def test_record_topic_changes_enforces_message_cap_and_sets_truncated(
+        self,
+    ) -> None:
+        """record_topic_changes caps captured records at MAX_RECORDED_TOPIC_MESSAGES and sets truncated."""
+        hass = MagicMock()
+        registered: dict[str, Any] = {}
+        hass.services.has_service = MagicMock(return_value=False)
+        hass.services.async_register = MagicMock(
+            side_effect=lambda _d, name, handler, **_kw: registered.__setitem__(
+                name, handler
+            )
+        )
+        entry = _make_entry(entry_id="rec_cap", family=CONTROLLER_FAMILY_VRC720)
+        coord = SaunierGeniaCoordinator(hass, entry)
+        hass.data = {DOMAIN: {entry.entry_id: coord}}
+        _async_register_services(hass)
+
+        captured_cb: Any = None
+        mock_unsub = MagicMock()
+
+        async def _fake_sub(_h: Any, _topic: str, cb: Any, qos: int = 0) -> Any:
+            nonlocal captured_cb
+            captured_cb = cb
+            return mock_unsub
+
+        async def _deliver_five(_dur: float) -> None:
+            for idx in range(5):
+                m = MagicMock()
+                m.topic = f"ebusd/bass3/Msg{idx}"
+                m.payload = json.dumps({"value": idx})
+                m.retain = False
+                m.qos = 0
+                captured_cb(m)
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.MAX_RECORDED_TOPIC_MESSAGES",
+                3,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.mqtt.async_subscribe",
+                side_effect=_fake_sub,
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.asyncio.sleep",
+                side_effect=_deliver_five,
+            ),
+        ):
+            res = await registered[SERVICE_RECORD_TOPIC_CHANGES](
+                MagicMock(data={"duration": 5, "anonymize": True})
+            )
+
+        self.assertEqual(res["message_count"], 3)
+        self.assertEqual(len(res["records"]), 3)
+        self.assertTrue(res["truncated"])
+        mock_unsub.assert_called_once()
 
 
 if __name__ == "__main__":
