@@ -1213,6 +1213,73 @@ class TestVrc700AuditHardening(unittest.IsolatedAsyncioTestCase):
             [(CIRCUIT_BASS3, "Z1Timer_Tuesday", "07:00;11:00;14:00;16:00;-:-;-:-")],
         )
 
+        # Subcase E: ERR before live reply does NOT abort wait -> returns the subsequent live reply
+        async def _err_before_live(_circ: str, msg_name: str) -> None:
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                "ERR: read timeout",
+                retain=False,
+            )
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                _b524_dict("10:00", "13:00"),
+                retain=False,
+            )
+
+        coord.async_request_get = AsyncMock(side_effect=_err_before_live)
+        res_e = await _async_force_read_controller_message(
+            coord, "Z1Timer_Wednesday", timeout=0.2
+        )
+        slots_e = decode_b524_day_message(res_e)
+        self.assertIsNotNone(slots_e)
+        assert slots_e is not None
+        self.assertEqual(
+            [(s.start_str, s.end_str) for s in slots_e], [("10:00", "13:00")]
+        )
+
+        # Subcase F: ERR arriving AFTER live reply (before coroutine resumes) does NOT discard captured live_reply
+        async def _live_then_err(_circ: str, msg_name: str) -> None:
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                _b524_dict("11:00", "15:00"),
+                retain=False,
+            )
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                "ERR: read timeout",
+                retain=False,
+            )
+
+        coord.async_request_get = AsyncMock(side_effect=_live_then_err)
+        res_f = await _async_force_read_controller_message(
+            coord, "Z1Timer_Thursday", timeout=0.2
+        )
+        slots_f = decode_b524_day_message(res_f)
+        self.assertIsNotNone(slots_f)
+        assert slots_f is not None
+        self.assertEqual(
+            [(s.start_str, s.end_str) for s in slots_f], [("11:00", "15:00")]
+        )
+
+        # Subcase G: ERR only (no live reply) -> times out and returns None
+        async def _err_only(_circ: str, msg_name: str) -> None:
+            _push_mqtt(
+                coord,
+                f"ebusd/700/{msg_name}",
+                "ERR: element not found",
+                retain=False,
+            )
+
+        coord.async_request_get = AsyncMock(side_effect=_err_only)
+        res_g = await _async_force_read_controller_message(
+            coord, "Z1Timer_Friday", timeout=0.05
+        )
+        self.assertIsNone(res_g)
+
     async def test_b524_multiday_readback_error_lists_all_sent_days(self) -> None:
         """Multi-day b5 24 read-back mismatch clearly lists all days already sent to controller."""
         hass = MagicMock()

@@ -504,14 +504,10 @@ async def _async_force_read_controller_message(
         if not track_live_seq:
             event.set()
             return
-
-        active_ctrl = coordinator.resolve_circuit(CIRCUIT_BASS3)
-        if coordinator.get_recent_error(
-            active_ctrl, msg_name, since_mono=req_mono
-        ) or coordinator.get_recent_error(CIRCUIT_BASS3, msg_name, since_mono=req_mono):
-            event.set()
+        if live_reply is not None:
             return
 
+        active_ctrl = coordinator.resolve_circuit(CIRCUIT_BASS3)
         seq_now = coordinator.get_live_message_sequence(active_ctrl, msg_name)
         src_now = coordinator.get_message_source(active_ctrl, msg_name)
         if seq_now <= seq_before or src_now != "live":
@@ -547,6 +543,9 @@ async def _async_force_read_controller_message(
         if unsub_base is not None:
             unsub_base()
 
+    if track_live_seq:
+        return live_reply
+
     active_ctrl = coordinator.resolve_circuit(CIRCUIT_BASS3)
     recent_err = coordinator.get_recent_error(
         active_ctrl, msg_name, since_mono=req_mono
@@ -559,9 +558,6 @@ async def _async_force_read_controller_message(
             recent_err,
         )
         return None
-
-    if track_live_seq:
-        return live_reply
 
     msg = coordinator.get_message(CIRCUIT_BASS3, msg_name)
     if msg is None or coordinator._is_ebusd_err_msg(msg):
