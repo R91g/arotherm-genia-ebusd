@@ -664,7 +664,7 @@
         "name": "Compressor Running"
       },
       "primary_circulation_pump": {
-        "name": "Primary Circulation Pump"
+        "name": "DHW Circulation Pump"
       },
       "defrost_active": {
         "name": "Defrost Active"

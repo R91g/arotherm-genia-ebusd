@@ -664,7 +664,7 @@
         "name": "Compresor en marcha"
       },
       "primary_circulation_pump": {
-        "name": "Bomba de circulación primaria"
+        "name": "Bomba de recirculación ACS"
       },
       "defrost_active": {
         "name": "Desescarche activo (Defrost)"

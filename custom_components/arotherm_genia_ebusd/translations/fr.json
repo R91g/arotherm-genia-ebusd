@@ -664,7 +664,7 @@
         "name": "Compresseur en marche"
       },
       "primary_circulation_pump": {
-        "name": "Circulateur primaire"
+        "name": "Pompe de bouclage ECS"
       },
       "defrost_active": {
         "name": "Dégivrage actif"

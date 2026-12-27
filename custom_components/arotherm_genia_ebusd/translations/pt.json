@@ -664,7 +664,7 @@
         "name": "Compressor em funcionamento"
       },
       "primary_circulation_pump": {
-        "name": "Bomba circuladora primária"
+        "name": "Bomba de recirculação de AQS"
       },
       "defrost_active": {
         "name": "Descongelação ativa"

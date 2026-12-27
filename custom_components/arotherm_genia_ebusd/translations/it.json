@@ -664,7 +664,7 @@
         "name": "Compressore attivo"
       },
       "primary_circulation_pump": {
-        "name": "Circolatore primario"
+        "name": "Pompa di ricircolo ACS"
       },
       "defrost_active": {
         "name": "Sbrinamento attivo"

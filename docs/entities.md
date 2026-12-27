@@ -97,7 +97,7 @@ Legend for **Default** column:
 | Entity | Platform | eBUS Source | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | Compressor Running | `binary_sensor` | `hmux0/StateCompressor` | Enabled | `on` while compressor is actively running. |
-| Primary Circulation Pump | `binary_sensor` | `hmux0/StatusCirPump` | Enabled | `on` while primary water pump is running. |
+| DHW Circulation Pump | `binary_sensor` | `hmux0/StatusCirPump` | Enabled | `on` while DHW circulation pump command (`b5 12 00`) is active. |
 | Defrost Active | `binary_sensor` | `hmux0/HMUStatusCode` | Enabled | `on` during active outdoor defrost (`S.516` / `PowerStatus` mode 4). |
 | Energy Integration Active | `binary_sensor` | `hmux0/PowerStatus` | Enabled | `on` while heat pump is actively heating, cooling, making DHW, or defrosting. |
 | 4-Way Reversing Valve | `binary_sensor` | `hmux0/RunDataFourWayValve` | Enabled (Diag) | Live state of the reversing valve (cooling / core defrost phase). |
