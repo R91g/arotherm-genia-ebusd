@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Tightened PII/serial redaction (`4+4` masking, 7-part semicolon serials, `scan.*` JSON serial fields, `Installer1/2`, `PhoneNumber1/2`, `KeyCodeforConfigMenu`, and `sanitize_ebusd_info_lines`), preserved hidden `auto_cooling_lock_bypass` in `VRC 700` OptionsFlow, removed residual `ctlv2` fallback on `controller_current_error`, suppressed repeated `FlowPressure` polls on `ERR: element not found`, and updated Saunier Duval `vrc700` selector labels across all 6 locales to include `MiPro R` / `B7S00`.
 
 ### Documentation
-- Synced `docs/entities.md`, `docs/entities_es.md`, `docs/hardware.md`, `docs/hardware_es.md`, and `ebusd-configuration/README.md` with the 8 new disabled-by-default diagnostic entities, `Saunier Duval MiPro R` (`B7S00` / `15.b7s.csv`), and upstream community credits (including [@lars077](https://github.com/lars077) from [john30/ebusd-configuration#707](https://github.com/john30/ebusd-configuration/pull/707)).
+- Synced `docs/entities.md`, `docs/entities_es.md`, `docs/hardware.md`, `docs/hardware_es.md`, `docs/services.md`, `docs/services_es.md`, `docs/faq.md`, `docs/faq_es.md`, and `ebusd-configuration/README.md` with the 8 new disabled-by-default diagnostic entities, optional eBUS DHW cylinder (`a2`/`BIG00`), unlocked `VRC 700` `CcTimer`/`NoiseReductionTimer` writes, FAQ guidance (DHW circulation relay, devices without CSV, cooling schedule guard), `Saunier Duval MiPro R` (`B7S00` / `15.b7s.csv`), and upstream community credits (including [@lars077](https://github.com/lars077) from [john30/ebusd-configuration#707](https://github.com/john30/ebusd-configuration/pull/707)).
 
 ---
 

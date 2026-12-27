@@ -5,12 +5,12 @@ set_weekly_timer:
     (VRC 720 / MiPro Sense b5 55 or VRC 700 / MiPro b5 24) for Zone 1–3 Heating,
     Domestic Hot Water (DHW), Zone 1–3 Cooling, Circulation, or Silent Mode.
     Supports up to 12 daily slots for heating/cooling/silent and up to 3 for DHW/circulation on VRC 720,
-    or up to 3 daily slots in 10-minute steps without per-slot temperatures on VRC 700
-    (circulation and silent remain read-only on VRC 700), plus deleting individual slots or clearing the day.
+    or up to 3 daily slots in 10-minute steps without per-slot temperatures on VRC 700,
+    plus deleting individual slots or clearing the day.
   fields:
     circuit_type:
       name: Circuit Type
-      description: "Schedule circuit to modify: 'heating' (Z1Timer), 'heating_z2' (Z2Timer), 'heating_z3' (Z3Timer), 'dhw' (HwcTimer), 'cooling' (CoolingTimer / Z1CoolingTimer), 'cooling_z2' (Z2CoolingTimer), 'cooling_z3' (Z3CoolingTimer), 'circulation' (CirculationTimer / CcTimer, read-only on VRC 700), or 'silent' (SilentTimer / NoiseReductionTimer, read-only on VRC 700)."
+      description: "Schedule circuit to modify: 'heating' (Z1Timer), 'heating_z2' (Z2Timer), 'heating_z3' (Z3Timer), 'dhw' (HwcTimer), 'cooling' (CoolingTimer / Z1CoolingTimer), 'cooling_z2' (Z2CoolingTimer), 'cooling_z3' (Z3CoolingTimer), 'circulation' (CirculationTimer / CcTimer), or 'silent' (SilentTimer / NoiseReductionTimer)."
       required: true
       example: "dhw"
       selector:
@@ -638,14 +638,14 @@ write_time_program:
   name: Write Weekly Time Program
   description: >
     Replaces all daily time slots (up to 12 for Heating/Cooling/Silent and up to 3 for DHW/Circulation on VRC 720 b5 55;
-    up to 3 slots in 10-minute steps without per-slot temperature on VRC 700 b5 24, where CcTimer and NoiseReductionTimer
-    remain read-only) for one or more weekdays of a controller time program, then reads back from the eBUS
+    up to 3 slots in 10-minute steps without per-slot temperature on VRC 700 b5 24)
+    for one or more weekdays of a controller time program, then reads back from the eBUS
     to verify what the controller actually stored. Rejects non-empty cooling writes when the circuit's
     cooling switch (Hc1/2/3CoolingEnabled) is confirmed off.
   fields:
     program:
       name: Time Program
-      description: "Controller time program prefix: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' (or 'Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' (or 'CcTimer', read-only on VRC 700), or 'SilentTimer' (or 'NoiseReductionTimer', read-only on VRC 700)."
+      description: "Controller time program prefix: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' (or 'Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' (or 'CcTimer'), or 'SilentTimer' (or 'NoiseReductionTimer')."
       required: true
       example: "Z1Timer"
       selector:

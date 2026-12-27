@@ -28,6 +28,9 @@
           "heating_circuits": "Circuits / zones de chauffage actifs",
           "mixer_module": "Module mélangeur / d'extension (VR 70 / VR 71)",
           "has_ebus_dhw_tank": "Ballon ECS eBUS installé (uniSTOR exclusive / BIG00, a2)"
+        },
+        "data_description": {
+          "has_ebus_dhw_tank": "Nécessite eBUSd TCP activé pour la détection automatique via `scan a2` après un redémarrage d'ebusd (en mode MQTT seul, exécutez `ebusctl scan a2` manuellement après chaque redémarrage)."
         }
       },
       "ebusd_tcp": {
@@ -63,6 +66,9 @@
           "heating_circuits": "Circuits / zones de chauffage actifs",
           "mixer_module": "Module mélangeur / d'extension (VR 70 / VR 71)",
           "has_ebus_dhw_tank": "Ballon ECS eBUS installé (uniSTOR exclusive / BIG00, a2)"
+        },
+        "data_description": {
+          "has_ebus_dhw_tank": "Nécessite eBUSd TCP activé pour la détection automatique via `scan a2` après un redémarrage d'ebusd (en mode MQTT seul, exécutez `ebusctl scan a2` manuellement après chaque redémarrage)."
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -150,7 +156,7 @@
     },
     "outdated_controller_csv": {
       "title": "Fichier CSV de régulateur obsolète dans eBUSd",
-      "description": "Votre instance `ebusd` utilise une ancienne version de `vaillant/15.*.csv` (`15.700`, `15.720`, `15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`) ou `vaillant/26.vr_71.csv` (mises à jour récentes manquantes : registres multizones `Hc2`/`Hc3` et `Z2`/`Z3`, `26.vr_71.csv` `SensorData1`/`SensorData2` ou programmes à 12 créneaux). Veuillez mettre à jour `ebusd-configuration/vaillant/*.csv` dans votre dossier de configuration `ebusd` et recharger/redémarrer `ebusd`. Cet avis disparaîtra automatiquement après rechargement.\n\nCommande rapide d'installation/mise à jour (depuis Terminal & SSH ou votre hôte eBUSd) :\n`{install_cmd}`"
+      "description": "Votre instance `ebusd` utilise une ancienne version de `vaillant/15.*.csv` (`15.700`, `15.720`, `15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`) , `vaillant/26.vr_71.csv` ou `vaillant/a2.big00.csv` (mises à jour récentes manquantes : registres multizones `Hc2`/`Hc3` et `Z2`/`Z3`, `26.vr_71.csv` `SensorData1`/`SensorData2` ou programmes à 12 créneaux). Veuillez mettre à jour `ebusd-configuration/vaillant/*.csv` dans votre dossier de configuration `ebusd` et recharger/redémarrer `ebusd`. Cet avis disparaîtra automatiquement après rechargement.\n\nCommande rapide d'installation/mise à jour (depuis Terminal & SSH ou votre hôte eBUSd) :\n`{install_cmd}`"
     },
     "outdated_vwzio_csv": {
       "title": "Fichier 76.vwzio.csv / 76.vwzio.HW0504.csv / 76.vwz.csv obsolète dans eBUSd",
@@ -1682,11 +1688,11 @@
   "services": {
     "set_weekly_timer": {
       "name": "Configurer la programmation horaire hebdomadaire (b5 55 / b5 24)",
-      "description": "Configure ou supprime une plage horaire hebdomadaire sur le régulateur climatique (VRC 720 / MiPro Sense b5 55 ou VRC 700 / MiPro b5 24) pour Chauffage Zones 1–3, Eau chaude sanitaire (ECS), Rafraîchissement Zones 1–3, Bouclage ou Mode silencieux. Prend en charge jusqu'à 12 plages quotidiennes pour chauffage/rafraîchissement/silencieux et 3 pour ECS/bouclage sur VRC 720, ou jusqu'à 3 plages quotidiennes par pas de 10 minutes sans température par plage sur VRC 700 (bouclage et silencieux restent en lecture seule sur VRC 700).",
+      "description": "Configure ou supprime une plage horaire hebdomadaire sur le régulateur climatique (VRC 720 / MiPro Sense b5 55 ou VRC 700 / MiPro b5 24) pour Chauffage Zones 1–3, Eau chaude sanitaire (ECS), Rafraîchissement Zones 1–3, Bouclage ou Mode silencieux. Prend en charge jusqu'à 12 plages quotidiennes pour chauffage/rafraîchissement/silencieux et 3 pour ECS/bouclage sur VRC 720, ou jusqu'à 3 plages quotidiennes par pas de 10 minutes sans température par plage sur VRC 700.",
       "fields": {
         "circuit_type": {
           "name": "Type de circuit",
-          "description": "Circuit horaire à modifier : 'heating', 'heating_z2', 'heating_z3', 'dhw', 'cooling', 'cooling_z2', 'cooling_z3', 'circulation' (lecture seule sur VRC 700) ou 'silent' (lecture seule sur VRC 700)."
+          "description": "Circuit horaire à modifier : 'heating', 'heating_z2', 'heating_z3', 'dhw', 'cooling', 'cooling_z2', 'cooling_z3', 'circulation' ou 'silent'."
         },
         "day": {
           "name": "Jour de la semaine",
@@ -1980,11 +1986,11 @@
     },
     "write_time_program": {
       "name": "Écrire la programmation horaire hebdomadaire",
-      "description": "Remplace toutes les plages horaires quotidiennes (jusqu'à 12 pour chauffage/rafraîchissement/silencieux et 3 pour ECS/bouclage sur VRC 720 b5 55 ; jusqu'à 3 par pas de 10 minutes sans température par plage sur VRC 700 b5 24, où CcTimer et NoiseReductionTimer restent en lecture seule) pour un ou plusieurs jours de la semaine, puis relit le bus eBUS pour vérifier ce que le régulateur a réellement enregistré.",
+      "description": "Remplace toutes les plages horaires quotidiennes (jusqu'à 12 pour chauffage/rafraîchissement/silencieux et 3 pour ECS/bouclage sur VRC 720 b5 55 ; jusqu'à 3 par pas de 10 minutes sans température par plage sur VRC 700 b5 24) pour un ou plusieurs jours de la semaine, puis relit le bus eBUS pour vérifier ce que le régulateur a réellement enregistré.",
       "fields": {
         "program": {
           "name": "Programme horaire",
-          "description": "Préfixe du programme horaire du régulateur : 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer', lecture seule sur VRC 700) ou 'SilentTimer' ('NoiseReductionTimer', lecture seule sur VRC 700)."
+          "description": "Préfixe du programme horaire du régulateur : 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer') ou 'SilentTimer' ('NoiseReductionTimer')."
         },
         "days": {
           "name": "Jours de la semaine",

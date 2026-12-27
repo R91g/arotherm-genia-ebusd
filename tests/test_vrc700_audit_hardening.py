@@ -1386,6 +1386,154 @@ class TestVrc700AuditHardening(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(res["truncated"])
         mock_unsub.assert_called_once()
 
+    async def test_vrc700_write_parameter_translates_timer_aliases_and_rejects_slots(
+        self,
+    ) -> None:
+        """write_parameter translates VRC 720 day aliases on VRC 700 and rejects _SlotN/_Slots."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            SERVICE_WRITE_PARAMETER,
+        )
+
+        hass = MagicMock()
+        registered: dict[str, Any] = {}
+        hass.services.has_service = MagicMock(return_value=False)
+        hass.services.async_register = MagicMock(
+            side_effect=lambda _d, name, handler, **_kw: registered.__setitem__(
+                name, handler
+            )
+        )
+        entry_700 = _make_entry(
+            entry_id="wp_alias_700", family=CONTROLLER_FAMILY_VRC700
+        )
+        coord_700 = SaunierGeniaCoordinator(hass, entry_700)
+        hass.data = {DOMAIN: {entry_700.entry_id: coord_700}}
+        _async_register_services(hass)
+
+        with patch(
+            "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
+            new=AsyncMock(),
+        ) as mock_pub:
+            for alias_name, expected_wire in (
+                ("CirculationTimer_Monday", "CcTimer_Monday"),
+                ("SilentTimer_Friday", "NoiseReductionTimer_Friday"),
+                ("CoolingTimer_Tuesday", "Z1CoolingTimer_Tuesday"),
+                ("CcTimer_Wednesday", "CcTimer_Wednesday"),
+            ):
+                mock_pub.reset_mock()
+                res = await registered[SERVICE_WRITE_PARAMETER](
+                    MagicMock(
+                        data={
+                            "circuit": "700",
+                            "name": alias_name,
+                            "value": "06:00;08:00;-:-;-:-;-:-;-:-",
+                            "entry_id": entry_700.entry_id,
+                        }
+                    )
+                )
+                self.assertEqual(res["name"], expected_wire)
+                self.assertEqual(res["topic"], f"ebusd/700/{expected_wire}/set")
+                mock_pub.assert_awaited_once_with(
+                    hass,
+                    f"ebusd/700/{expected_wire}/set",
+                    "06:00;08:00;-:-;-:-;-:-;-:-",
+                    qos=0,
+                    retain=False,
+                )
+
+            # VRC 720 multi-slot / slot-count registers must raise HomeAssistantError on VRC 700
+            for invalid_vrc700_timer in (
+                "CirculationTimer_Monday_Slot2",
+                "Z1Timer_Monday_Slot2",
+                "Z1Timer_Slots",
+                "CcTimer_Monday_Slot2",
+            ):
+                with self.assertRaises(HomeAssistantError):
+                    await registered[SERVICE_WRITE_PARAMETER](
+                        MagicMock(
+                            data={
+                                "circuit": "700",
+                                "name": invalid_vrc700_timer,
+                                "value": "1;6;0;8;0",
+                                "entry_id": entry_700.entry_id,
+                            }
+                        )
+                    )
+
+        # VRC 720 keeps CirculationTimer_Monday untouched
+        entry_720 = _make_entry(
+            entry_id="wp_alias_720", family=CONTROLLER_FAMILY_VRC720
+        )
+        coord_720 = SaunierGeniaCoordinator(hass, entry_720)
+        self.assertEqual(
+            coord_720.resolve_write_message("bass3", "CirculationTimer_Monday"),
+            "CirculationTimer_Monday",
+        )
+        self.assertEqual(
+            coord_720.resolve_write_message("bass3", "Z1Timer_Monday_Slot2"),
+            "Z1Timer_Monday_Slot2",
+        )
+
+    def test_vrc700_timer_write_ids_and_multirelay_enum_in_csvs(self) -> None:
+        """Verify 15.700/15.b7s CcTimer/NoiseReductionTimer 0x00 write IDs and MultiRelaySetting 4/5 across all 11 CSVs."""
+        import csv
+        from pathlib import Path
+
+        csv_dir = Path(__file__).parent.parent / "ebusd-configuration" / "vaillant"
+        weekdays = (
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+        )
+        for fname in ("15.700.csv", "15.b7s.csv"):
+            with (csv_dir / fname).open(encoding="utf-8", newline="") as fp:
+                rows = list(csv.reader(fp))
+            write_ids = {
+                r[3].strip(): (r[7].strip().lower(), r[8].strip().lower())
+                for r in rows
+                if len(r) >= 9 and r[0].strip() == "w"
+            }
+            for day_idx, day in enumerate(weekdays):
+                self.assertEqual(
+                    write_ids.get(f"CcTimer_{day}"),
+                    ("b524", f"040100020{day_idx}"),
+                    f"{fname}: CcTimer_{day} write ID mismatch",
+                )
+                self.assertEqual(
+                    write_ids.get(f"NoiseReductionTimer_{day}"),
+                    ("b524", f"040000020{day_idx}"),
+                    f"{fname}: NoiseReductionTimer_{day} write ID mismatch",
+                )
+
+        controller_csvs = (
+            "15.700.csv",
+            "15.b7s.csv",
+            "15.720.csv",
+            "15.bass2.csv",
+            "15.bass3.csv",
+            "15.basv2.csv",
+            "15.basv3.csv",
+            "15.ctls2.csv",
+            "15.ctls3.csv",
+            "15.ctlv2.csv",
+            "15.ctlv3.csv",
+        )
+        for fname in controller_csvs:
+            content = (csv_dir / fname).read_text(encoding="utf-8")
+            matching = [
+                line for line in content.splitlines() if ",MultiRelaySetting," in line
+            ]
+            self.assertEqual(
+                len(matching), 2, f"{fname}: expected r;u and w MultiRelaySetting rows"
+            )
+            for line in matching:
+                self.assertIn(
+                    "4=not_connected;5=cool", line, f"{fname}: missing 4/5 enum"
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

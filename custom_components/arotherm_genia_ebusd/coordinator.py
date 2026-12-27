@@ -492,6 +492,7 @@ class SaunierGeniaCoordinator:
         self._last_ebusd_tcp_info_lines: list[str] = []
         self._last_big00_scan_mono: float = 0.0
         self._big00_was_scanned: bool = False
+        self._big00_scan_failures: int = 0
         self._external_sweep_canaries: dict[tuple[str, str], list[float]] = {}
         self._self_requested_canaries: dict[tuple[str, str], float] = {}
         self._hassio_seed_mqtt_enabled: bool | None = None
@@ -3834,8 +3835,6 @@ class SaunierGeniaCoordinator:
                 self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
             elif not is_any_err:
                 self._missing_controller_registers.discard(big00_marker)
-                self._missing_controller_registers.discard("big00_storagetemps")
-                self._missing_controller_registers.discard("big00_energylevel")
                 if not self._missing_controller_registers:
                     self._async_set_repair_issue(
                         ISSUE_OUTDATED_CONTROLLER_CSV, active=False
@@ -4442,6 +4441,24 @@ class SaunierGeniaCoordinator:
         )
         return False
 
+    def resolve_write_message(self, circuit: str, message: str) -> str:
+        """Resolve wire message name for a write target, validating controller aliases/blocks."""
+        circuit_clean = validate_ebus_identifier("circuit", circuit)
+        message_clean = validate_ebus_identifier("message", message)
+        circuit_lower = circuit_clean.lower()
+        target_circuit = self.resolve_circuit(circuit_clean)
+        if (
+            circuit_lower in self._controller_state_targets
+            or target_circuit.lower() in self.controller_circuits
+        ):
+            resolved_msg, block_reason = self.controller_profile.resolve_write_message(
+                message_clean
+            )
+            if block_reason is not None:
+                raise HomeAssistantError(block_reason)
+            return validate_ebus_identifier("message", resolved_msg)
+        return message_clean
+
     async def async_write_parameter(
         self,
         circuit: str,
@@ -4454,7 +4471,7 @@ class SaunierGeniaCoordinator:
         and False when TCP exhausted all bus retries without delivering the write.
         """
         circuit = validate_ebus_identifier("circuit", circuit)
-        message = validate_ebus_identifier("message", message)
+        message = self.resolve_write_message(circuit, message)
         payload = validate_ebus_write_payload(value)
         circuit_lower = circuit.lower()
         is_controller = circuit_lower in self._controller_state_targets
@@ -4462,11 +4479,6 @@ class SaunierGeniaCoordinator:
         target_circuit = validate_ebus_identifier(
             "circuit", self.resolve_circuit(circuit)
         )
-        block_reason = self.controller_profile.get_write_block_reason(message)
-        if (
-            is_controller or target_circuit.lower() in self.controller_circuits
-        ) and block_reason is not None:
-            raise HomeAssistantError(block_reason)
 
         tcp_result = await self._async_write_via_tcp(target_circuit, message, payload)
         if tcp_result is False:
@@ -5027,8 +5039,15 @@ class SaunierGeniaCoordinator:
             k for k in self._unsupported_bus_messages if k[0] != CIRCUIT_BASS3
         }
         if self._missing_controller_registers:
-            self._missing_controller_registers.clear()
-            self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
+            self._missing_controller_registers = {
+                m
+                for m in self._missing_controller_registers
+                if m.startswith(("vr_71_", "vr7x_", "big00_"))
+            }
+            if not self._missing_controller_registers:
+                self._async_set_repair_issue(
+                    ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                )
 
         # Purge mirrored entries sourced only from retained frames of a previous controller
         # circuit (e.g. stale retained 700/* received before b7s/* during 700 -> b7s migration)
@@ -6157,7 +6176,21 @@ class SaunierGeniaCoordinator:
                             ISSUE_OUTDATED_CONTROLLER_CSV, active=True
                         )
                     elif big00_resp is not None and not big00_resp.startswith("ERR:"):
-                        self._missing_controller_registers.discard(big00_marker)
+                        tokens = big00_resp.split(None, 2)
+                        if (
+                            len(tokens) >= 2
+                            and tokens[0].lower() == CIRCUIT_BIG00
+                            and tokens[1].lower() == big00_msg.lower()
+                        ):
+                            self._missing_controller_registers.discard(big00_marker)
+                        else:
+                            vr71_ok = False
+                            self._missing_controller_registers.add(big00_marker)
+                            self._async_set_repair_issue(
+                                ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                            )
+                    else:
+                        vr71_ok = False
 
         if check_vr70 or (check_vr71 and has_vr71_csv):
             mc_defs, _missing_mc = await _tcp_find_defs("Mc1Operation", write_only=True)
@@ -6225,7 +6258,11 @@ class SaunierGeniaCoordinator:
                             ISSUE_OUTDATED_CONTROLLER_CSV, active=True
                         )
                     elif has_modern_bcd and vr71_ok:
-                        self._missing_controller_registers.clear()
+                        self._missing_controller_registers = {
+                            m
+                            for m in self._missing_controller_registers
+                            if m.startswith(("vr_71_", "vr7x_", "big00_"))
+                        }
                         for c in self.controller_circuits:
                             self._state.pop((c, "Z1HolidayTemp"), None)
                             self._state.pop((c, "z1holidaytemp"), None)
@@ -6233,9 +6270,10 @@ class SaunierGeniaCoordinator:
                             self._state.pop((c, "z1daytemp"), None)
                             self._canonical_names.pop((c, "z1holidaytemp"), None)
                             self._canonical_names.pop((c, "z1daytemp"), None)
-                        self._async_set_repair_issue(
-                            ISSUE_OUTDATED_CONTROLLER_CSV, active=False
-                        )
+                        if not self._missing_controller_registers:
+                            self._async_set_repair_issue(
+                                ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                            )
             else:
                 vrc700_ctrl_ok = True
                 for req_msg in self._controller_profile.tcp_required_find_messages:
@@ -6526,15 +6564,30 @@ class SaunierGeniaCoordinator:
             # eBUSd's normal broadcast startup scan after a daemon restart or reload.
             big00_just_scanned = False
             if self.has_ebus_dhw_tank:
+
+                def _is_big00_info_entry(dev: dict[str, str]) -> bool:
+                    if dev["address"].lower() != "a2":
+                        return False
+                    dev_id = dev.get("id", "").strip().lower()
+                    return not dev_id or "big00" in dev_id
+
                 a2_present = any(
-                    d["address"].lower() == "a2"
+                    _is_big00_info_entry(d)
                     for d in (*loaded_csv_devices, *missing_csv_devices)
                 )
                 if a2_present:
                     self._big00_was_scanned = True
+                    self._big00_scan_failures = 0
                 elif scan_finished:
                     now_mono = time.monotonic()
-                    cooldown = 30.0 if self._big00_was_scanned else 300.0
+                    backoff_schedule = (
+                        (30.0, 120.0, 300.0, 900.0, 3600.0)
+                        if self._big00_was_scanned
+                        else (300.0, 600.0, 1800.0, 3600.0)
+                    )
+                    cooldown = backoff_schedule[
+                        min(self._big00_scan_failures, len(backoff_schedule) - 1)
+                    ]
                     if (
                         self._last_big00_scan_mono == 0.0
                         or (now_mono - self._last_big00_scan_mono) >= cooldown
@@ -6565,11 +6618,57 @@ class SaunierGeniaCoordinator:
                                 lines = refreshed_lines
                                 self._last_ebusd_tcp_info_lines = list(lines)
                                 scan_finished, total_scanned = _parse_info_lines(lines)
-                                self._big00_was_scanned = any(
-                                    d["address"].lower() == "a2"
+                                discovered_a2 = any(
+                                    _is_big00_info_entry(d)
                                     for d in (*loaded_csv_devices, *missing_csv_devices)
                                 )
-                                big00_just_scanned = self._big00_was_scanned
+                                if discovered_a2:
+                                    self._big00_was_scanned = True
+                                    self._big00_scan_failures = 0
+                                    big00_just_scanned = True
+                                else:
+                                    self._big00_scan_failures += 1
+                                    next_cd = backoff_schedule[
+                                        min(
+                                            self._big00_scan_failures,
+                                            len(backoff_schedule) - 1,
+                                        )
+                                    ]
+                                    _LOGGER.debug(
+                                        "Targeted eBUSd `scan a2` did not expose BIG00 in `info` "
+                                        "(attempt %d); next retry in %.0fs",
+                                        self._big00_scan_failures,
+                                        next_cd,
+                                    )
+                            else:
+                                self._big00_scan_failures += 1
+                                next_cd = backoff_schedule[
+                                    min(
+                                        self._big00_scan_failures,
+                                        len(backoff_schedule) - 1,
+                                    )
+                                ]
+                                _LOGGER.debug(
+                                    "Targeted eBUSd `scan a2` `info` refresh timed out "
+                                    "(attempt %d); next retry in %.0fs",
+                                    self._big00_scan_failures,
+                                    next_cd,
+                                )
+                        else:
+                            self._big00_scan_failures += 1
+                            next_cd = backoff_schedule[
+                                min(
+                                    self._big00_scan_failures,
+                                    len(backoff_schedule) - 1,
+                                )
+                            ]
+                            _LOGGER.debug(
+                                "Targeted eBUSd `scan a2` attempt %d did not discover BIG00 "
+                                "(%s); next retry in %.0fs",
+                                self._big00_scan_failures,
+                                scan_resp[0] if scan_resp else "timeout",
+                                next_cd,
+                            )
 
             await self._async_verify_csvs_via_tcp(
                 reader,

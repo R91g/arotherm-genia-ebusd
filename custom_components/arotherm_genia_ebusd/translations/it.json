@@ -28,6 +28,9 @@
           "heating_circuits": "Circuiti / zone di riscaldamento attivi",
           "mixer_module": "Modulo miscelatore / espansione (VR 70 / VR 71)",
           "has_ebus_dhw_tank": "Bollitore ACS eBUS installato (uniSTOR exclusive / BIG00, a2)"
+        },
+        "data_description": {
+          "has_ebus_dhw_tank": "Richiede eBUSd TCP attivo per il rilevamento automatico tramite `scan a2` dopo i riavvii di ebusd (in modalità solo MQTT esegui manualmente `ebusctl scan a2` dopo ogni riavvio)."
         }
       },
       "ebusd_tcp": {
@@ -63,6 +66,9 @@
           "heating_circuits": "Circuiti / zone di riscaldamento attivi",
           "mixer_module": "Modulo miscelatore / espansione (VR 70 / VR 71)",
           "has_ebus_dhw_tank": "Bollitore ACS eBUS installato (uniSTOR exclusive / BIG00, a2)"
+        },
+        "data_description": {
+          "has_ebus_dhw_tank": "Richiede eBUSd TCP attivo per il rilevamento automatico tramite `scan a2` dopo i riavvii di ebusd (in modalità solo MQTT esegui manualmente `ebusctl scan a2` dopo ogni riavvio)."
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -150,7 +156,7 @@
     },
     "outdated_controller_csv": {
       "title": "File CSV della centralina obsoleto in eBUSd",
-      "description": "La tua istanza `ebusd` sta usando una versione obsoleta di `vaillant/15.*.csv` (`15.700`, `15.720`, `15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`) o `vaillant/26.vr_71.csv` (mancano aggiornamenti recenti come registri multizona `Hc2`/`Hc3` e `Z2`/`Z3`, `26.vr_71.csv` `SensorData1`/`SensorData2` o programmi da 12 fasce). Aggiorna `ebusd-configuration/vaillant/*.csv` nella cartella di configurazione di `ebusd` e ricarica/riavvia `ebusd`. Questo avviso si risolverà automaticamente al ricaricamento.\n\nComando rapido di installazione/aggiornamento (da Terminal & SSH o dal tuo host eBUSd):\n`{install_cmd}`"
+      "description": "La tua istanza `ebusd` sta usando una versione obsoleta di `vaillant/15.*.csv` (`15.700`, `15.720`, `15.bass2`, `15.bass3`, `15.basv2`, `15.basv3`, `15.ctls2`, `15.ctls3`, `15.ctlv2`, `15.ctlv3`) , `vaillant/26.vr_71.csv` o `vaillant/a2.big00.csv` (mancano aggiornamenti recenti come registri multizona `Hc2`/`Hc3` e `Z2`/`Z3`, `26.vr_71.csv` `SensorData1`/`SensorData2` o programmi da 12 fasce). Aggiorna `ebusd-configuration/vaillant/*.csv` nella cartella di configurazione di `ebusd` e ricarica/riavvia `ebusd`. Questo avviso si risolverà automaticamente al ricaricamento.\n\nComando rapido di installazione/aggiornamento (da Terminal & SSH o dal tuo host eBUSd):\n`{install_cmd}`"
     },
     "outdated_vwzio_csv": {
       "title": "File 76.vwzio.csv / 76.vwzio.HW0504.csv / 76.vwz.csv obsoleto in eBUSd",
@@ -1682,11 +1688,11 @@
   "services": {
     "set_weekly_timer": {
       "name": "Imposta programmazione oraria settimanale (b5 55 / b5 24)",
-      "description": "Configura o elimina una fascia oraria settimanale sulla centralina climatica (VRC 720 / MiPro Sense b5 55 o VRC 700 / MiPro b5 24) per Riscaldamento Zone 1–3, Acqua Calda Sanitaria (ACS), Raffrescamento Zone 1–3, Ricircolo o Modalità silenziosa. Supporta fino a 12 fasce giornaliere per riscaldamento/raffrescamento/silenzioso e 3 per ACS/ricircolo su VRC 720, oppure fino a 3 fasce giornaliere a passi di 10 minuti senza temperatura per fascia su VRC 700 (ricircolo e silenzioso restano in sola lettura su VRC 700).",
+      "description": "Configura o elimina una fascia oraria settimanale sulla centralina climatica (VRC 720 / MiPro Sense b5 55 o VRC 700 / MiPro b5 24) per Riscaldamento Zone 1–3, Acqua Calda Sanitaria (ACS), Raffrescamento Zone 1–3, Ricircolo o Modalità silenziosa. Supporta fino a 12 fasce giornaliere per riscaldamento/raffrescamento/silenzioso e 3 per ACS/ricircolo su VRC 720, oppure fino a 3 fasce giornaliere a passi di 10 minuti senza temperatura per fascia su VRC 700.",
       "fields": {
         "circuit_type": {
           "name": "Tipo circuito",
-          "description": "Circuito orario da modificare: 'heating', 'heating_z2', 'heating_z3', 'dhw', 'cooling', 'cooling_z2', 'cooling_z3', 'circulation' (sola lettura su VRC 700) o 'silent' (sola lettura su VRC 700)."
+          "description": "Circuito orario da modificare: 'heating', 'heating_z2', 'heating_z3', 'dhw', 'cooling', 'cooling_z2', 'cooling_z3', 'circulation' o 'silent'."
         },
         "day": {
           "name": "Giorno della settimana",
@@ -1980,11 +1986,11 @@
     },
     "write_time_program": {
       "name": "Scrivi programma orario settimanale",
-      "description": "Sostituisce tutte le fasce orarie giornaliere (fino a 12 per riscaldamento/raffrescamento/silenzioso e 3 per ACS/ricircolo su VRC 720 b5 55; fino a 3 a passi di 10 minuti senza temperatura per fascia su VRC 700 b5 24, dove CcTimer e NoiseReductionTimer restano in sola lettura) per uno o più giorni della settimana, quindi rilegge dal bus eBUS per verificare quanto effettivamente memorizzato.",
+      "description": "Sostituisce tutte le fasce orarie giornaliere (fino a 12 per riscaldamento/raffrescamento/silenzioso e 3 per ACS/ricircolo su VRC 720 b5 55; fino a 3 a passi di 10 minuti senza temperatura per fascia su VRC 700 b5 24) per uno o più giorni della settimana, quindi rilegge dal bus eBUS per verificare quanto effettivamente memorizzato.",
       "fields": {
         "program": {
           "name": "Programma orario",
-          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer', sola lettura su VRC 700) o 'SilentTimer' ('NoiseReductionTimer', sola lettura su VRC 700)."
+          "description": "Prefisso del programma orario della centralina: 'Z1Timer', 'Z2Timer', 'Z3Timer', 'HwcTimer', 'CoolingTimer' ('Z1CoolingTimer'), 'Z2CoolingTimer', 'Z3CoolingTimer', 'CirculationTimer' ('CcTimer') o 'SilentTimer' ('NoiseReductionTimer')."
         },
         "days": {
           "name": "Giorni della settimana",

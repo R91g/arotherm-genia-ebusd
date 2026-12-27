@@ -2490,13 +2490,16 @@ def _async_register_services(hass: HomeAssistant) -> None:
             validated_payload = validate_ebus_write_payload(value)
 
             target_circuit = coordinator.resolve_circuit(circuit)
-            topic = f"{coordinator.mqtt_prefix}/{target_circuit}/{name}/set"
+            resolved_name = coordinator.resolve_write_message(circuit, name)
+            topic = f"{coordinator.mqtt_prefix}/{target_circuit}/{resolved_name}/set"
 
             try:
-                write_ok = await coordinator.async_write_parameter(circuit, name, value)
+                write_ok = await coordinator.async_write_parameter(
+                    circuit, resolved_name, value
+                )
                 if write_ok is False:
                     raise HomeAssistantError(
-                        f"eBUSd failed to write '{target_circuit}/{name}' after retries "
+                        f"eBUSd failed to write '{target_circuit}/{resolved_name}' after retries "
                         "(bus communication error)."
                     )
             except HomeAssistantError:
@@ -2510,7 +2513,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 "status": "success",
                 "circuit": circuit,
                 "target_circuit": target_circuit,
-                "name": name,
+                "name": resolved_name,
                 "value": validated_payload,
                 "topic": topic,
             }

@@ -1307,8 +1307,7 @@ class TestWeeklyTimerSlots(unittest.TestCase):
         )
 
         coord = SaunierGeniaCoordinator(hass, MagicMock(data={"mqtt_prefix": "ebusd"}))
-        coord._is_ebus_operational_override = True
-        type(coord).is_ebus_operational = property(lambda self: True)
+        coord._state[("hmux0", "status01")] = {"temp1": 35.0}
 
         written_params: list[tuple[str, str, Any]] = []
 

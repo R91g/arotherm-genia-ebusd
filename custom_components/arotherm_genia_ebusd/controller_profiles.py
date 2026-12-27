@@ -7,6 +7,7 @@ remain clean and strictly isolated.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -34,6 +35,21 @@ from .const import (
     build_zone_hydration_messages,
     format_climate_controller_model,
     resolve_controller_family,
+)
+
+_VRC700_WEEKDAY_BY_LOWER: Mapping[str, str] = {
+    day.lower(): day for day in WEEKDAYS_LIST
+}
+_VRC700_TIMER_WRITE_PREFIX_ALIASES: tuple[tuple[str, str], ...] = (
+    ("circulationtimer_", "CcTimer_"),
+    ("silenttimer_", "NoiseReductionTimer_"),
+    ("coolingtimer_", "Z1CoolingTimer_"),
+)
+_VRC720_MULTI_SLOT_TIMER_RE = re.compile(
+    r"^(?:z[123]timer|z[123]coolingtimer|coolingtimer|hwctimer|"
+    r"circulationtimer|cctimer|silenttimer|noisereductiontimer)"
+    r"_(?:slots|[a-z]+_slot\d+)$",
+    re.IGNORECASE,
 )
 
 
@@ -563,6 +579,42 @@ class ControllerProfile:
                     "(read-only until the eBUS write instance byte 0xff vs 0x00 is confirmed on hardware)."
                 )
         return None
+
+    def resolve_write_message(self, message: str) -> tuple[str, str | None]:
+        """Resolve a controller write message name and optional block reason for this profile.
+
+        On VRC 700 (b5 24):
+        - Rejects VRC 720-only `_SlotN` / `_Slots` schedule register writes.
+        - Translates VRC 720 canonical weekday schedule aliases to their 15.700.csv /
+          15.b7s.csv wire names (`CirculationTimer_<Day>` -> `CcTimer_<Day>`,
+          `SilentTimer_<Day>` -> `NoiseReductionTimer_<Day>`,
+          `CoolingTimer_<Day>` -> `Z1CoolingTimer_<Day>`).
+        """
+        stripped = message.strip()
+        if not self.is_vrc700:
+            return stripped, self.get_write_block_reason(stripped)
+
+        if _VRC720_MULTI_SLOT_TIMER_RE.match(stripped):
+            return (
+                stripped,
+                (
+                    f"Writing '{stripped}' is not supported on {self.family.value}: "
+                    "b5 24 schedules use a single message per weekday (for example "
+                    "'Z1Timer_Monday', 'CcTimer_Monday', 'NoiseReductionTimer_Monday') "
+                    "without '_SlotN' or '_Slots' registers."
+                ),
+            )
+
+        msg_lower = stripped.lower()
+        for alias_prefix, wire_prefix in _VRC700_TIMER_WRITE_PREFIX_ALIASES:
+            if msg_lower.startswith(alias_prefix):
+                suffix = stripped[len(alias_prefix) :]
+                canonical_day = _VRC700_WEEKDAY_BY_LOWER.get(suffix.lower())
+                if canonical_day is not None:
+                    resolved = f"{wire_prefix}{canonical_day}"
+                    return resolved, self.get_write_block_reason(resolved)
+
+        return stripped, self.get_write_block_reason(stripped)
 
     def get_timer_write_block_reason(self, circuit_type: str) -> str | None:
         """Return a reason string if weekly timer writes for `circuit_type` are blocked, else None."""

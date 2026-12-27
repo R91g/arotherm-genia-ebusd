@@ -397,7 +397,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
 # Historical tag compatibility: allow skipping ONLY on a confirmed HTTP 404
 # when the requested ref predates the introduction of that specific CSV file.
-# On main, feature branches, and v1.6.0-beta.3+, ALL 23 CSVs are mandatory.
+# On main, feature branches, and v1.6.0-beta.3+, ALL 24 CSVs are mandatory.
 can_skip_missing_csv() {
     rel_file="$1"
     ref_name="$2"

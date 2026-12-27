@@ -37,6 +37,7 @@ from custom_components.arotherm_genia_ebusd.const import (
     CONF_OUTDOOR_MODEL,
     CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
     CONTROLLER_FAMILY_VRC700,
+    CONTROLLER_FAMILY_VRC720,
     DEVICE_DHW_TANK,
     DOMAIN,
     ISSUE_OUTDATED_CONTROLLER_CSV,
@@ -64,6 +65,7 @@ def _make_entry(
     has_migo_link: bool = True,
     poll_outdoor_with_gw: bool = False,
     enable_tcp: bool = False,
+    controller_family: str = CONTROLLER_FAMILY_VRC700,
 ) -> MagicMock:
     entry = MagicMock()
     entry.entry_id = entry_id
@@ -73,7 +75,7 @@ def _make_entry(
         CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
         CONF_OUTDOOR_MODEL: "aroTHERM plus VWL 75/6 A",
         CONF_INDOOR_MODEL: "VWZ MEH 97/6",
-        CONF_CONTROLLER_FAMILY: CONTROLLER_FAMILY_VRC700,
+        CONF_CONTROLLER_FAMILY: controller_family,
         CONF_HAS_WIRELESS_ROOM_UNIT: False,
         CONF_HAS_MIGO_LINK: has_migo_link,
         CONF_HEATING_CIRCUITS: 1,
@@ -522,3 +524,227 @@ class TestEbusDhwTankBig00(unittest.IsolatedAsyncioTestCase):
                 SaunierGeniaCoordinator(MagicMock(), _make_entry()), desc
             )
             self.assertTrue(str(ent.unique_id).startswith("big00_test_big00_"))
+
+    async def test_big00_partial_csv_repairs_do_not_flap_or_clear_falsely(self) -> None:
+        """Partial BIG00 CSV must keep Repair active across MQTT, non-big00 TCP replies, and VRC 720 cycles."""
+        hass = MagicMock()
+
+        def _push_mqtt(
+            coord: SaunierGeniaCoordinator,
+            topic: str,
+            payload: Any,
+            *,
+            retain: bool = False,
+        ) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload if isinstance(payload, str) else json.dumps(payload)
+            msg.retain = retain
+            coord._async_on_mqtt_message(msg)
+
+        # 1. MQTT-only partial CSV: StorageTemps valid must NOT discard missing EnergyLevel marker
+        entry_mqtt = _make_entry(
+            entry_id="tank_partial_mqtt", has_dhw_tank=True, enable_tcp=False
+        )
+        coord_mqtt = SaunierGeniaCoordinator(hass, entry_mqtt)
+        _push_mqtt(
+            coord_mqtt,
+            "ebusd/scan.a2",
+            {"MF": {"value": "Vaillant"}, "ID": {"value": "BIG00"}},
+        )
+        with patch.object(coord_mqtt, "_async_set_repair_issue") as mock_rep:
+            _push_mqtt(
+                coord_mqtt,
+                "ebusd/big00/EnergyLevel",
+                "ERR: element not found",
+                retain=False,
+            )
+            mock_rep.assert_called_with(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
+            mock_rep.reset_mock()
+
+            # Valid StorageTemps arrives while EnergyLevel is still missing -> Repair must NOT clear
+            _push_mqtt(
+                coord_mqtt,
+                "ebusd/big00/StorageTemps",
+                {"temp_top": {"value": 54.0}, "temp_bottom": {"value": 51.0}},
+                retain=False,
+            )
+            self.assertIn("big00_energylevel", coord_mqtt._missing_controller_registers)
+            self.assertFalse(
+                any(
+                    c.args == (ISSUE_OUTDATED_CONTROLLER_CSV,)
+                    and c.kwargs.get("active") is False
+                    for c in mock_rep.call_args_list
+                )
+            )
+
+            # Once EnergyLevel also arrives valid, Repair clears cleanly
+            _push_mqtt(
+                coord_mqtt,
+                "ebusd/big00/EnergyLevel",
+                {"level": {"value": 60}},
+                retain=False,
+            )
+            self.assertEqual(coord_mqtt._missing_controller_registers, set())
+            mock_rep.assert_called_with(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
+
+        # 2. TCP find must verify circuit == big00 (non-big00 reply must keep Repair active)
+        entry_tcp = _make_entry(
+            entry_id="tank_partial_tcp",
+            has_dhw_tank=True,
+            enable_tcp=True,
+            controller_family=CONTROLLER_FAMILY_VRC720,
+        )
+        coord_tcp = SaunierGeniaCoordinator(hass, entry_tcp)
+        stream_wrong_circuit = _FakeTcpStream(
+            {
+                "info": [
+                    [
+                        "version: ebusd 26.1.26.1",
+                        "signal: acquired",
+                        "scan: finished",
+                        'address a2: slave, scanned "MF=Vaillant;ID=BIG00;SW=0008;HW=5603", loaded "vaillant/a2.big00.csv"',
+                    ]
+                ],
+                "find StorageTemps": [["other StorageTemps = 54.0;51.0"]],
+                "find EnergyLevel": [["big00 EnergyLevel = 55"]],
+            }
+        )
+        with (
+            patch.object(
+                coord_tcp,
+                "_async_open_tcp_connection",
+                new=AsyncMock(
+                    return_value=(stream_wrong_circuit, stream_wrong_circuit)
+                ),
+            ),
+            patch.object(
+                coord_tcp, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()
+            ),
+            patch.object(coord_tcp, "_async_set_repair_issue") as mock_tcp_rep,
+        ):
+            await coord_tcp._async_fetch_ebusd_tcp_info()
+            self.assertIn("big00_storagetemps", coord_tcp._missing_controller_registers)
+            mock_tcp_rep.assert_any_call(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
+
+        # 3. VRC 720 controller verification cycle when a2 is absent must NOT wipe existing big00_* markers
+        coord_tcp._last_big00_scan_mono = 10_000_000.0  # skip scan a2 in this cycle
+        stream_ctrl_only = _FakeTcpStream(
+            {
+                "info": [
+                    [
+                        "version: ebusd 26.1.26.1",
+                        "signal: acquired",
+                        "scan: finished",
+                        'address 15: slave, scanned "MF=Vaillant;ID=BASS3;SW=0708;HW=4304", loaded "vaillant/15.bass3.csv"',
+                    ]
+                ],
+                "find Hc3CircuitType": [["bass3 Hc3CircuitType = inactive"]],
+                "find -f Errorhistory": [
+                    [
+                        "r;u,bass3,Errorhistory,b503,0101,index,m,UCH,status,UCH,time,BTM,date,BDA:3,error,UIN"
+                    ]
+                ],
+            }
+        )
+        with (
+            patch.object(
+                coord_tcp,
+                "_async_open_tcp_connection",
+                new=AsyncMock(return_value=(stream_ctrl_only, stream_ctrl_only)),
+            ),
+            patch.object(
+                coord_tcp, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()
+            ),
+            patch.object(coord_tcp, "_async_set_repair_issue") as mock_ctrl_rep,
+        ):
+            await coord_tcp._async_fetch_ebusd_tcp_info()
+            self.assertIn("big00_storagetemps", coord_tcp._missing_controller_registers)
+            self.assertFalse(
+                any(
+                    c.args == (ISSUE_OUTDATED_CONTROLLER_CSV,)
+                    and c.kwargs.get("active") is False
+                    for c in mock_ctrl_rep.call_args_list
+                )
+            )
+
+    async def test_scan_a2_exponential_backoff_and_recovery_reset(self) -> None:
+        """Repeated failed `scan a2` attempts back off progressively and reset once a2 reappears."""
+        hass = MagicMock()
+        entry = _make_entry(entry_id="tank_backoff", has_dhw_tank=True, enable_tcp=True)
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._big00_was_scanned = True  # previously seen, now disappeared
+
+        info_without_a2 = [
+            "version: ebusd 26.1.26.1",
+            "signal: acquired",
+            "scan: finished",
+            'address 15: slave, scanned "MF=Vaillant;ID=70000;SW=0615;HW=6903", loaded "vaillant/15.700.csv"',
+        ]
+
+        async def _run_poll(now_mono: float, scan_reply: list[str]) -> _FakeTcpStream:
+            stream = _FakeTcpStream(
+                {
+                    "info": [list(info_without_a2)],
+                    "scan a2": [list(scan_reply)],
+                }
+            )
+            with (
+                patch(
+                    "custom_components.arotherm_genia_ebusd.coordinator.time.monotonic",
+                    return_value=now_mono,
+                ),
+                patch.object(
+                    coord,
+                    "_async_open_tcp_connection",
+                    new=AsyncMock(return_value=(stream, stream)),
+                ),
+                patch.object(coord, "_async_verify_csvs_via_tcp", new=AsyncMock()),
+                patch.object(
+                    coord, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()
+                ),
+            ):
+                await coord._async_fetch_ebusd_tcp_info()
+            return stream
+
+        # Attempt 1 at t=1000 fails -> _big00_scan_failures = 1 (next cooldown = 120s)
+        s1 = await _run_poll(1000.0, ["ERR: no signal"])
+        self.assertIn("scan a2", s1.commands)
+        self.assertEqual(coord._big00_scan_failures, 1)
+
+        # At t=1060 (+60s < 120s): must NOT scan again
+        s2 = await _run_poll(1060.0, ["ERR: no signal"])
+        self.assertNotIn("scan a2", s2.commands)
+
+        # At t=1125 (+125s >= 120s): Attempt 2 fails -> _big00_scan_failures = 2 (next cooldown = 300s)
+        s3 = await _run_poll(1125.0, ["ERR: no signal"])
+        self.assertIn("scan a2", s3.commands)
+        self.assertEqual(coord._big00_scan_failures, 2)
+
+        # At t=1300 (+175s < 300s): must NOT scan again
+        s4 = await _run_poll(1300.0, ["ERR: no signal"])
+        self.assertNotIn("scan a2", s4.commands)
+
+        # When a2 reappears in info, failure counter resets cleanly to 0
+        stream_back = _FakeTcpStream(
+            {
+                "info": [
+                    [
+                        *info_without_a2,
+                        'address a2: slave, scanned "MF=Vaillant;ID=BIG00;SW=0008;HW=5603", loaded "vaillant/a2.big00.csv"',
+                    ]
+                ]
+            }
+        )
+        with (
+            patch.object(
+                coord,
+                "_async_open_tcp_connection",
+                new=AsyncMock(return_value=(stream_back, stream_back)),
+            ),
+            patch.object(coord, "_async_verify_csvs_via_tcp", new=AsyncMock()),
+            patch.object(coord, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()),
+        ):
+            await coord._async_fetch_ebusd_tcp_info()
+        self.assertEqual(coord._big00_scan_failures, 0)
+        self.assertTrue(coord._big00_was_scanned)
