@@ -664,7 +664,7 @@
         "name": "Verdichter läuft"
       },
       "primary_circulation_pump": {
-        "name": "Primärkreispumpe"
+        "name": "Zirkulationspumpe"
       },
       "defrost_active": {
         "name": "Abtauung aktiv"

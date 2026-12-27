@@ -4919,10 +4919,29 @@ class SaunierGeniaCoordinator:
                     and not self._is_hmu_message_supported_for_sw(m)
                 )
             ]
-            # 2. Find missing HMU specific messages
+            # 2. Find missing HMU specific messages (base hydration + enabled optional outdoor registers)
+            hmu_candidates = list(
+                dict.fromkeys(
+                    [
+                        *HMU_HW5103_HYDRATION_MESSAGES,
+                        *(
+                            (CIRCUIT_HMU, m)
+                            for c, m in self._optional_poll_counts
+                            if c in OUTDOOR_CIRCUITS
+                            and not self._is_unsupported_optional_outdoor_message(c, m)
+                        ),
+                        *(
+                            (CIRCUIT_HMU, m)
+                            for c, m in self._optional_live_poll_counts
+                            if c in OUTDOOR_CIRCUITS
+                            and not self._is_unsupported_optional_outdoor_message(c, m)
+                        ),
+                    ]
+                )
+            )
             missing_hmu = [
                 (c, m)
-                for (c, m) in HMU_HW5103_HYDRATION_MESSAGES
+                for (c, m) in hmu_candidates
                 if not self.has_message(c, m)
                 and (c, m) not in self._pending_hydration
                 and not (

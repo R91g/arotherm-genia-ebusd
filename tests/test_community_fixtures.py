@@ -744,6 +744,67 @@ class TestCommunityFixtures(unittest.TestCase):
         self.assertAlmostEqual(_val("calculated_hc_cop"), 4.21, places=2)
         self.assertAlmostEqual(_val("calculated_live_cop"), 5.02, places=2)
 
+        # Issue #38: All 4 hardware SCOP sensors populate on HMU00 (monthly via Cop*Month, total via CopHc/CopHwc)
+        self.assertEqual(_val("hw_scop_hc_month"), 2.9)
+        self.assertEqual(_val("hw_scop_hwc_month"), 2.7)
+        self.assertEqual(_val("hw_scop_hc_total"), 4.0)
+        self.assertEqual(_val("hw_scop_hwc_total"), 3.2)
+
+        # Late HMU switch queues enabled optional HMU registers (CopHcMonth/CopHwcMonth) immediately
+        from unittest.mock import patch as _patch
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_HMU,
+            CIRCUIT_HMUX0,
+        )
+
+        coord_late = SaunierGeniaCoordinator(self.hass, entry)
+        coord_late._initial_hydration_started = True
+        coord_late._optional_poll_counts[(CIRCUIT_HMUX0, "RunDataScopHcMonth")] = 1
+        coord_late._optional_poll_counts[(CIRCUIT_HMUX0, "CopHcMonth")] = 1
+        coord_late._optional_poll_counts[(CIRCUIT_HMUX0, "CopHwcMonth")] = 1
+        queued_late: list[tuple[str, str]] = []
+
+        def _capture_bg(coro: Any, name: str = "") -> MagicMock:
+            coro.close()
+            t = MagicMock()
+            t.done.return_value = True
+            return t
+
+        self.hass.async_create_background_task = MagicMock(side_effect=_capture_bg)
+        with _patch.object(
+            coord_late,
+            "_async_run_hydration_queue",
+            new=MagicMock(
+                side_effect=lambda items: (
+                    queued_late.extend(items),
+                    MagicMock(close=MagicMock()),
+                )[1]
+            ),
+        ):
+            coord_late._active_outdoor_circuit = CIRCUIT_HMU
+            coord_late._async_on_outdoor_circuit_changed(CIRCUIT_HMU)
+        queued_names = {m for _c, m in queued_late}
+        self.assertIn("CopHcMonth", queued_names)
+        self.assertIn("CopHwcMonth", queued_names)
+        self.assertNotIn("RunDataScopHcMonth", queued_names)
+
+        # Issue #38: German translation for primary_circulation_pump (StatusCirPump / b5 12 00)
+        de_path = os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "custom_components",
+            "arotherm_genia_ebusd",
+            "translations",
+            "de.json",
+        )
+        with open(de_path, "r", encoding="utf-8") as fp_de:
+            de_trans = json.load(fp_de)
+        self.assertEqual(
+            de_trans["entity"]["binary_sensor"]["primary_circulation_pump"]["name"],
+            "Zirkulationspumpe",
+        )
+
     def test_gigatexel_issue34_vr71_vr92_2zone_fixture(self) -> None:
         """Verify Issue #34 real 2-zone CTLV2 + VR 71 + VR 92 (Zone 2) + HMU00 SW=0905 fixture."""
         from custom_components.arotherm_genia_ebusd.const import (
