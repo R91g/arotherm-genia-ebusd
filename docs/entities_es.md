@@ -97,7 +97,7 @@ Leyenda de la columna **Por defecto**:
 | Entidad | Plataforma | Origen eBUS | Por defecto | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
 | Compresor en marcha | `binary_sensor` | `hmux0/StateCompressor` | Activa | `on` mientras el compresor está activo. |
-| Bomba de recirculación ACS | `binary_sensor` | `hmux0/StatusCirPump` | Activa | `on` mientras la orden de bomba de recirculación ACS (`b5 12 00`) está activa. |
+| Bomba de recirculación ACS | `binary_sensor` | `hmux0/StatusCirPump` | Activa | `on` mientras está activa la orden del regulador al relé de recirculación ACS (`b5 12 00`); refleja la orden en bus siempre que `MultiRelaySetting=circulation`, aunque no haya bomba física conectada (permanece `on` de forma continua si `HwcOpMode=day`). |
 | Desescarche activo (Defrost) | `binary_sensor` | `hmux0/HMUStatusCode` | Activa | `on` durante el desescarche (`S.516` / `PowerStatus` modo 4). |
 | Integración de energía activa | `binary_sensor` | `hmux0/PowerStatus` | Activa | `on` durante ciclos activos de calor, frío, ACS o desescarche. |
 | Válvula inversora de 4 vías | `binary_sensor` | `hmux0/RunDataFourWayValve` | Activa (Diag) | Estado en vivo de la válvula inversora (refrigeración / desescarche). |

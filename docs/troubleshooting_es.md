@@ -71,6 +71,29 @@ Es el síntoma típico de *jitter* de latencia en Wi-Fi de 2,4 GHz con adaptador
 3. **Actualiza el firmware del adaptador** y crea una reserva DHCP para su IP. Si quieres eliminar el *jitter* por completo, pasa el adaptador a Ethernet por cable (por ejemplo, con el módulo USR-ES1 / W5500 en el eBUS Adapter Shield/Stick C6).
 </details>
 
+<details>
+<summary><b>8. ¿Por qué <code>Bomba de recirculación ACS</code> (<code>StatusCirPump</code>) muestra <code>on</code> aunque no tenga ninguna bomba física de recirculación conectada?</b></summary>
+
+`StatusCirPump` (`b5 12 00`) refleja la **orden del regulador al relé multifunción** en el bus, no el consumo real de una bomba física. Siempre que el relé multifunción esté en su ajuste de fábrica (`MultiRelaySetting = circulation`), el regulador enviará `on` (`100`) durante las franjas activas de `CirculationTimer` / `CcTimer` — o de forma **continua (24 h)** si tienes `HwcOpMode = day` (ACS en modo manual continuo) — aunque no haya ninguna bomba conectada a ese borne.
+
+Si lo que buscas monitorizar es la **bomba primaria de calefacción** de la bomba de calor, consulta `Potencia bomba circuito edificio` (`RunDataBuildingCPumpPower`), `Modulación bomba primaria` (`BuildingPumpModulation`, deshabilitada por defecto en `HMUX0`) o `Estado bomba circuito 1..3` (`Hc1..Hc3PumpStatus`).
+</details>
+
+<details>
+<summary><b>9. ¿Por qué aparecen <code>VR_92</code>, <code>VR_91</code> o <code>SOL00</code> sin archivo CSV en <code>ebusctl info</code>?</b></summary>
+
+- **`VR_91` / `VR_92` (mandos ambiente remotos):** No tienen CSV propio en `ebusd-configuration` porque sus lecturas de temperatura y humedad ambiente se retransmiten directamente a través de los registros `Z1..Z3` del regulador principal (`15.*.csv`).
+- **`ec:SOL00`:** Aunque en upstream `ebusd-configuration` existe `ec.sol.sc.csv` (para módulos solares `VR 68`), esta integración lee toda la telemetría solar mediante los registros `Solar*` del regulador (`15.*.csv`) y no utiliza el circuito `sc` (el `VRC 720` también anuncia un subdispositivo virtual `ec:SOL00` con su mismo SW/HW).
+
+Como ninguno requiere CSV adicional para esta integración, el sensor `Dispositivos eBUS con CSV pendiente` sigue mostrando `OK` y los lista aparte en el atributo diagnóstico `no_csv_needed_devices`.
+</details>
+
+<details>
+<summary><b>10. ¿Por qué se bloquea la escritura en los horarios de refrigeración (<code>CoolingTimer</code> / <code>Z2CoolingTimer</code> / <code>Z3CoolingTimer</code>)?</b></summary>
+
+Antes de escribir cualquier horario de refrigeración, la integración comprueba en vivo el registro de habilitación de refrigeración del instalador (`Hc1CoolingEnabled`, `Hc2CoolingEnabled` o `Hc3CoolingEnabled`). Si la refrigeración está **deshabilitada en la configuración de instalador** (`off`), la escritura se bloquea para evitar escrituras inválidas en instalaciones solo-calefacción. Esta comprobación mira la capacidad habilitada en el circuito, no la estación del año: si `Hc{n}CoolingEnabled` está en `on`, puedes editar los horarios de refrigeración durante todo el año (incluido invierno).
+</details>
+
 ## Cómo Reportar un Issue
 
 Al abrir un [issue en GitHub](https://github.com/R91g/arotherm-genia-ebusd/issues), incluye:

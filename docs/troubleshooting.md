@@ -71,6 +71,29 @@ This is a classic symptom of 2.4 GHz Wi-Fi latency jitter with `ens:` (enhanced 
 3. **Update the adapter firmware** and set a DHCP reservation for its IP. For near-zero jitter, switch the adapter to wired Ethernet (for example, the USR-ES1 / W5500 Ethernet module on eBUS Adapter Shield/Stick C6).
 </details>
 
+<details>
+<summary><b>8. Why does <code>DHW Circulation Pump</code> (<code>StatusCirPump</code>) show <code>on</code> even though I have no physical DHW circulation pump wired?</b></summary>
+
+`StatusCirPump` (`b5 12 00`) reports the **controller's relay command** on the bus, not electrical current draw from a physical pump. Whenever the controller's multifunction relay is set to factory default (`MultiRelaySetting = circulation`), the controller sends `on` (`100`) during active `CirculationTimer` / `CcTimer` windows — or **continuously (24/7)** if `HwcOpMode = day` (manual continuous DHW) — even when no physical pump is wired to that relay terminal.
+
+If you want to monitor the heat pump's **primary heating/building water pump**, check `Building Circuit Pump Power` (`RunDataBuildingCPumpPower`), `Building Pump Modulation` (`BuildingPumpModulation`, disabled by default on `HMUX0`), or `Heating Circuit 1..3 Pump Status` (`Hc1..Hc3PumpStatus`).
+</details>
+
+<details>
+<summary><b>9. Why do <code>VR_92</code>, <code>VR_91</code>, or <code>SOL00</code> appear without a loaded CSV in <code>ebusctl info</code>?</b></summary>
+
+- **`VR_91` / `VR_92` (remote room units):** Upstream `ebusd-configuration` does not ship a dedicated CSV for them because their room temperature and humidity readings are relayed directly through the main controller's `Z1..Z3` registers (`15.*.csv`).
+- **`ec:SOL00`:** Although upstream `ebusd-configuration` includes `ec.sol.sc.csv` (for legacy `VR 68` solar modules), this integration reads all solar telemetry through the controller's `Solar*` registers (`15.*.csv`) and does not use the `sc` circuit (`VRC 720` also exposes a virtual `ec:SOL00` sub-device with matching SW/HW).
+
+Because none of them require an extra CSV for this integration to work, `eBUS Missing CSV Devices` keeps reporting `OK` and lists them separately under its `no_csv_needed_devices` diagnostic attribute.
+</details>
+
+<details>
+<summary><b>10. Why are writes to cooling schedules (<code>CoolingTimer</code> / <code>Z2CoolingTimer</code> / <code>Z3CoolingTimer</code>) blocked?</b></summary>
+
+Before writing any cooling schedule, the integration checks the circuit's installer cooling-enable flag (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, or `Hc3CoolingEnabled`) live on the bus. If cooling is **disabled in the installer configuration** (`off`), writes are blocked to prevent invalid bus writes on heating-only setups. This guard checks the hardware capability flag rather than the current season — if `Hc{n}CoolingEnabled` is `on`, cooling schedules can be edited year-round (including during winter).
+</details>
+
 ## Reporting an Issue
 
 When opening a [GitHub issue](https://github.com/R91g/arotherm-genia-ebusd/issues), include:
