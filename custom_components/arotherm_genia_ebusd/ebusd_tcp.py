@@ -437,6 +437,7 @@ class EbusdBusHardware:
     has_wireless_room_unit: bool | None = None
     has_vr70: bool | None = None
     has_vr71: bool | None = None
+    has_ebus_dhw_tank: bool | None = None
     mixer_module: str | None = None
     heating_circuits: int | None = None
     manufacturer: str | None = None
@@ -511,6 +512,15 @@ def parse_ebusd_info_hardware(
         for addr, (dev_id, loaded_csv) in scanned_devices.items()
         if addr in ("26", "27")
     )
+    has_ebus_dhw_tank: bool | None = (
+        True
+        if any(
+            "BIG00" in dev_id or "a2.big00" in loaded_csv
+            for addr, (dev_id, loaded_csv) in scanned_devices.items()
+            if addr == "a2"
+        )
+        else None
+    )
     if has_vr71:
         mixer_module = MIXER_MODULE_VR71
     elif has_vr70:
@@ -561,6 +571,7 @@ def parse_ebusd_info_hardware(
         has_wireless_room_unit=has_wireless_room_unit,
         has_vr70=has_vr70,
         has_vr71=has_vr71,
+        has_ebus_dhw_tank=has_ebus_dhw_tank,
         mixer_module=mixer_module,
         manufacturer=manufacturer,
         controller_family=controller_family,

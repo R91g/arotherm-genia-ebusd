@@ -68,6 +68,10 @@ async def async_setup_entry(
             continue
         if description.requires_vr71 and not getattr(coordinator, "has_vr71", False):
             continue
+        if description.requires_ebus_dhw_tank and not getattr(
+            coordinator, "has_ebus_dhw_tank", False
+        ):
+            continue
         if description.min_zone > active_zones:
             continue
         if not profile.supports_capability(description.required_capability):

@@ -38,6 +38,7 @@ from .const import (
     CONF_ENABLE_SEND_HEX,
     CONF_FALLBACK_POLL_INTERVAL,
     CONF_FORCE_DHW_BOOST,
+    CONF_HAS_EBUS_DHW_TANK,
     CONF_HAS_MIGO_LINK,
     CONF_HAS_VR70,
     CONF_HAS_WIRELESS_ROOM_UNIT,
@@ -60,6 +61,7 @@ from .const import (
     DEFAULT_ENABLE_SEND_HEX,
     DEFAULT_FALLBACK_POLL_INTERVAL,
     DEFAULT_FORCE_DHW_BOOST,
+    DEFAULT_HAS_EBUS_DHW_TANK,
     DEFAULT_HAS_MIGO_LINK,
     DEFAULT_HAS_WIRELESS_ROOM_UNIT,
     DEFAULT_HEATING_CIRCUITS,
@@ -411,6 +413,9 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
                 CONF_HEATING_CIRCUITS: heating_circuits,
                 CONF_MIXER_MODULE: mixer_module,
                 CONF_HAS_VR70: mixer_module == MIXER_MODULE_VR70,
+                CONF_HAS_EBUS_DHW_TANK: bool(
+                    user_input.get(CONF_HAS_EBUS_DHW_TANK, DEFAULT_HAS_EBUS_DHW_TANK)
+                ),
             }
             return await self.async_step_ebusd_tcp()
 
@@ -461,6 +466,11 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
             if detected_hw is not None
             and detected_hw.controller_family in CONTROLLER_FAMILIES
             else DEFAULT_CONTROLLER_FAMILY
+        )
+        default_ebus_dhw_tank = (
+            True
+            if detected_hw is not None and detected_hw.has_ebus_dhw_tank is True
+            else DEFAULT_HAS_EBUS_DHW_TANK
         )
         controller_translation_key = (
             "controller_family_vaillant" if is_vaillant else "controller_family_saunier"
@@ -520,6 +530,10 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
                         translation_key="mixer_module",
                     )
                 ),
+                vol.Required(
+                    CONF_HAS_EBUS_DHW_TANK,
+                    default=default_ebus_dhw_tank,
+                ): BooleanSelector(),
             }
         )
 
@@ -632,6 +646,9 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
                 CONF_HEATING_CIRCUITS: heating_circuits,
                 CONF_MIXER_MODULE: mixer_module,
                 CONF_HAS_VR70: mixer_module == MIXER_MODULE_VR70,
+                CONF_HAS_EBUS_DHW_TANK: bool(
+                    user_input.get(CONF_HAS_EBUS_DHW_TANK, DEFAULT_HAS_EBUS_DHW_TANK)
+                ),
             }
             return await self.async_step_reconfigure_ebusd_tcp()
 
@@ -728,6 +745,14 @@ class SaunierGeniaConfigFlow(ConfigFlow, domain=DOMAIN):  # pyright: ignore[repo
                         translation_key="mixer_module",
                     )
                 ),
+                vol.Required(
+                    CONF_HAS_EBUS_DHW_TANK,
+                    default=bool(
+                        entry.data.get(
+                            CONF_HAS_EBUS_DHW_TANK, DEFAULT_HAS_EBUS_DHW_TANK
+                        )
+                    ),
+                ): BooleanSelector(),
             }
         )
 

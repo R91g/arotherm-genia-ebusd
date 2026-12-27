@@ -26,7 +26,8 @@
           "has_wireless_room_unit": "Funk-Raumthermostat (Funkempfänger 04.netx3)",
           "has_migo_link": "Offizielles Internet-Gateway (MiGo Link / myVAILLANT connect an eBUS f1)",
           "heating_circuits": "Aktive Heizkreise / Zonen",
-          "mixer_module": "Mischer- / Erweiterungsmodul (VR 70 / VR 71)"
+          "mixer_module": "Mischer- / Erweiterungsmodul (VR 70 / VR 71)",
+          "has_ebus_dhw_tank": "eBUS-Warmwasserspeicher installiert (uniSTOR exclusive / BIG00, a2)"
         }
       },
       "ebusd_tcp": {
@@ -60,7 +61,8 @@
           "has_wireless_room_unit": "Funk-Raumthermostat (Funkempfänger 04.netx3)",
           "has_migo_link": "Offizielles Internet-Gateway (MiGo Link / myVAILLANT connect an eBUS f1)",
           "heating_circuits": "Aktive Heizkreise / Zonen",
-          "mixer_module": "Mischer- / Erweiterungsmodul (VR 70 / VR 71)"
+          "mixer_module": "Mischer- / Erweiterungsmodul (VR 70 / VR 71)",
+          "has_ebus_dhw_tank": "eBUS-Warmwasserspeicher installiert (uniSTOR exclusive / BIG00, a2)"
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -1615,6 +1617,15 @@
       },
       "vr71_sensor_sx": {
         "name": "VR 71 Sensor SX"
+      },
+      "dhw_tank_temp_top": {
+        "name": "Temperatur (Oben)"
+      },
+      "dhw_tank_temp_bottom": {
+        "name": "Temperatur (Unten)"
+      },
+      "dhw_tank_energy_level": {
+        "name": "Energielevel"
       },
       "vr71_mc1_flow_temp_desired": {
         "name": "VR 71 MC1 Vorlauf-Solltemperatur"

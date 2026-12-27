@@ -51,6 +51,7 @@ vaillant/52.vr_70.csv
 vaillant/76.vwz.csv
 vaillant/76.vwzio.csv
 vaillant/76.vwzio.HW0504.csv
+vaillant/a2.big00.csv
 vaillant/f6.netx2.csv
 vaillant/f6.netx3.csv
 "
@@ -403,25 +404,25 @@ can_skip_missing_csv() {
     case "$ref_name" in
         v1.0.*|v1.1.*|v1.2.*|v1.3.*|v1.4.*|v1.5.0-beta.1)
             case "$rel_file" in
-                vaillant/15.700.csv|vaillant/15.720.csv|vaillant/15.b7s.csv|vaillant/15.bass2.csv|vaillant/15.basv2.csv|vaillant/15.ctls2.csv|vaillant/15.ctls3.csv|vaillant/26.vr_71.csv|vaillant/52.vr_70.csv|vaillant/76.vwz.csv|vaillant/76.vwzio.HW0504.csv|vaillant/f6.netx2.csv) return 0 ;;
+                vaillant/15.700.csv|vaillant/15.720.csv|vaillant/15.b7s.csv|vaillant/15.bass2.csv|vaillant/15.basv2.csv|vaillant/15.ctls2.csv|vaillant/15.ctls3.csv|vaillant/26.vr_71.csv|vaillant/52.vr_70.csv|vaillant/76.vwz.csv|vaillant/76.vwzio.HW0504.csv|vaillant/a2.big00.csv|vaillant/f6.netx2.csv) return 0 ;;
                 *) return 1 ;;
             esac
             ;;
         v1.5.0-beta.2|v1.5.0-beta.3|v1.5.0-beta.4)
             case "$rel_file" in
-                vaillant/15.700.csv|vaillant/15.b7s.csv|vaillant/76.vwz.csv) return 0 ;;
+                vaillant/15.700.csv|vaillant/15.b7s.csv|vaillant/76.vwz.csv|vaillant/a2.big00.csv) return 0 ;;
                 *) return 1 ;;
             esac
             ;;
         v1.5.*)
             case "$rel_file" in
-                vaillant/15.700.csv|vaillant/15.b7s.csv) return 0 ;;
+                vaillant/15.700.csv|vaillant/15.b7s.csv|vaillant/a2.big00.csv) return 0 ;;
                 *) return 1 ;;
             esac
             ;;
         v1.6.0-beta.1|v1.6.0-beta.2)
             case "$rel_file" in
-                vaillant/15.b7s.csv) return 0 ;;
+                vaillant/15.b7s.csv|vaillant/a2.big00.csv) return 0 ;;
                 *) return 1 ;;
             esac
             ;;

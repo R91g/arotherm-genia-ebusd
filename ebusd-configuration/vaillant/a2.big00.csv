@@ -1,0 +1,13 @@
+type,circuit,level,name,comment,qq,zz,pbsb,id,*name,part,type,divisor/values,unit,comment
+*r,
+*u,
+
+# ==============================================================================
+# Vaillant uniSTOR exclusive DHW Cylinder (slave a2, ID=BIG00, SW=0008, HW=5603)
+# Passive / on-demand read-only definitions (r;u, zero eBUSd auto-polling).
+# Note: BIG00 does not answer the broadcast startup scan; run `scan a2` after
+# eBUSd startup/reload (automated when eBUSd TCP + DHW tank option are enabled).
+# Credits: @Styx85 & @TobiaszJ (john30/ebusd-configuration#725, #39).
+# ==============================================================================
+r;u,,,StorageTemps,tank sensors (top/bottom),,,b504,10,top,,D2C,,°C,top sensor,bottom,,D2C,,°C,bottom sensor (shown on display),ign,,IGN:4,,,
+r;u,,,EnergyLevel,energy level (display dots),,,b509,290c00,ign,,IGN:2,,,,level,,UCH,,%,energy level shown by display dots

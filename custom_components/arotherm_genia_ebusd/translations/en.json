@@ -26,7 +26,8 @@
           "has_wireless_room_unit": "Wireless room thermostat (04.netx3 radio receiver)",
           "has_migo_link": "Official cloud gateway (MiGo Link / myVAILLANT connect on eBUS f1)",
           "heating_circuits": "Active heating circuits / zones",
-          "mixer_module": "Mixer / expansion module (VR 70 / VR 71)"
+          "mixer_module": "Mixer / expansion module (VR 70 / VR 71)",
+          "has_ebus_dhw_tank": "eBUS DHW cylinder installed (uniSTOR exclusive / BIG00, a2)"
         }
       },
       "ebusd_tcp": {
@@ -60,7 +61,8 @@
           "has_wireless_room_unit": "Wireless room thermostat (04.netx3 radio receiver)",
           "has_migo_link": "Official cloud gateway (MiGo Link / myVAILLANT connect on eBUS f1)",
           "heating_circuits": "Active heating circuits / zones",
-          "mixer_module": "Mixer / expansion module (VR 70 / VR 71)"
+          "mixer_module": "Mixer / expansion module (VR 70 / VR 71)",
+          "has_ebus_dhw_tank": "eBUS DHW cylinder installed (uniSTOR exclusive / BIG00, a2)"
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -1615,6 +1617,15 @@
       },
       "vr71_sensor_sx": {
         "name": "VR 71 Sensor SX"
+      },
+      "dhw_tank_temp_top": {
+        "name": "Top Temperature"
+      },
+      "dhw_tank_temp_bottom": {
+        "name": "Bottom Temperature"
+      },
+      "dhw_tank_energy_level": {
+        "name": "Energy Level"
       },
       "vr71_mc1_flow_temp_desired": {
         "name": "VR 71 MC1 Target Flow Temperature"

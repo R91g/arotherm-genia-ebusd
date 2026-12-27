@@ -252,6 +252,9 @@ DEFAULT_HAS_MIGO_LINK = True
 CONF_HAS_VR70 = "has_vr70"
 DEFAULT_HAS_VR70 = False
 
+CONF_HAS_EBUS_DHW_TANK = "has_ebus_dhw_tank"
+DEFAULT_HAS_EBUS_DHW_TANK = False
+
 CONF_MIXER_MODULE = "mixer_module"
 MIXER_MODULE_NONE = "none"
 MIXER_MODULE_VR70 = "vr_70"
@@ -335,6 +338,7 @@ DEVICE_CLIMATE_CONTROLLER = "climate_controller"
 DEVICE_HYDRAULIC_INTERFACE = "hydraulic_interface"
 DEVICE_WIRELESS_THERMOSTAT = "wireless_thermostat"
 DEVICE_MIXER_MODULE = "mixer_module"
+DEVICE_DHW_TANK = "dhw_tank"
 
 # eBUS Circuits
 CIRCUIT_HMUX0 = "hmux0"
@@ -379,6 +383,11 @@ HYDRAULIC_CIRCUITS: tuple[str, ...] = (CIRCUIT_VWZIO, CIRCUIT_VWZ, CIRCUIT_VWZ00
 CIRCUIT_VR70 = "vr_70"
 CIRCUIT_VR71 = "vr_71"
 MIXER_CIRCUITS: tuple[str, ...] = (CIRCUIT_VR70, CIRCUIT_VR71)
+CIRCUIT_BIG00 = "big00"
+BIG00_HYDRATION_MESSAGES: tuple[tuple[str, str], ...] = (
+    (CIRCUIT_BIG00, "StorageTemps"),
+    (CIRCUIT_BIG00, "EnergyLevel"),
+)
 CIRCUIT_NETX3 = "04"
 CIRCUIT_NETX3_ALT = "f6"
 CIRCUIT_BROADCAST = "broadcast"
@@ -427,6 +436,7 @@ SCAN_ADDRESS_TO_DEVICE_KEY: dict[str, str] = {
     "26": DEVICE_MIXER_MODULE,
     "52": DEVICE_MIXER_MODULE,
     "76": DEVICE_HYDRAULIC_INTERFACE,
+    "a2": DEVICE_DHW_TANK,
     "04": DEVICE_WIRELESS_THERMOSTAT,
     "f6": DEVICE_WIRELESS_THERMOSTAT,
 }
@@ -447,6 +457,7 @@ SCAN_TOPIC_CIRCUITS: tuple[str, ...] = (
     "scan.26",
     "scan.52",
     "scan.76",
+    "scan.a2",
     "scan.04",
     "scan.f6",
     "Scan.08",
@@ -454,6 +465,7 @@ SCAN_TOPIC_CIRCUITS: tuple[str, ...] = (
     "Scan.26",
     "Scan.52",
     "Scan.76",
+    "Scan.a2",
     "Scan.04",
     "Scan.f6",
 )

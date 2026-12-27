@@ -216,3 +216,17 @@ Created **only** when **VR 70** or **VR 71** is selected in setup/reconfigure:
 | Mixer Circuit Target Flow Temp & Mixer Position | `sensor` | `vr_70/Mc1–2Operation`, `vr_71/Mc1–3Operation` | MC1 (VR 70) & MC1–2 (VR 71) Enabled · MC2 (VR 70) & MC3 (VR 71) Disabled | Per-mixer-circuit flow setpoint (`°C`) and valve opening (`%`). |
 | Mixer Circuit Circulation Pump | `binary_sensor` | `vr_70/Mc1–2Operation`, `vr_71/Mc1–3Operation` | Same as above | Live secondary mixer pump state (`on`/`off`). |
 | VR 70 / VR 71 Active Error | `sensor` | `vr_70/Currenterror`, `vr_71/Currenterror` | Enabled (Diag) | Mixer module fault code(s), or `OK` (also feeds `Active System Fault` and `System Health Alert`). |
+
+---
+
+### 3.7 eBUS DHW Cylinder (`a2.big00`)
+
+Created **only** when **eBUS DHW cylinder installed (`uniSTOR exclusive / BIG00, a2`)** is enabled in setup/reconfigure (zero overhead when disabled):
+
+| Entity | Platform | eBUS Source | Default | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| Top Temperature | `sensor` | `big00/StorageTemps.top` | Enabled (`BIG00`) | Upper cylinder temperature sensor (`°C`, `b5 04 10`). |
+| Bottom Temperature | `sensor` | `big00/StorageTemps.bottom` | Enabled (`BIG00`) | Lower cylinder temperature sensor (`°C`, matches tank display). |
+| Energy Level | `sensor` | `big00/EnergyLevel.level` | Enabled (`BIG00`) | Stored energy level (`%`, `b5 09 29 0c 00`, matches the tank display dots). |
+
+> **Discovery & polling notes:** `BIG00` (`a2`) is a passive slave that does not answer eBUSd's normal broadcast startup scan and is not polled by the controller or cloud gateway. When eBUSd TCP is enabled alongside this option, the integration automatically runs a targeted `scan a2` after eBUSd startup/reload (with cooldown) and polls `StorageTemps` + `EnergyLevel` every `fallback_poll_interval` seconds (default `300 s`, skipped if fresh telemetry already arrived). In MQTT-only mode, run `ebusctl scan a2` after eBUSd startup/reload to load `vaillant/a2.big00.csv`.

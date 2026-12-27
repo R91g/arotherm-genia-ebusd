@@ -1329,6 +1329,15 @@
       "vr71_sensor_sx": {
         "default": "mdi:thermometer"
       },
+      "dhw_tank_temp_top": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "dhw_tank_temp_bottom": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "dhw_tank_energy_level": {
+        "default": "mdi:water-boiler"
+      },
       "vr71_mc1_flow_temp_desired": {
         "default": "mdi:thermometer-chevron-up"
       },

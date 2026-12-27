@@ -49,6 +49,7 @@ from .const import (
     DEFAULT_HOLIDAY_TEMP,
     DEFAULT_MAX_TIMER_SLOTS,
     DEPRECATED_UNIQUE_ID_SUFFIXES,
+    DEVICE_DHW_TANK,
     DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
@@ -648,6 +649,8 @@ def _async_cleanup_unconfigured_hardware_registry(
         removed_prefixes.extend(("vr_70_", "binary_vr_70_"))
     if not coordinator.has_vr71:
         removed_prefixes.extend(("vr_71_", "binary_vr_71_"))
+    if not getattr(coordinator, "has_ebus_dhw_tank", False):
+        removed_prefixes.append("big00_")
 
     prefix_tuple = tuple(removed_prefixes)
     entry_prefix = f"{entry.entry_id}_".lower()
@@ -702,6 +705,43 @@ def _async_cleanup_unconfigured_hardware_registry(
                 update_kwargs["name"] = new_name
             if update_kwargs:
                 dev_reg.async_update_device(mixer_device.id, **update_kwargs)
+
+    dhw_tank_identifier = (DOMAIN, f"{entry.entry_id}_{DEVICE_DHW_TANK}")
+    if hasattr(dev_reg, "async_get_device_by_identifier"):
+        dhw_tank_device = dev_reg.async_get_device_by_identifier(
+            dhw_tank_identifier, entry.entry_id
+        )
+    else:
+        dhw_tank_device = dev_reg.async_get_device(identifiers={dhw_tank_identifier})
+    if dhw_tank_device is not None:
+        if not getattr(coordinator, "has_ebus_dhw_tank", False):
+            _LOGGER.info(
+                "Removing unconfigured eBUS DHW cylinder device %s (device_id=%s)",
+                dhw_tank_device.name,
+                dhw_tank_device.id,
+            )
+            dev_reg.async_remove_device(dhw_tank_device.id)
+        else:
+            tank_info = build_device_info(coordinator, DEVICE_DHW_TANK)
+            tank_update: dict[str, Any] = {}
+            tank_model = (
+                tank_info.model
+                if hasattr(tank_info, "model")
+                else tank_info.get("model")
+            )
+            if tank_model and tank_model != dhw_tank_device.model:
+                tank_update["model"] = tank_model
+            tank_name = (
+                tank_info.name if hasattr(tank_info, "name") else tank_info.get("name")
+            )
+            if (
+                dhw_tank_device.name_by_user is None
+                and tank_name
+                and tank_name != dhw_tank_device.name
+            ):
+                tank_update["name"] = tank_name
+            if tank_update:
+                dev_reg.async_update_device(dhw_tank_device.id, **tank_update)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

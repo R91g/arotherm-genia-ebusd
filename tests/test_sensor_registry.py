@@ -15,6 +15,7 @@ from custom_components.arotherm_genia_ebusd.binary_sensor import (
 from custom_components.arotherm_genia_ebusd.const import (
     CALC_CIRCUIT,
     CIRCUIT_BASS3,
+    CIRCUIT_BIG00,
     CIRCUIT_BROADCAST,
     CIRCUIT_GLOBAL,
     CIRCUIT_HMU,
@@ -26,6 +27,7 @@ from custom_components.arotherm_genia_ebusd.const import (
     CIRCUIT_VWZIO,
     DEPRECATED_UNIQUE_ID_SUFFIXES,
     DEVICE_CLIMATE_CONTROLLER,
+    DEVICE_DHW_TANK,
     DEVICE_HYDRAULIC_INTERFACE,
     DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
@@ -57,6 +59,7 @@ class TestSensorRegistry(unittest.TestCase):
             CIRCUIT_VWZIO,
             CIRCUIT_VR70,
             CIRCUIT_VR71,
+            CIRCUIT_BIG00,
             CIRCUIT_NETX3,
             CIRCUIT_NETX3_ALT,
             CIRCUIT_BROADCAST,
@@ -68,6 +71,7 @@ class TestSensorRegistry(unittest.TestCase):
             DEVICE_CLIMATE_CONTROLLER,
             DEVICE_HYDRAULIC_INTERFACE,
             DEVICE_MIXER_MODULE,
+            DEVICE_DHW_TANK,
             DEVICE_WIRELESS_THERMOSTAT,
         }
 

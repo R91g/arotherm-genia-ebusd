@@ -35,6 +35,7 @@ The developer's reference installation is a `15.bass3` controller with an `08.hm
 | **System Climate Controller — `b5 24` Family *(Beta in `v1.6.0-beta`)*** | `multiMATIC VRC 700` (`70000`, `700/2`–`700/6`) | `MiPro` (`70000`) / `MiPro R` (`B7S00`) | `15` (`700` / `B7S` · `vaillant/15.700.csv`, `vaillant/15.b7s.csv`) |
 | **Mixer / Solar Expansion Module — 2 Circuits (Optional)** | `VR 70` (`FM3`) *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `RED-3` *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `52` (`VR_70`) |
 | **Mixer / Solar Expansion Module — 3 Circuits (Optional)** | `VR 71` (`FM5`) *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `RED-5` *(auto-detected via eBUSd TCP or selectable in Setup/Reconfigure)* | `26` (`VR_71`) |
+| **eBUS DHW Cylinder (Optional)** | `uniSTOR exclusive` (`VIH RW 300/3 MR R1` · `BIG00`, opt-in in Setup/Reconfigure) | *(Vaillant `BIG00` compatible)* | `a2` (`BIG00` · `vaillant/a2.big00.csv`) |
 | **Wireless Room Thermostat / RF Receiver (Optional)** | `sensoCOMFORT RF VRC 720f` (`NETX3` / `NETX2`) | `MiPro Sense RF SRC 720f` (`NETX3` / `NETX2`) | `04` / `f6` |
 | **Official Cloud Gateway (Optional)** | `myVAILLANT connect VR 940f` / `sensoNET VR 921` | `MiGo Link SR 940f` | Master `f1` |
 

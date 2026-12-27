@@ -51,6 +51,7 @@ from .const import (
     CALC_SYSTEM_TOTAL_ENERGY,
     CALC_THERMAL_POWER,
     CIRCUIT_BASS3,
+    CIRCUIT_BIG00,
     CIRCUIT_BROADCAST,
     CIRCUIT_GLOBAL,
     CIRCUIT_HMU,
@@ -63,6 +64,7 @@ from .const import (
     CIRCUIT_VWZIO,
     CONTROLLER_CIRCUITS,
     DEVICE_CLIMATE_CONTROLLER,
+    DEVICE_DHW_TANK,
     DEVICE_HYDRAULIC_INTERFACE,
     DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
@@ -108,6 +110,7 @@ class SaunierGeniaSensorEntityDescription(SensorEntityDescription):
     requires_wireless_unit: bool = False
     requires_vr70: bool = False
     requires_vr71: bool = False
+    requires_ebus_dhw_tank: bool = False
     min_zone: int = 1
     hmux0_only: bool = False
     required_capability: str | None = None
@@ -3782,6 +3785,48 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
     # Section I: Optional VR 71 / FM5 Mixer Module (26.vr_71)
     # -------------------------------------------------------------------------
     *_build_vr71_sensors(),
+    # -------------------------------------------------------------------------
+    # Section J: Optional eBUS DHW Cylinder (a2.big00, e.g. Vaillant uniSTOR exclusive)
+    # -------------------------------------------------------------------------
+    SaunierGeniaSensorEntityDescription(
+        key="dhw_tank_temp_top",
+        translation_key="dhw_tank_temp_top",
+        device_key=DEVICE_DHW_TANK,
+        circuit=CIRCUIT_BIG00,
+        message="StorageTemps",
+        field="top",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        requires_ebus_dhw_tank=True,
+    ),
+    SaunierGeniaSensorEntityDescription(
+        key="dhw_tank_temp_bottom",
+        translation_key="dhw_tank_temp_bottom",
+        device_key=DEVICE_DHW_TANK,
+        circuit=CIRCUIT_BIG00,
+        message="StorageTemps",
+        field="bottom",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        requires_ebus_dhw_tank=True,
+    ),
+    SaunierGeniaSensorEntityDescription(
+        key="dhw_tank_energy_level",
+        translation_key="dhw_tank_energy_level",
+        device_key=DEVICE_DHW_TANK,
+        circuit=CIRCUIT_BIG00,
+        message="EnergyLevel",
+        field="level",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        is_integer=True,
+        suggested_display_precision=0,
+        requires_ebus_dhw_tank=True,
+    ),
 )
 
 WEEKLY_SCHEDULE_SENSORS: tuple[tuple[str, str], ...] = (

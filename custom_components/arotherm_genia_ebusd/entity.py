@@ -11,6 +11,7 @@ from homeassistant.helpers.entity import Entity
 from .const import (
     CIRCUIT_GLOBAL,
     DEVICE_CLIMATE_CONTROLLER,
+    DEVICE_DHW_TANK,
     DEVICE_HYDRAULIC_INTERFACE,
     DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
@@ -159,6 +160,23 @@ def build_device_info(
             "name": mixer_name,
             "manufacturer": manufacturer,
             "model": mixer_model,
+            "sw_version": sw_version,
+            "hw_version": hw_version,
+            "serial_number": serial_number,
+        }
+        _attach_parent_device_link(info_kwargs, outdoor_device_id, outdoor_id)
+        return DeviceInfo(**info_kwargs)
+
+    if device_key == DEVICE_DHW_TANK:
+        tank_name = (
+            "uniSTOR exclusive (DHW Cylinder)" if is_vaillant else "eBUS DHW Cylinder"
+        )
+        tank_model = "eBUS DHW Cylinder BIG00 (a2.big00)"
+        info_kwargs = {
+            "identifiers": {(DOMAIN, f"{entry_id}_{DEVICE_DHW_TANK}")},
+            "name": tank_name,
+            "manufacturer": manufacturer,
+            "model": tank_model,
             "sw_version": sw_version,
             "hw_version": hw_version,
             "serial_number": serial_number,

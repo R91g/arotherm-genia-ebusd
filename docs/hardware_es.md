@@ -35,6 +35,7 @@ La instalación de referencia del desarrollador es un regulador `15.bass3` con u
 | **Regulador Climático — Familia `b5 24` *(Beta en `v1.6.0-beta`)*** | `multiMATIC VRC 700` (`70000`, `700/2`–`700/6`) | `MiPro` (`70000`) / `MiPro R` (`B7S00`) | `15` (`700` / `B7S` · `vaillant/15.700.csv`, `vaillant/15.b7s.csv`) |
 | **Módulo Mezclador / Expansión Solar — 2 Circuitos (Opcional)** | `VR 70` (`FM3`) *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `RED-3` *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `52` (`VR_70`) |
 | **Módulo Mezclador / Expansión Solar — 3 Circuitos (Opcional)** | `VR 71` (`FM5`) *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `RED-5` *(autodetectado vía eBUSd TCP o seleccionable en Configuración/Reconfigurar)* | `26` (`VR_71`) |
+| **Depósito ACS con eBUS (Opcional)** | `uniSTOR exclusive` (`VIH RW 300/3 MR R1` · `BIG00`, opt-in en Configuración/Reconfigurar) | *(compatible con Vaillant `BIG00`)* | `a2` (`BIG00` · `vaillant/a2.big00.csv`) |
 | **Termostato Ambiente Inalámbrico / Receptor RF (Opcional)** | `sensoCOMFORT RF VRC 720f` (`NETX3` / `NETX2`) | `MiPro Sense RF SRC 720f` (`NETX3` / `NETX2`) | `04` / `f6` |
 | **Pasarela Cloud Oficial (Opcional)** | `myVAILLANT connect VR 940f` / `sensoNET VR 921` | `MiGo Link SR 940f` | Maestro `f1` |
 

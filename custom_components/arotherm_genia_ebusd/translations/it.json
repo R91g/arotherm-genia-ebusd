@@ -26,7 +26,8 @@
           "has_wireless_room_unit": "Termostato ambiente wireless (ricevitore radio 04.netx3)",
           "has_migo_link": "Gateway cloud ufficiale (MiGo Link / myVAILLANT connect su eBUS f1)",
           "heating_circuits": "Circuiti / zone di riscaldamento attivi",
-          "mixer_module": "Modulo miscelatore / espansione (VR 70 / VR 71)"
+          "mixer_module": "Modulo miscelatore / espansione (VR 70 / VR 71)",
+          "has_ebus_dhw_tank": "Bollitore ACS eBUS installato (uniSTOR exclusive / BIG00, a2)"
         }
       },
       "ebusd_tcp": {
@@ -60,7 +61,8 @@
           "has_wireless_room_unit": "Termostato ambiente wireless (ricevitore radio 04.netx3)",
           "has_migo_link": "Gateway cloud ufficiale (MiGo Link / myVAILLANT connect su eBUS f1)",
           "heating_circuits": "Circuiti / zone di riscaldamento attivi",
-          "mixer_module": "Modulo miscelatore / espansione (VR 70 / VR 71)"
+          "mixer_module": "Modulo miscelatore / espansione (VR 70 / VR 71)",
+          "has_ebus_dhw_tank": "Bollitore ACS eBUS installato (uniSTOR exclusive / BIG00, a2)"
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -1615,6 +1617,15 @@
       },
       "vr71_sensor_sx": {
         "name": "Sonda VR 71 SX"
+      },
+      "dhw_tank_temp_top": {
+        "name": "Temperatura superiore"
+      },
+      "dhw_tank_temp_bottom": {
+        "name": "Temperatura inferiore"
+      },
+      "dhw_tank_energy_level": {
+        "name": "Livello energia"
       },
       "vr71_mc1_flow_temp_desired": {
         "name": "Temperatura target di mandata VR 71 MC1"

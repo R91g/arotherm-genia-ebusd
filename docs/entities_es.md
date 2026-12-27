@@ -216,3 +216,17 @@ Solo se crea cuando seleccionas **VR 70** o **VR 71** en la configuración:
 | Consigna Impulsión y Posición Mezcladora (MC1–MC3) | `sensor` | `vr_70/Mc1–2Operation`, `vr_71/Mc1–3Operation` | MC1 (VR 70) y MC1–2 (VR 71) Activas · MC2 (VR 70) y MC3 (VR 71) Deshabilitadas | Consigna de impulsión (`°C`) y posición de la válvula mezcladora (`%`) por circuito. |
 | Bomba Circuito Mezclador (MC1–MC3) | `binary_sensor` | `vr_70/Mc1–2Operation`, `vr_71/Mc1–3Operation` | Igual que arriba | Estado en vivo (`on`/`off`) de cada bomba mezcladora. |
 | VR 70 / VR 71 Error Activo | `sensor` | `vr_70/Currenterror`, `vr_71/Currenterror` | Activa (Diag) | Código(s) de fallo del mezclador, o `OK` (alimenta también `Fallo activo del sistema` y `Alerta de salud del sistema`). |
+
+---
+
+### 3.7 Depósito ACS con eBUS (`a2.big00`)
+
+Solo se crea cuando activas **Depósito ACS con eBUS instalado (`uniSTOR exclusive / BIG00, a2`)** en la configuración o al reconfigurar (cero impacto si está desactivado):
+
+| Entidad | Plataforma | Origen eBUS | Por defecto | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| Temperatura superior | `sensor` | `big00/StorageTemps.top` | Activa (`BIG00`) | Sonda superior del depósito (`°C`, `b5 04 10`). |
+| Temperatura inferior | `sensor` | `big00/StorageTemps.bottom` | Activa (`BIG00`) | Sonda inferior del depósito (`°C`, coincide con la pantalla del depósito). |
+| Nivel de energía | `sensor` | `big00/EnergyLevel.level` | Activa (`BIG00`) | Nivel de energía almacenada (`%`, `b5 09 29 0c 00`, coincide con los puntos del display). |
+
+> **Notas de detección y sondeo:** `BIG00` (`a2`) es un esclavo pasivo que no responde al escaneo broadcast inicial de eBUSd y no es sondeado ni por el regulador ni por la pasarela cloud. Con eBUSd TCP activo junto a esta opción, la integración ejecuta automáticamente un `scan a2` dirigido tras arrancar/recargar eBUSd (con cooldown) y sondea `StorageTemps` + `EnergyLevel` cada `fallback_poll_interval` segundos (por defecto `300 s`, omitido si ya llegó telemetría fresca). En modo solo MQTT, ejecuta `ebusctl scan a2` tras arrancar/recargar eBUSd para cargar `vaillant/a2.big00.csv`.

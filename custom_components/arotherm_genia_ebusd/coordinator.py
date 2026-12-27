@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ALL_CONTROLLER_CIRCUITS,
+    BIG00_HYDRATION_MESSAGES,
     CALC_CIRCUIT,
     CALC_COOL_EER,
     CALC_DELTA_T,
@@ -41,6 +42,7 @@ from .const import (
     CIRCUIT_BASS3,
     CIRCUIT_BASV2,
     CIRCUIT_BASV3,
+    CIRCUIT_BIG00,
     CIRCUIT_BROADCAST,
     CIRCUIT_CTLS2,
     CIRCUIT_CTLS3,
@@ -63,6 +65,7 @@ from .const import (
     CONF_ENABLE_EBUSD_TCP,
     CONF_FALLBACK_POLL_INTERVAL,
     CONF_FORCE_DHW_BOOST,
+    CONF_HAS_EBUS_DHW_TANK,
     CONF_HAS_MIGO_LINK,
     CONF_HAS_WIRELESS_ROOM_UNIT,
     CONF_INDOOR_MODEL,
@@ -84,6 +87,7 @@ from .const import (
     DEFAULT_ENABLE_EBUSD_TCP,
     DEFAULT_FALLBACK_POLL_INTERVAL,
     DEFAULT_FORCE_DHW_BOOST,
+    DEFAULT_HAS_EBUS_DHW_TANK,
     DEFAULT_HAS_MIGO_LINK,
     DEFAULT_HAS_WIRELESS_ROOM_UNIT,
     DEFAULT_HOLIDAY_TEMP,
@@ -96,6 +100,7 @@ from .const import (
     DEFAULT_QUICK_VETO_BOOST_DELTA,
     DEFAULT_QUICK_VETO_DURATION,
     DEVICE_CLIMATE_CONTROLLER,
+    DEVICE_DHW_TANK,
     DEVICE_OUTDOOR_UNIT,
     DEVICE_WIRELESS_THERMOSTAT,
     DHW_BOOST_HYST_MARGIN,
@@ -485,6 +490,8 @@ class SaunierGeniaCoordinator:
         self._resolved_tcp_port: int | None = None
         self._tcp_autodiscover_attempted: bool = False
         self._last_ebusd_tcp_info_lines: list[str] = []
+        self._last_big00_scan_mono: float = 0.0
+        self._big00_was_scanned: bool = False
         self._external_sweep_canaries: dict[tuple[str, str], list[float]] = {}
         self._self_requested_canaries: dict[tuple[str, str], float] = {}
         self._hassio_seed_mqtt_enabled: bool | None = None
@@ -802,6 +809,13 @@ class SaunierGeniaCoordinator:
         return self.has_vr70 or self.has_vr71
 
     @property
+    def has_ebus_dhw_tank(self) -> bool:
+        """Return True if an optional eBUS DHW cylinder (a2.big00) is enabled."""
+        return bool(
+            self.entry.data.get(CONF_HAS_EBUS_DHW_TANK, DEFAULT_HAS_EBUS_DHW_TANK)
+        )
+
+    @property
     def heating_circuits(self) -> int:
         """Return the configured number of active heating circuits / zones (1..3)."""
         return resolve_heating_circuits(self.entry.data)
@@ -902,6 +916,7 @@ class SaunierGeniaCoordinator:
                 *HYDRAULIC_CIRCUITS,
                 CIRCUIT_VR70,
                 CIRCUIT_VR71,
+                CIRCUIT_BIG00,
                 CIRCUIT_NETX3,
                 CIRCUIT_NETX3_ALT,
                 CIRCUIT_BROADCAST,
@@ -1726,6 +1741,7 @@ class SaunierGeniaCoordinator:
             *HYDRAULIC_CIRCUITS,
             CIRCUIT_VR70,
             CIRCUIT_VR71,
+            CIRCUIT_BIG00,
             CIRCUIT_NETX3,
             CIRCUIT_NETX3_ALT,
             "Broadcast",
@@ -2090,7 +2106,11 @@ class SaunierGeniaCoordinator:
             self._fallback_slow_poll_unsub()
             self._fallback_slow_poll_unsub = None
 
-        if not self.has_migo_link or self.poll_outdoor_stats_with_gateway:
+        if (
+            not self.has_migo_link
+            or self.poll_outdoor_stats_with_gateway
+            or self.has_ebus_dhw_tank
+        ):
             interval = max(60, self.fallback_poll_interval)
             if not self.has_migo_link:
                 _LOGGER.info(
@@ -2098,22 +2118,28 @@ class SaunierGeniaCoordinator:
                     interval,
                     FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
                 )
-            else:
+            elif self.poll_outdoor_stats_with_gateway:
                 _LOGGER.info(
                     "Cloud gateway active with opt-in outdoor/hydraulic polling; polling missing outdoor/hydraulic registers every %ds and slow stats hourly (%ds)",
                     interval,
                     FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
+                )
+            else:
+                _LOGGER.info(
+                    "eBUS DHW cylinder (big00) enabled with gateway; polling StorageTemps/EnergyLevel every %ds",
+                    interval,
                 )
             self._fallback_poll_unsub = async_track_time_interval(
                 self.hass,
                 self._async_run_fallback_poll,
                 timedelta(seconds=interval),
             )
-            self._fallback_slow_poll_unsub = async_track_time_interval(
-                self.hass,
-                self._async_run_fallback_slow_poll,
-                timedelta(seconds=FALLBACK_SLOW_POLL_INTERVAL_SECONDS),
-            )
+            if not self.has_migo_link or self.poll_outdoor_stats_with_gateway:
+                self._fallback_slow_poll_unsub = async_track_time_interval(
+                    self.hass,
+                    self._async_run_fallback_slow_poll,
+                    timedelta(seconds=FALLBACK_SLOW_POLL_INTERVAL_SECONDS),
+                )
 
         self._resolved_tcp_host_reset_if_overridden()
         self._async_setup_ebusd_tcp_polling()
@@ -3791,6 +3817,30 @@ class SaunierGeniaCoordinator:
                         ISSUE_OUTDATED_CONTROLLER_CSV, active=False
                     )
 
+        # 2b-big00. Detect missing/outdated a2.big00.csv over MQTT-only once scan.a2 is known
+        if (
+            circuit_key == CIRCUIT_BIG00
+            and self.has_ebus_dhw_tank
+            and not is_retained
+            and msg_lower in ("storagetemps", "energylevel")
+        ):
+            big00_marker = f"big00_{msg_lower}"
+            if (
+                is_missing_err
+                and not self.is_ebusd_tcp_enabled
+                and self.get_device_detected_id(DEVICE_DHW_TANK) is not None
+            ):
+                self._missing_controller_registers.add(big00_marker)
+                self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
+            elif not is_any_err:
+                self._missing_controller_registers.discard(big00_marker)
+                self._missing_controller_registers.discard("big00_storagetemps")
+                self._missing_controller_registers.discard("big00_energylevel")
+                if not self._missing_controller_registers:
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=False
+                    )
+
         # 2c. Detect pre-v1.5.0 76.vwzio.csv / 76.vwz.csv via LPC/RunStats* ERR or legacy HEX:7 SecondaryCircuitStatus over MQTT
         if circuit_key in HYDRAULIC_CIRCUITS and msg_lower in (
             "runstatsauxheaterswitches",
@@ -5183,6 +5233,11 @@ class SaunierGeniaCoordinator:
                 if not self.has_message(vr71_circuit, vr71_msg):
                     missing.append((vr71_circuit, vr71_msg))
 
+        if self.has_ebus_dhw_tank:
+            for big00_circuit, big00_msg in BIG00_HYDRATION_MESSAGES:
+                if not self.has_message(big00_circuit, big00_msg):
+                    missing.append((big00_circuit, big00_msg))
+
         for item in self._controller_profile.timer_hydration_messages(
             self.heating_circuits
         ):
@@ -5340,11 +5395,26 @@ class SaunierGeniaCoordinator:
         return stale
 
     async def _async_run_fallback_poll(self, _now: datetime) -> None:
-        """Periodic fast fallback poll (full when no gateway, or outdoor/hydraulic-only when opt-in with gateway)."""
+        """Periodic fast fallback poll (full when no gateway, outdoor/hydraulic opt-in, or eBUS DHW cylinder)."""
         supplementary_gateway_mode = self.has_migo_link
-        if supplementary_gateway_mode and not self.poll_outdoor_stats_with_gateway:
+        tank_only_mode = (
+            supplementary_gateway_mode and not self.poll_outdoor_stats_with_gateway
+        )
+        if tank_only_mode and not self.has_ebus_dhw_tank:
             return
         if self._hydration_task is not None and not self._hydration_task.done():
+            return
+        if tank_only_mode:
+            core_messages = self._filter_stale_poll_messages(
+                list(BIG00_HYDRATION_MESSAGES),
+                max(60, int(self.fallback_poll_interval)),
+            )
+            if not core_messages:
+                return
+            self._hydration_task = self._schedule_background_task(
+                self._async_force_poll_queue(core_messages),
+                name=f"{self.entry.domain}_fallback_poll",
+            )
             return
         # Poll dynamic operational states, live thermodynamics & energy counters with gentle spacing
         if self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00):
@@ -5503,6 +5573,10 @@ class SaunierGeniaCoordinator:
             elif self.has_vr71:
                 core_messages.append((CIRCUIT_VR71, "SensorData1"))
                 core_messages.append((CIRCUIT_VR71, "SensorData2"))
+        if self.has_ebus_dhw_tank:
+            for big00_item in BIG00_HYDRATION_MESSAGES:
+                if big00_item not in core_messages:
+                    core_messages.append(big00_item)
         core_messages = self._filter_stale_poll_messages(
             core_messages, max(60, int(self.fallback_poll_interval))
         )
@@ -5990,6 +6064,10 @@ class SaunierGeniaCoordinator:
         has_vr71_csv = any(
             "26." in d["csv"] or "vr_71" in d["csv"].lower() for d in loaded_csv_devices
         )
+        has_big00_csv = any(
+            "a2." in d["csv"].lower() or "big00" in d["csv"].lower()
+            for d in loaded_csv_devices
+        )
         missing_vr71_csv = bool(
             self.has_vr71
             and missing_csv_devices
@@ -5999,14 +6077,25 @@ class SaunierGeniaCoordinator:
                 for d in missing_csv_devices
             )
         )
+        missing_big00_csv = bool(
+            self.has_ebus_dhw_tank
+            and missing_csv_devices
+            and any(
+                d.get("address", "").lower() == "a2"
+                or "big00" in d.get("id", "").lower()
+                for d in missing_csv_devices
+            )
+        )
         check_vr70 = self.has_vr70 and has_vr70_csv
         check_vr71 = self.has_vr71 and (has_vr71_csv or missing_vr71_csv)
+        check_big00 = self.has_ebus_dhw_tank and (has_big00_csv or missing_big00_csv)
         if (
             not has_ctrl_csv
             and not has_outdoor_csv
             and not has_vwzio_csv
             and not check_vr70
             and not check_vr71
+            and not check_big00
         ):
             return
 
@@ -6051,6 +6140,24 @@ class SaunierGeniaCoordinator:
                     )
                 elif vr71_resp is not None and not vr71_resp.startswith("ERR:"):
                     self._missing_controller_registers.discard("vr_71_sensordata1")
+
+        if check_big00:
+            if missing_big00_csv and not has_big00_csv:
+                vr71_ok = False
+                self._missing_controller_registers.add("big00_storagetemps")
+                self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
+            else:
+                for big00_msg in ("StorageTemps", "EnergyLevel"):
+                    big00_marker = f"big00_{big00_msg.lower()}"
+                    big00_resp = await _tcp_find(big00_msg)
+                    if self._is_missing_element_err(big00_resp):
+                        vr71_ok = False
+                        self._missing_controller_registers.add(big00_marker)
+                        self._async_set_repair_issue(
+                            ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                        )
+                    elif big00_resp is not None and not big00_resp.startswith("ERR:"):
+                        self._missing_controller_registers.discard(big00_marker)
 
         if check_vr70 or (check_vr71 and has_vr71_csv):
             mc_defs, _missing_mc = await _tcp_find_defs("Mc1Operation", write_only=True)
@@ -6183,7 +6290,7 @@ class SaunierGeniaCoordinator:
                         ISSUE_OUTDATED_CONTROLLER_CSV, active=False
                     )
         elif (
-            (check_vr70 or check_vr71)
+            (check_vr70 or check_vr71 or check_big00)
             and vr71_ok
             and not self._missing_controller_registers
         ):
@@ -6283,119 +6390,186 @@ class SaunierGeniaCoordinator:
             self._tcp_write_available = True
             self._last_ebusd_tcp_info_lines = list(lines)
 
-            for line in lines:
-                if ":" not in line:
-                    continue
-                key, _, val = line.partition(":")
-                key = key.strip().lower()
-                val = val.strip()
+            def _parse_info_lines(info_lines: list[str]) -> tuple[bool, int]:
+                loaded_csv_devices.clear()
+                missing_csv_devices.clear()
+                no_csv_needed_devices.clear()
+                scanned_addrs.clear()
+                scan_is_finished = False
+                scanned_count = 0
+                for line in info_lines:
+                    if ":" not in line:
+                        continue
+                    key, _, val = line.partition(":")
+                    key = key.strip().lower()
+                    val = val.strip()
 
-                if key == "version":
-                    self._state[(CIRCUIT_GLOBAL, "version")] = {"value": val}
-                    self._async_notify_message_listeners(CIRCUIT_GLOBAL, "version")
-                elif key == "scan":
-                    self._state[(CIRCUIT_GLOBAL, "scan")] = {"value": val}
-                    self._async_notify_message_listeners(CIRCUIT_GLOBAL, "scan")
-                elif key == "symbol rate":
-                    with contextlib.suppress(ValueError):
-                        self._state[(CIRCUIT_GLOBAL, "symbol_rate")] = {
-                            "value": int(val)
-                        }
-                        self._async_notify_message_listeners(
-                            CIRCUIT_GLOBAL, "symbol_rate"
+                    if key == "version":
+                        self._state[(CIRCUIT_GLOBAL, "version")] = {"value": val}
+                        self._async_notify_message_listeners(CIRCUIT_GLOBAL, "version")
+                    elif key == "scan":
+                        scan_is_finished = val.lower() == "finished"
+                        self._state[(CIRCUIT_GLOBAL, "scan")] = {"value": val}
+                        self._async_notify_message_listeners(CIRCUIT_GLOBAL, "scan")
+                    elif key == "symbol rate":
+                        with contextlib.suppress(ValueError):
+                            self._state[(CIRCUIT_GLOBAL, "symbol_rate")] = {
+                                "value": int(val)
+                            }
+                            self._async_notify_message_listeners(
+                                CIRCUIT_GLOBAL, "symbol_rate"
+                            )
+                    elif key == "reconnects":
+                        with contextlib.suppress(ValueError):
+                            self._state[(CIRCUIT_GLOBAL, "reconnects")] = {
+                                "value": int(val)
+                            }
+                            self._async_notify_message_listeners(
+                                CIRCUIT_GLOBAL, "reconnects"
+                            )
+                    elif key == "masters":
+                        with contextlib.suppress(ValueError):
+                            self._state[(CIRCUIT_GLOBAL, "masters")] = {
+                                "value": int(val)
+                            }
+                            self._async_notify_message_listeners(
+                                CIRCUIT_GLOBAL, "masters"
+                            )
+                    elif key in ("max arbitration micros", "arbitration micros"):
+                        with contextlib.suppress(ValueError):
+                            micros = int(val)
+                            self._ebus_max_arbitration_us = micros
+                            ms = round(micros / 1000.0, 2)
+                            self._state[(CIRCUIT_GLOBAL, "arbitration_latency")] = {
+                                "value": ms
+                            }
+                            self._async_notify_message_listeners(
+                                CIRCUIT_GLOBAL, "arbitration_latency"
+                            )
+                    elif key == "max symbol latency":
+                        with contextlib.suppress(ValueError):
+                            latency_ms = int(val)
+                            self._ebus_max_symbol_latency_ms = latency_ms
+                            self._state[(CIRCUIT_GLOBAL, "symbol_latency")] = {
+                                "value": latency_ms
+                            }
+                            self._async_notify_message_listeners(
+                                CIRCUIT_GLOBAL, "symbol_latency"
+                            )
+                            self._async_notify_message_listeners(
+                                CIRCUIT_GLOBAL, "arbitration_latency"
+                            )
+                    elif key == "poll":
+                        with contextlib.suppress(ValueError):
+                            self._ebus_poll_count = int(val)
+                            if self._ebus_poll_count == 0:
+                                self._async_refresh_ebus_health(
+                                    notify_if_degraded=False
+                                )
+                    elif key.startswith("address ") and 'scanned "' in val:
+                        scanned_count += 1
+                        addr = key.replace("address", "").strip()
+                        addr_lower = addr.lower()
+                        scanned_part = val.partition('scanned "')[2].partition('"')[0]
+                        fields = dict(
+                            item.split("=", 1)
+                            for item in scanned_part.split(";")
+                            if "=" in item
                         )
-                elif key == "reconnects":
-                    with contextlib.suppress(ValueError):
-                        self._state[(CIRCUIT_GLOBAL, "reconnects")] = {
-                            "value": int(val)
-                        }
-                        self._async_notify_message_listeners(
-                            CIRCUIT_GLOBAL, "reconnects"
+                        dev_id = fields.get("ID", addr)
+                        sw_ver = fields.get("SW", "")
+                        hw_ver = fields.get("HW", "")
+                        self._async_apply_scan_device_info(
+                            addr_lower,
+                            detected_id=dev_id,
+                            detected_sw=sw_ver or None,
+                            detected_hw=hw_ver or None,
                         )
-                elif key == "masters":
-                    with contextlib.suppress(ValueError):
-                        self._state[(CIRCUIT_GLOBAL, "masters")] = {"value": int(val)}
-                        self._async_notify_message_listeners(CIRCUIT_GLOBAL, "masters")
-                elif key in ("max arbitration micros", "arbitration micros"):
-                    with contextlib.suppress(ValueError):
-                        micros = int(val)
-                        self._ebus_max_arbitration_us = micros
-                        ms = round(micros / 1000.0, 2)
-                        self._state[(CIRCUIT_GLOBAL, "arbitration_latency")] = {
-                            "value": ms
-                        }
-                        self._async_notify_message_listeners(
-                            CIRCUIT_GLOBAL, "arbitration_latency"
-                        )
-                elif key == "max symbol latency":
-                    with contextlib.suppress(ValueError):
-                        latency_ms = int(val)
-                        self._ebus_max_symbol_latency_ms = latency_ms
-                        self._state[(CIRCUIT_GLOBAL, "symbol_latency")] = {
-                            "value": latency_ms
-                        }
-                        self._async_notify_message_listeners(
-                            CIRCUIT_GLOBAL, "symbol_latency"
-                        )
-                        self._async_notify_message_listeners(
-                            CIRCUIT_GLOBAL, "arbitration_latency"
-                        )
-                elif key == "poll":
-                    with contextlib.suppress(ValueError):
-                        self._ebus_poll_count = int(val)
-                        if self._ebus_poll_count == 0:
-                            self._async_refresh_ebus_health(notify_if_degraded=False)
-                elif key.startswith("address ") and 'scanned "' in val:
-                    total_scanned += 1
-                    addr = key.replace("address", "").strip()
-                    addr_lower = addr.lower()
-                    scanned_part = val.partition('scanned "')[2].partition('"')[0]
-                    fields = dict(
-                        item.split("=", 1)
-                        for item in scanned_part.split(";")
-                        if "=" in item
-                    )
-                    dev_id = fields.get("ID", addr)
-                    sw_ver = fields.get("SW", "")
-                    hw_ver = fields.get("HW", "")
-                    self._async_apply_scan_device_info(
-                        addr_lower,
-                        detected_id=dev_id,
-                        detected_sw=sw_ver or None,
-                        detected_hw=hw_ver or None,
-                    )
-                    if (
-                        addr_lower in SCAN_ADDRESS_TO_DEVICE_KEY
-                        and addr_lower not in scanned_addrs
-                    ):
-                        scanned_addrs.append(addr_lower)
-                    if ', loaded "' in val:
-                        csv_file = val.partition(', loaded "')[2].rstrip('"')
-                        loaded_csv_devices.append(
-                            {
+                        if (
+                            addr_lower in SCAN_ADDRESS_TO_DEVICE_KEY
+                            and addr_lower != "a2"
+                            and addr_lower not in scanned_addrs
+                        ):
+                            scanned_addrs.append(addr_lower)
+                        if ', loaded "' in val:
+                            csv_file = val.partition(', loaded "')[2].rstrip('"')
+                            loaded_csv_devices.append(
+                                {
+                                    "address": addr,
+                                    "id": dev_id,
+                                    "csv": csv_file,
+                                    "sw": sw_ver,
+                                    "hw": hw_ver,
+                                }
+                            )
+                        else:
+                            dev_entry = {
                                 "address": addr,
                                 "id": dev_id,
-                                "csv": csv_file,
                                 "sw": sw_ver,
                                 "hw": hw_ver,
                             }
+                            dev_id_upper = dev_id.strip().upper()
+                            if (
+                                dev_id_upper in EBUSD_NO_CSV_NEEDED_DEVICE_IDS
+                                or (addr_lower, dev_id_upper)
+                                in EBUSD_NO_CSV_NEEDED_ADDR_IDS
+                            ):
+                                no_csv_needed_devices.append(dev_entry)
+                            else:
+                                missing_csv_devices.append(dev_entry)
+                return scan_is_finished, scanned_count
+
+            scan_finished, total_scanned = _parse_info_lines(lines)
+
+            # Targeted `scan a2` for optional eBUS DHW cylinder (BIG00) which does not answer
+            # eBUSd's normal broadcast startup scan after a daemon restart or reload.
+            big00_just_scanned = False
+            if self.has_ebus_dhw_tank:
+                a2_present = any(
+                    d["address"].lower() == "a2"
+                    for d in (*loaded_csv_devices, *missing_csv_devices)
+                )
+                if a2_present:
+                    self._big00_was_scanned = True
+                elif scan_finished:
+                    now_mono = time.monotonic()
+                    cooldown = 30.0 if self._big00_was_scanned else 300.0
+                    if (
+                        self._last_big00_scan_mono == 0.0
+                        or (now_mono - self._last_big00_scan_mono) >= cooldown
+                    ):
+                        self._last_big00_scan_mono = now_mono
+                        writer.write(b"scan a2\n")
+                        await writer.drain()
+                        scan_resp = await self._async_read_tcp_block(
+                            reader, timeout=4.0
                         )
-                    else:
-                        dev_entry = {
-                            "address": addr,
-                            "id": dev_id,
-                            "sw": sw_ver,
-                            "hw": hw_ver,
-                        }
-                        dev_id_upper = dev_id.strip().upper()
                         if (
-                            dev_id_upper in EBUSD_NO_CSV_NEEDED_DEVICE_IDS
-                            or (addr_lower, dev_id_upper)
-                            in EBUSD_NO_CSV_NEEDED_ADDR_IDS
+                            scan_resp
+                            and not any(
+                                ln.upper().startswith("ERR:") for ln in scan_resp
+                            )
+                            and "empty" not in scan_resp[0].lower()
                         ):
-                            no_csv_needed_devices.append(dev_entry)
-                        else:
-                            missing_csv_devices.append(dev_entry)
+                            _LOGGER.info(
+                                "Targeted eBUSd `scan a2` discovered eBUS DHW cylinder: %s",
+                                scan_resp[0],
+                            )
+                            writer.write(b"info\n")
+                            await writer.drain()
+                            refreshed_lines = await self._async_read_tcp_block(
+                                reader, timeout=3.0
+                            )
+                            if refreshed_lines:
+                                lines = refreshed_lines
+                                self._last_ebusd_tcp_info_lines = list(lines)
+                                scan_finished, total_scanned = _parse_info_lines(lines)
+                                self._big00_was_scanned = any(
+                                    d["address"].lower() == "a2"
+                                    for d in (*loaded_csv_devices, *missing_csv_devices)
+                                )
+                                big00_just_scanned = self._big00_was_scanned
 
             await self._async_verify_csvs_via_tcp(
                 reader,
@@ -6404,6 +6578,17 @@ class SaunierGeniaCoordinator:
                 missing_csv_devices=missing_csv_devices,
             )
             await self._async_fetch_scan_serials_via_tcp(reader, writer, scanned_addrs)
+
+            if (
+                big00_just_scanned
+                and self.hass
+                and not self._unloaded
+                and (self._hydration_task is None or self._hydration_task.done())
+            ):
+                self._hydration_task = self._schedule_background_task(
+                    self._async_force_poll_queue(list(BIG00_HYDRATION_MESSAGES)),
+                    name=f"{self.entry.domain}_big00_hydrate",
+                )
 
             with contextlib.suppress(TimeoutError, OSError):
                 writer.write(b"quit\n")

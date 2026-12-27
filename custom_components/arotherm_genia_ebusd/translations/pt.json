@@ -26,7 +26,8 @@
           "has_wireless_room_unit": "Termóstato ambiente sem fios (recetor rádio 04.netx3)",
           "has_migo_link": "Gateway oficial na nuvem (MiGo Link / myVAILLANT connect em eBUS f1)",
           "heating_circuits": "Circuitos / zonas de aquecimento ativos",
-          "mixer_module": "Módulo misturador / expansão (VR 70 / VR 71)"
+          "mixer_module": "Módulo misturador / expansão (VR 70 / VR 71)",
+          "has_ebus_dhw_tank": "Acumulador AQS eBUS instalado (uniSTOR exclusive / BIG00, a2)"
         }
       },
       "ebusd_tcp": {
@@ -60,7 +61,8 @@
           "has_wireless_room_unit": "Termóstato ambiente sem fios (recetor rádio 04.netx3)",
           "has_migo_link": "Gateway oficial na nuvem (MiGo Link / myVAILLANT connect em eBUS f1)",
           "heating_circuits": "Circuitos / zonas de aquecimento ativos",
-          "mixer_module": "Módulo misturador / expansão (VR 70 / VR 71)"
+          "mixer_module": "Módulo misturador / expansão (VR 70 / VR 71)",
+          "has_ebus_dhw_tank": "Acumulador AQS eBUS instalado (uniSTOR exclusive / BIG00, a2)"
         }
       },
       "reconfigure_ebusd_tcp": {
@@ -1615,6 +1617,15 @@
       },
       "vr71_sensor_sx": {
         "name": "VR 71 Sonda SX"
+      },
+      "dhw_tank_temp_top": {
+        "name": "Temperatura superior"
+      },
+      "dhw_tank_temp_bottom": {
+        "name": "Temperatura inferior"
+      },
+      "dhw_tank_energy_level": {
+        "name": "Nível de energia"
       },
       "vr71_mc1_flow_temp_desired": {
         "name": "VR 71 MC1 Temperatura de ida pretendida"

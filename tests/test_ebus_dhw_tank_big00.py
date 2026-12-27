@@ -1,0 +1,524 @@
+"""Unit tests for optional Vaillant uniSTOR exclusive (a2 / BIG00) eBUS DHW cylinder support."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import unittest
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.dirname(__file__))
+
+import setup_mocks  # noqa: F401
+from homeassistant.helpers import device_registry as dr_mod
+from homeassistant.helpers import entity_registry as er_mod
+
+from custom_components.arotherm_genia_ebusd import (
+    _async_cleanup_unconfigured_hardware_registry,
+)
+from custom_components.arotherm_genia_ebusd.const import (
+    CIRCUIT_BIG00,
+    CONF_CONTROLLER_FAMILY,
+    CONF_EBUSD_TCP_HOST,
+    CONF_EBUSD_TCP_PORT,
+    CONF_ENABLE_EBUSD_TCP,
+    CONF_FALLBACK_POLL_INTERVAL,
+    CONF_HAS_EBUS_DHW_TANK,
+    CONF_HAS_MIGO_LINK,
+    CONF_HAS_WIRELESS_ROOM_UNIT,
+    CONF_HEATING_CIRCUITS,
+    CONF_INDOOR_MODEL,
+    CONF_MANUFACTURER,
+    CONF_MIXER_MODULE,
+    CONF_MQTT_PREFIX,
+    CONF_OUTDOOR_MODEL,
+    CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY,
+    CONTROLLER_FAMILY_VRC700,
+    DEVICE_DHW_TANK,
+    DOMAIN,
+    ISSUE_OUTDATED_CONTROLLER_CSV,
+    MANUFACTURER_VAILLANT,
+    MIXER_MODULE_NONE,
+)
+from custom_components.arotherm_genia_ebusd.coordinator import SaunierGeniaCoordinator
+from custom_components.arotherm_genia_ebusd.ebusd_tcp import parse_ebusd_info_hardware
+from custom_components.arotherm_genia_ebusd.entity import build_device_info
+from custom_components.arotherm_genia_ebusd.sensor import (
+    SaunierGeniaSensor,
+)
+from custom_components.arotherm_genia_ebusd.sensor import (
+    async_setup_entry as async_setup_sensors,
+)
+from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+    SENSOR_DESCRIPTIONS,
+)
+
+
+def _make_entry(
+    *,
+    entry_id: str = "big00_test",
+    has_dhw_tank: bool = True,
+    has_migo_link: bool = True,
+    poll_outdoor_with_gw: bool = False,
+    enable_tcp: bool = False,
+) -> MagicMock:
+    entry = MagicMock()
+    entry.entry_id = entry_id
+    entry.domain = DOMAIN
+    entry.data = {
+        CONF_MQTT_PREFIX: "ebusd",
+        CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+        CONF_OUTDOOR_MODEL: "aroTHERM plus VWL 75/6 A",
+        CONF_INDOOR_MODEL: "VWZ MEH 97/6",
+        CONF_CONTROLLER_FAMILY: CONTROLLER_FAMILY_VRC700,
+        CONF_HAS_WIRELESS_ROOM_UNIT: False,
+        CONF_HAS_MIGO_LINK: has_migo_link,
+        CONF_HEATING_CIRCUITS: 1,
+        CONF_MIXER_MODULE: MIXER_MODULE_NONE,
+        CONF_HAS_EBUS_DHW_TANK: has_dhw_tank,
+    }
+    entry.options = {
+        CONF_ENABLE_EBUSD_TCP: enable_tcp,
+        CONF_EBUSD_TCP_HOST: "127.0.0.1",
+        CONF_EBUSD_TCP_PORT: 8888,
+        CONF_FALLBACK_POLL_INTERVAL: 300,
+        CONF_POLL_OUTDOOR_STATS_WITH_GATEWAY: poll_outdoor_with_gw,
+    }
+    return entry
+
+
+class _FakeTcpStream:
+    """Scripted eBUSd TCP reader/writer capturing commands sent by the coordinator."""
+
+    def __init__(self, responses: dict[str, list[list[str]]]) -> None:
+        self._responses = {k: list(v) for k, v in responses.items()}
+        self._queue: list[bytes] = []
+        self.commands: list[str] = []
+
+    def write(self, data: bytes) -> None:
+        cmd = data.decode("ascii").strip()
+        self.commands.append(cmd)
+        if cmd == "quit":
+            return
+        reply_list = self._responses.get(cmd)
+        if reply_list:
+            block = reply_list.pop(0)
+            for line in block:
+                self._queue.append(f"{line}\n".encode("ascii"))
+            self._queue.append(b"\n")
+        else:
+            self._queue.append(b"\n")
+
+    async def drain(self) -> None:
+        return None
+
+    async def readline(self) -> bytes:
+        if not self._queue:
+            return b""
+        return self._queue.pop(0)
+
+    def close(self) -> None:
+        return None
+
+    async def wait_closed(self) -> None:
+        return None
+
+
+class TestEbusDhwTankBig00(unittest.IsolatedAsyncioTestCase):
+    """Test suite for opt-in Vaillant uniSTOR exclusive (a2 / BIG00) support."""
+
+    def test_parse_ebusd_info_hardware_detects_big00_only_when_scanned(self) -> None:
+        """parse_ebusd_info_hardware sets has_ebus_dhw_tank=True if a2/BIG00 is scanned, else None."""
+        lines_with_a2 = [
+            "signal: acquired",
+            'address 08: slave #11, scanned "MF=Vaillant;ID=HMU00;SW=0901;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"',
+            'address 15: slave #2, scanned "MF=Vaillant;ID=70000;SW=0615;HW=6903", loaded "vaillant/15.700.csv"',
+            'address a2: slave, scanned "MF=Vaillant;ID=BIG00;SW=0008;HW=5603", loaded "vaillant/a2.big00.csv"',
+        ]
+        hw_with = parse_ebusd_info_hardware(lines_with_a2, ("127.0.0.1", 8888))
+        self.assertIs(hw_with.has_ebus_dhw_tank, True)
+
+        lines_without_a2 = lines_with_a2[:-1]
+        hw_without = parse_ebusd_info_hardware(lines_without_a2, ("127.0.0.1", 8888))
+        self.assertIsNone(hw_without.has_ebus_dhw_tank)
+
+    async def test_sensor_gating_and_mqtt_decoding(self) -> None:
+        """BIG00 sensors are created only when enabled and decode confirmed JSON payloads."""
+        hass = MagicMock()
+        entry_off = _make_entry(entry_id="tank_off", has_dhw_tank=False)
+        coord_off = SaunierGeniaCoordinator(hass, entry_off)
+        hass.data = {DOMAIN: {entry_off.entry_id: coord_off}}
+        added_off: list[Any] = []
+        await async_setup_sensors(hass, entry_off, added_off.extend)
+        self.assertFalse(
+            any(
+                getattr(e.entity_description, "circuit", None) == CIRCUIT_BIG00
+                for e in added_off
+                if hasattr(e, "entity_description")
+            )
+        )
+
+        entry_on = _make_entry(entry_id="tank_on", has_dhw_tank=True)
+        coord_on = SaunierGeniaCoordinator(hass, entry_on)
+        hass.data = {DOMAIN: {entry_on.entry_id: coord_on}}
+        added_on: list[Any] = []
+        await async_setup_sensors(hass, entry_on, added_on.extend)
+        big00_entities = {
+            e.entity_description.key: e
+            for e in added_on
+            if hasattr(e, "entity_description")
+            and e.entity_description.circuit == CIRCUIT_BIG00
+        }
+        self.assertEqual(
+            set(big00_entities.keys()),
+            {"dhw_tank_temp_top", "dhw_tank_temp_bottom", "dhw_tank_energy_level"},
+        )
+
+        # Feed exact confirmed payloads from #39 / #725
+        coord_on._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/big00/StorageTemps",
+                payload=json.dumps(
+                    {"top": {"value": 54.94}, "bottom": {"value": 53.0}}
+                ),
+                retain=False,
+            )
+        )
+        coord_on._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/big00/EnergyLevel",
+                payload=json.dumps({"level": {"value": 55}}),
+                retain=False,
+            )
+        )
+        self.assertAlmostEqual(big00_entities["dhw_tank_temp_top"].native_value, 54.94)
+        self.assertAlmostEqual(
+            big00_entities["dhw_tank_temp_bottom"].native_value, 53.0
+        )
+        self.assertEqual(big00_entities["dhw_tank_energy_level"].native_value, 55)
+
+        dev_info = build_device_info(coord_on, DEVICE_DHW_TANK)
+        name = dev_info.name if hasattr(dev_info, "name") else dev_info["name"]
+        model = dev_info.model if hasattr(dev_info, "model") else dev_info["model"]
+        self.assertEqual(name, "uniSTOR exclusive (DHW Cylinder)")
+        self.assertIn("BIG00", str(model))
+
+    async def test_gateway_mode_polls_only_big00_and_skips_fresh_values(self) -> None:
+        """With has_migo_link=True and has_ebus_dhw_tank=True, fast poll queries only BIG00 and respects freshness."""
+        hass = MagicMock()
+        entry = _make_entry(
+            entry_id="tank_gw",
+            has_dhw_tank=True,
+            has_migo_link=True,
+            poll_outdoor_with_gw=False,
+        )
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        with patch(
+            "custom_components.arotherm_genia_ebusd.coordinator.async_track_time_interval",
+            return_value=MagicMock(),
+        ) as mock_track:
+            coord.async_update_options()
+            # Only fast timer scheduled (not hourly slow poll)
+            self.assertEqual(mock_track.call_count, 1)
+            self.assertIsNotNone(coord._fallback_poll_unsub)
+            self.assertIsNone(coord._fallback_slow_poll_unsub)
+
+        queued: list[list[tuple[str, str]]] = []
+
+        async def _fake_queue(msgs: list[tuple[str, str]]) -> None:
+            queued.append(list(msgs))
+
+        with (
+            patch.object(coord, "_async_force_poll_queue", side_effect=_fake_queue),
+            patch.object(
+                coord,
+                "_schedule_background_task",
+                side_effect=lambda coro, **_kw: (
+                    hass.loop.create_task(coro) if False else coro
+                ),
+            ) as mock_sched,
+        ):
+            # Capture coroutine and run it directly
+            scheduled_coros: list[Any] = []
+            mock_sched.side_effect = lambda coro, **_kw: (
+                scheduled_coros.append(coro) or MagicMock(done=lambda: True)
+            )
+            await coord._async_run_fallback_poll(MagicMock())
+            self.assertEqual(len(scheduled_coros), 1)
+            await scheduled_coros.pop()
+            self.assertEqual(
+                queued,
+                [[(CIRCUIT_BIG00, "StorageTemps"), (CIRCUIT_BIG00, "EnergyLevel")]],
+            )
+
+            # Once fresh telemetry arrived, polling is skipped (e.g. local r9 active)
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/big00/StorageTemps",
+                    payload=json.dumps(
+                        {"top": {"value": 55.0}, "bottom": {"value": 52.0}}
+                    ),
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/big00/EnergyLevel",
+                    payload=json.dumps({"level": {"value": 55}}),
+                    retain=False,
+                )
+            )
+            queued.clear()
+            await coord._async_run_fallback_poll(MagicMock())
+            self.assertEqual(scheduled_coros, [])
+            self.assertEqual(queued, [])
+
+    async def test_tcp_info_runs_targeted_scan_a2_with_cooldown_and_verifies_csv(
+        self,
+    ) -> None:
+        """TCP info runs targeted `scan a2` after `scan: finished` when enabled, refreshes info, and hydrates BIG00."""
+        hass = MagicMock()
+        entry = _make_entry(entry_id="tank_tcp", has_dhw_tank=True, enable_tcp=True)
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        info_without_a2 = [
+            "version: ebusd 26.1.26.1",
+            "signal: acquired",
+            "scan: finished",
+            'address 15: slave #2, scanned "MF=Vaillant;ID=70000;SW=0615;HW=6903", loaded "vaillant/15.700.csv"',
+        ]
+        info_with_a2 = [
+            *info_without_a2,
+            'address a2: slave, scanned "MF=Vaillant;ID=BIG00;SW=0008;HW=5603", loaded "vaillant/a2.big00.csv"',
+        ]
+        stream = _FakeTcpStream(
+            {
+                "info": [info_without_a2, info_with_a2],
+                "scan a2": [["a2;Vaillant;BIG00;0008;5603"]],
+                "find StorageTemps": [["big00 StorageTemps = 54.94;53.00"]],
+                "find EnergyLevel": [["big00 EnergyLevel = 55"]],
+                "find SystemOperatingState": [["700 SystemOperatingState = heating"]],
+                "find Z1Status": [["700 Z1Status = auto"]],
+                "find Hc3CircuitType": [["700 Hc3CircuitType = inactive"]],
+                "find HwcEnabled": [["700 HwcEnabled = yes"]],
+                "find -w -f HwcSFMode": [
+                    ["w,700,HwcSFMode,,,15,b524,020101ff0d00,value,,UCH,,, "]
+                ],
+            }
+        )
+
+        scheduled: list[Any] = []
+        with (
+            patch.object(
+                coord,
+                "_async_open_tcp_connection",
+                new=AsyncMock(return_value=(stream, stream)),
+            ),
+            patch.object(
+                coord, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()
+            ) as mock_serials,
+            patch.object(
+                coord,
+                "_schedule_background_task",
+                side_effect=lambda coro, **_kw: (
+                    scheduled.append(coro) or MagicMock(done=lambda: True)
+                ),
+            ),
+            patch.object(coord, "_async_set_repair_issue") as mock_repair,
+        ):
+            await coord._async_fetch_ebusd_tcp_info()
+            for coro in scheduled:
+                coro.close()
+
+        self.assertIn("scan a2", stream.commands)
+        self.assertEqual(stream.commands.count("info"), 2)
+        self.assertEqual(coord.get_device_detected_id(DEVICE_DHW_TANK), "BIG00")
+        self.assertEqual(coord.get_device_sw_version(DEVICE_DHW_TANK), "0008")
+        self.assertEqual(coord.get_device_hw_version(DEVICE_DHW_TANK), "5603")
+        # Must NOT request useless serial read on a2
+        mock_serials.assert_awaited_once()
+        scanned_arg = mock_serials.await_args.args[2]
+        self.assertNotIn("a2", scanned_arg)
+        # Immediate hydration scheduled for BIG00
+        self.assertEqual(len(scheduled), 1)
+        # No outdated CSV repair raised
+        for call in mock_repair.call_args_list:
+            if call.args and call.args[0] == ISSUE_OUTDATED_CONTROLLER_CSV:
+                self.assertFalse(call.kwargs.get("active", True))
+
+        # When disabled, TCP info must NEVER send `scan a2`
+        entry_off = _make_entry(
+            entry_id="tank_tcp_off", has_dhw_tank=False, enable_tcp=True
+        )
+        coord_off = SaunierGeniaCoordinator(hass, entry_off)
+        stream_off = _FakeTcpStream({"info": [info_without_a2]})
+        with (
+            patch.object(
+                coord_off,
+                "_async_open_tcp_connection",
+                new=AsyncMock(return_value=(stream_off, stream_off)),
+            ),
+            patch.object(coord_off, "_async_verify_csvs_via_tcp", new=AsyncMock()),
+            patch.object(
+                coord_off, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()
+            ),
+        ):
+            await coord_off._async_fetch_ebusd_tcp_info()
+        self.assertNotIn("scan a2", stream_off.commands)
+
+    async def test_repairs_trigger_and_clear_over_tcp_and_mqtt_only(self) -> None:
+        """Missing a2.big00.csv raises Repair over TCP and MQTT-only (after scan.a2) and clears cleanly."""
+        hass = MagicMock()
+        entry_mqtt = _make_entry(
+            entry_id="tank_mqtt_rep", has_dhw_tank=True, enable_tcp=False
+        )
+        coord = SaunierGeniaCoordinator(hass, entry_mqtt)
+
+        with patch.object(coord, "_async_set_repair_issue") as mock_repair:
+            # Before scan.a2 is seen, ERR: element not found does NOT trigger false Repair
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/big00/StorageTemps",
+                    payload="ERR: element not found",
+                    retain=False,
+                )
+            )
+            for call in mock_repair.call_args_list:
+                self.assertNotEqual(call.args[0], ISSUE_OUTDATED_CONTROLLER_CSV)
+
+            # Once scan.a2 (BIG00) is known, ERR: element not found triggers Repair
+            coord._async_apply_scan_device_info(
+                "a2", detected_id="BIG00", detected_sw="0008", detected_hw="5603"
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/big00/StorageTemps",
+                    payload="ERR: element not found",
+                    retain=False,
+                )
+            )
+            mock_repair.assert_any_call(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
+
+            # Valid live telemetry clears the Repair
+            mock_repair.reset_mock()
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/big00/StorageTemps",
+                    payload=json.dumps(
+                        {"top": {"value": 54.0}, "bottom": {"value": 51.0}}
+                    ),
+                    retain=False,
+                )
+            )
+            mock_repair.assert_any_call(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
+
+        # TCP path: missing a2.big00.csv triggers Repair, then loading it clears Repair
+        entry_tcp = _make_entry(
+            entry_id="tank_tcp_rep", has_dhw_tank=True, enable_tcp=True
+        )
+        coord_tcp = SaunierGeniaCoordinator(hass, entry_tcp)
+        stream_missing = _FakeTcpStream(
+            {
+                "info": [
+                    [
+                        "version: ebusd 26.1.26.1",
+                        "signal: acquired",
+                        "scan: finished",
+                        'address a2: slave, scanned "MF=Vaillant;ID=BIG00;SW=0008;HW=5603"',
+                    ]
+                ]
+            }
+        )
+        with (
+            patch.object(
+                coord_tcp,
+                "_async_open_tcp_connection",
+                new=AsyncMock(return_value=(stream_missing, stream_missing)),
+            ),
+            patch.object(
+                coord_tcp, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()
+            ),
+            patch.object(coord_tcp, "_async_set_repair_issue") as mock_tcp_rep,
+        ):
+            await coord_tcp._async_fetch_ebusd_tcp_info()
+            mock_tcp_rep.assert_any_call(ISSUE_OUTDATED_CONTROLLER_CSV, active=True)
+
+        stream_loaded = _FakeTcpStream(
+            {
+                "info": [
+                    [
+                        "version: ebusd 26.1.26.1",
+                        "signal: acquired",
+                        "scan: finished",
+                        'address a2: slave, scanned "MF=Vaillant;ID=BIG00;SW=0008;HW=5603", loaded "vaillant/a2.big00.csv"',
+                    ]
+                ],
+                "find StorageTemps": [["big00 StorageTemps = 54.94;53.00"]],
+                "find EnergyLevel": [["big00 EnergyLevel = 55"]],
+            }
+        )
+        with (
+            patch.object(
+                coord_tcp,
+                "_async_open_tcp_connection",
+                new=AsyncMock(return_value=(stream_loaded, stream_loaded)),
+            ),
+            patch.object(
+                coord_tcp, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()
+            ),
+            patch.object(coord_tcp, "_async_set_repair_issue") as mock_tcp_rep,
+        ):
+            await coord_tcp._async_fetch_ebusd_tcp_info()
+            mock_tcp_rep.assert_any_call(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
+
+    def test_cleanup_removes_big00_entities_and_device_when_disabled(self) -> None:
+        """Reconfiguring has_ebus_dhw_tank from True to False cleans up big00 entities and device."""
+        hass = MagicMock()
+        entry = _make_entry(entry_id="tank_clean", has_dhw_tank=False)
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        fake_ent = MagicMock(
+            entity_id="sensor.unistor_top",
+            unique_id=f"{entry.entry_id}_big00_storagetemps_top",
+        )
+        ent_reg = MagicMock()
+        dev_reg = MagicMock()
+        fake_dev = MagicMock(id="dev_big00", name="uniSTOR exclusive (DHW Cylinder)")
+        dev_reg.async_get_device_by_identifier = MagicMock(
+            side_effect=lambda ident, _eid: (
+                fake_dev
+                if ident == (DOMAIN, f"{entry.entry_id}_{DEVICE_DHW_TANK}")
+                else None
+            )
+        )
+
+        with (
+            patch.object(er_mod, "async_get", return_value=ent_reg),
+            patch.object(
+                er_mod, "async_entries_for_config_entry", return_value=[fake_ent]
+            ),
+            patch.object(dr_mod, "async_get", return_value=dev_reg),
+        ):
+            _async_cleanup_unconfigured_hardware_registry(hass, entry, coord)
+
+        ent_reg.async_remove.assert_called_once_with("sensor.unistor_top")
+        dev_reg.async_remove_device.assert_called_once_with("dev_big00")
+
+    def test_big00_sensor_descriptions_have_no_brand_in_keys(self) -> None:
+        """Verify new BIG00 descriptions follow brand-agnostic key/translation_key rules."""
+        big00_descs = [d for d in SENSOR_DESCRIPTIONS if d.circuit == CIRCUIT_BIG00]
+        self.assertEqual(len(big00_descs), 3)
+        for desc in big00_descs:
+            self.assertNotIn("vaillant", desc.key.lower())
+            self.assertNotIn("unistor", desc.key.lower())
+            self.assertNotIn("saunier", desc.key.lower())
+            self.assertTrue(desc.requires_ebus_dhw_tank)
+            # Instantiate SaunierGeniaSensor to confirm unique_id prefix is big00_
+            ent = SaunierGeniaSensor(
+                SaunierGeniaCoordinator(MagicMock(), _make_entry()), desc
+            )
+            self.assertTrue(str(ent.unique_id).startswith("big00_test_big00_"))

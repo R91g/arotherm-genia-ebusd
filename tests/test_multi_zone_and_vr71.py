@@ -803,7 +803,12 @@ class TestMultiZoneAndVr71(unittest.TestCase):
         fake_dev_reg = MagicMock()
         fake_mixer_dev = MagicMock(id="dev_mixer_123", name="VR 71")
         fake_dev_reg.async_get_device_by_identifier = MagicMock(
-            return_value=fake_mixer_dev
+            side_effect=lambda ident, _eid: (
+                fake_mixer_dev
+                if ident
+                == (DOMAIN, f"{downscaled_entry.entry_id}_{DEVICE_MIXER_MODULE}")
+                else None
+            )
         )
         fake_dev_reg.async_get_device = MagicMock(return_value=None)
         with (
@@ -826,7 +831,7 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             removed_eids,
             ["climate.zone_2", "sensor.hc2_flow", "sensor.vr71_s1"],
         )
-        fake_dev_reg.async_get_device_by_identifier.assert_called_once_with(
+        fake_dev_reg.async_get_device_by_identifier.assert_any_call(
             (DOMAIN, f"{downscaled_entry.entry_id}_{DEVICE_MIXER_MODULE}"),
             downscaled_entry.entry_id,
         )
