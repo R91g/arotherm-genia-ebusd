@@ -1348,10 +1348,10 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(published, [("ebusd/700/Z1SFMode/set", "auto")])
             self.assertFalse(coord_down._get_hv_ha_early_cancel(1))
 
-    async def test_vrc700_weekly_schedule_services_reopened_with_cctimer_silent_still_blocked(
+    async def test_vrc700_weekly_schedule_services_reopened_for_all_programs(
         self,
     ) -> None:
-        """Phase 3: VRC 700 reopens weekly schedule reads & heating/dhw/cooling writes while CcTimer/NoiseReductionTimer writes stay blocked."""
+        """Phase 4: VRC 700 supports full weekly schedule reads & writes across all programs including CcTimer and NoiseReductionTimer."""
         registered: dict[str, Any] = {}
         hass = MagicMock()
         hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
@@ -1394,7 +1394,21 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
                     },
                 )
         _push_700(coord, "Hc1CoolingEnabled", {"value": "on"})
-        coord.async_request_get = AsyncMock()
+        written: list[tuple[str, str, str]] = []
+        last_payload: dict[str, str] = {}
+
+        async def _fake_write(circuit: str, msg_name: str, value: str) -> bool:
+            written.append((circuit, msg_name, value))
+            last_payload[msg_name] = value
+            return True
+
+        async def _fake_get(_circuit: str, msg_name: str) -> None:
+            stored = last_payload.get(msg_name, "06:00;22:00;-:-;-:-;-:-;-:-")
+            tokens = stored.split(";")
+            _push_700(coord, msg_name, {str(i): t for i, t in enumerate(tokens)})
+
+        coord.async_write_parameter = AsyncMock(side_effect=_fake_write)
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)
         hass.data = {DOMAIN: {entry.entry_id: coord}}
 
         _async_register_services(hass)
@@ -1420,41 +1434,53 @@ class TestVrc700Phase2BBasicControls(unittest.IsolatedAsyncioTestCase):
                 res["days"]["monday"], [{"start": "06:00", "end": "22:00"}]
             )
 
-        # write_time_program remains blocked ONLY for circulation / silent until 0xff/0x00 confirmed
-        for prog in (
-            "CirculationTimer",
-            "CcTimer",
-            "SilentTimer",
-            "NoiseReductionTimer",
+        # write_time_program works for circulation / silent as well (instance 0x00 verified on hardware)
+        for prog, wire in (
+            ("CirculationTimer", "CcTimer_Monday"),
+            ("CcTimer", "CcTimer_Monday"),
+            ("SilentTimer", "NoiseReductionTimer_Monday"),
+            ("NoiseReductionTimer", "NoiseReductionTimer_Monday"),
         ):
-            with self.assertRaises(HomeAssistantError) as ctx:
-                await registered[SERVICE_WRITE_TIME_PROGRAM](
-                    _call(
-                        {
-                            "program": prog,
-                            "days": ["Monday"],
-                            "slots": [{"start": "06:00", "end": "22:00"}],
-                        }
-                    )
+            written.clear()
+            res = await registered[SERVICE_WRITE_TIME_PROGRAM](
+                _call(
+                    {
+                        "program": prog,
+                        "days": ["Monday"],
+                        "slots": [{"start": "06:00", "end": "22:00"}],
+                    }
                 )
-            self.assertIn("0xff vs 0x00", str(ctx.exception))
+            )
+            self.assertEqual(
+                written,
+                [(CIRCUIT_BASS3, wire, "06:00;22:00;-:-;-:-;-:-;-:-")],
+            )
+            self.assertEqual(
+                res["days"]["monday"], [{"start": "06:00", "end": "22:00"}]
+            )
 
-        # set_weekly_timer remains blocked ONLY for circulation / silent
-        for ctype in ("circulation", "silent"):
-            with self.assertRaises(HomeAssistantError) as ctx:
-                await registered[SERVICE_SET_WEEKLY_TIMER](
-                    _call(
-                        {
-                            "circuit_type": ctype,
-                            "day": "Monday",
-                            "action": "set",
-                            "slot": 1,
-                            "start_time": "06:00",
-                            "end_time": "22:00",
-                        }
-                    )
+        # set_weekly_timer works for circulation / silent as well
+        for ctype, wire in (
+            ("circulation", "CcTimer_Monday"),
+            ("silent", "NoiseReductionTimer_Monday"),
+        ):
+            written.clear()
+            await registered[SERVICE_SET_WEEKLY_TIMER](
+                _call(
+                    {
+                        "circuit_type": ctype,
+                        "day": "Monday",
+                        "action": "set",
+                        "slot": 1,
+                        "start_time": "07:00",
+                        "end_time": "21:00",
+                    }
                 )
-            self.assertIn("0xff vs 0x00", str(ctx.exception))
+            )
+            self.assertEqual(
+                written,
+                [(CIRCUIT_BASS3, wire, "07:00;21:00;-:-;-:-;-:-;-:-")],
+            )
 
     async def test_early_cancel_provenance_both_arrival_orders_and_optimistic(
         self,

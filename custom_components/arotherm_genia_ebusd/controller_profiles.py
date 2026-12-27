@@ -837,13 +837,8 @@ VRC700_PROFILE = ControllerProfile(
     cooling_op_mode_options=("off", "auto", "day"),
     exclusive_unique_id_suffixes=VRC700_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
     inactive_profile_unique_id_suffixes=VRC720_EXCLUSIVE_UNIQUE_ID_SUFFIXES,
-    blocked_write_message_prefixes=(
-        "cctimer",
-        "noisereductiontimer",
-        "circulationtimer",
-        "silenttimer",
-    ),
-    blocked_write_timer_circuit_types=frozenset({"circulation", "silent"}),
+    blocked_write_message_prefixes=(),
+    blocked_write_timer_circuit_types=frozenset(),
     optional_controller_energy_messages=_VRC700_OPTIONAL_ENERGY_MESSAGES,
     optional_controller_slow_messages=OPTIONAL_CONTROLLER_SLOW_MESSAGES
     | frozenset({"HwcEnabled"}),

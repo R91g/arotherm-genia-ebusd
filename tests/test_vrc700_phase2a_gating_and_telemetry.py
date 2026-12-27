@@ -13,7 +13,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 import setup_mocks  # noqa: F401
 from homeassistant.components.climate import HVACMode
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er_mod
 from homeassistant.util import dt as dt_util
 
@@ -787,10 +786,10 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(hol_rem.native_value)
         self.assertTrue(hol_rem.extra_state_attributes["is_open_ended"])
 
-    async def test_vrc700_blocks_cctimer_and_noisereductiontimer_writes_on_all_paths(
+    async def test_vrc700_allows_cctimer_and_noisereductiontimer_writes_on_all_paths(
         self,
     ) -> None:
-        """All VRC 700 write paths (coordinator, write_parameter, write_time_program, set_weekly_timer) block CcTimer/NoiseReductionTimer."""
+        """Phase 4: VRC 700 unlocks CcTimer and NoiseReductionTimer writes across all write paths (instance 0x00 verified on hardware)."""
         hass = MagicMock()
         hass.auth = None
         registered_services: dict[str, Any] = {}
@@ -801,7 +800,7 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-        entry_700 = _make_entry(entry_id="vrc700_blk", family=CONTROLLER_FAMILY_VRC700)
+        entry_700 = _make_entry(entry_id="vrc700_ok", family=CONTROLLER_FAMILY_VRC700)
         coord_700 = SaunierGeniaCoordinator(hass, entry_700)
         coord_700._last_telemetry_time = 1000000000.0
 
@@ -817,31 +816,62 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
         }
         _async_register_services(hass)
 
+        published_topics: list[tuple[str, str]] = []
+        last_written: dict[str, str] = {}
+
+        async def _fake_publish(
+            _hass: Any, topic: str, payload: str, **_kw: Any
+        ) -> None:
+            published_topics.append((topic, payload))
+            parts = topic.split("/")
+            if len(parts) >= 4 and parts[3] == "set":
+                last_written[parts[2]] = payload
+            elif len(parts) >= 4 and parts[3] == "get":
+                msg_name = parts[2]
+                stored = last_written.get(msg_name, "06:00;22:00;-:-;-:-;-:-;-:-")
+                tokens = stored.split(";")
+                coord_700._async_on_mqtt_message(
+                    MagicMock(
+                        topic=f"ebusd/700/{msg_name}",
+                        payload=json.dumps({str(i): t for i, t in enumerate(tokens)}),
+                        retain=False,
+                    )
+                )
+
         with (
             patch(
                 "custom_components.arotherm_genia_ebusd.coordinator.mqtt.async_publish",
-                new=AsyncMock(),
-            ) as mock_pub,
+                new=AsyncMock(side_effect=_fake_publish),
+            ),
             patch.object(
                 coord_700, "_async_write_via_tcp", new=AsyncMock(return_value=None)
-            ) as mock_tcp_700,
+            ),
             patch.object(
                 coord_720, "_async_write_via_tcp", new=AsyncMock(return_value=None)
             ),
         ):
-            # 1. Direct coordinator.async_write_parameter blocked on 700, bass3, 15
-            for circ, reg in (
-                ("700", "CcTimer_Monday"),
-                ("bass3", "CcTimer_Sunday"),
-                ("15", "NoiseReductionTimer_Tuesday"),
-                ("700", "noisereductiontimer_friday"),
-            ):
-                with self.assertRaises(HomeAssistantError):
-                    await coord_700.async_write_parameter(
-                        circ, reg, "06:00;22:00;-:-;-:-;-:-;-:-"
-                    )
+            # 1. Direct coordinator.async_write_parameter allowed on 700, bass3
+            ok_cc = await coord_700.async_write_parameter(
+                "700", "CcTimer_Monday", "06:00;22:00;-:-;-:-;-:-;-:-"
+            )
+            ok_nr = await coord_700.async_write_parameter(
+                "bass3", "NoiseReductionTimer_Tuesday", "06:00;22:00;-:-;-:-;-:-;-:-"
+            )
+            self.assertTrue(ok_cc)
+            self.assertTrue(ok_nr)
+            self.assertIn(
+                ("ebusd/700/CcTimer_Monday/set", "06:00;22:00;-:-;-:-;-:-;-:-"),
+                published_topics,
+            )
+            self.assertIn(
+                (
+                    "ebusd/700/NoiseReductionTimer_Tuesday/set",
+                    "06:00;22:00;-:-;-:-;-:-;-:-",
+                ),
+                published_topics,
+            )
 
-            # 2. Generic write_parameter service blocked on VRC 700
+            # 2. Generic write_parameter service allowed on VRC 700
             write_param_handler = registered_services[SERVICE_WRITE_PARAMETER]
             for circ, reg in (
                 ("700", "CcTimer_Wednesday"),
@@ -855,47 +885,88 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
                     "value": "06:00;22:00;-:-;-:-;-:-;-:-",
                     "entry_id": entry_700.entry_id,
                 }
-                with self.assertRaises(HomeAssistantError):
-                    await write_param_handler(call)
+                await write_param_handler(call)
 
-            # 3. write_time_program blocked for circulation / silent on VRC 700
-            for prog in ("CirculationTimer", "CcTimer", "SilentTimer"):
-                with self.assertRaises(HomeAssistantError):
-                    await async_handle_write_time_program(
-                        hass,
-                        prog,
-                        ["monday"],
-                        [{"start": "06:00", "end": "22:00"}],
-                        entry_id=entry_700.entry_id,
-                    )
+            # 3. write_time_program allowed for circulation / silent on VRC 700
+            for prog, wire in (
+                ("CirculationTimer", "CcTimer_Monday"),
+                ("CcTimer", "CcTimer_Monday"),
+                ("SilentTimer", "NoiseReductionTimer_Monday"),
+                ("NoiseReductionTimer", "NoiseReductionTimer_Monday"),
+            ):
+                res = await async_handle_write_time_program(
+                    hass,
+                    prog,
+                    ["monday"],
+                    [{"start": "12:00", "end": "12:10"}],
+                    entry_id=entry_700.entry_id,
+                )
+                self.assertEqual(
+                    res["days"]["monday"], [{"start": "12:00", "end": "12:10"}]
+                )
+                self.assertIn(
+                    (f"ebusd/700/{wire}/set", "12:00;12:10;-:-;-:-;-:-;-:-"),
+                    published_topics,
+                )
 
-            # 4. set_weekly_timer blocked for circulation / silent on VRC 700
+            # 4. set_weekly_timer allowed for circulation / silent on VRC 700
             set_timer_handler = registered_services[SERVICE_SET_WEEKLY_TIMER]
-            for ctype in ("circulation", "silent"):
+            for ctype, wire in (
+                ("circulation", "CcTimer_Friday"),
+                ("silent", "NoiseReductionTimer_Friday"),
+            ):
                 call = MagicMock()
                 call.context = None
                 call.data = {
                     "circuit_type": ctype,
-                    "day": "Monday",
+                    "day": "Friday",
                     "action": "set",
                     "slot": 1,
                     "start_time": "06:00",
                     "end_time": "22:00",
+                    "reset_remaining": True,
                     "entry_id": entry_700.entry_id,
                 }
-                with self.assertRaises(HomeAssistantError):
-                    await set_timer_handler(call)
-
-            # Zero bus writes occurred for any blocked VRC 700 attempt
-            mock_pub.assert_not_awaited()
-            mock_tcp_700.assert_not_awaited()
+                await set_timer_handler(call)
+                self.assertIn(
+                    (f"ebusd/700/{wire}/set", "06:00;22:00;-:-;-:-;-:-;-:-"),
+                    published_topics,
+                )
 
             # 5. VRC 720 writes to CirculationTimer/SilentTimer remain completely allowed
             ok_720 = await coord_720.async_write_parameter(
                 CIRCUIT_BASS3, "CirculationTimer_Monday", "1;06;00;22;00"
             )
             self.assertTrue(ok_720)
-            mock_pub.assert_awaited_once()
+
+    def test_multi_relay_setting_supports_not_connected_cool_and_numeric_fallback(
+        self,
+    ) -> None:
+        """MultiRelaySetting decodes enum strings (0..5) and raw numeric codes from older CSVs."""
+        hass = MagicMock()
+        entry = _make_entry(entry_id="relay_700", family=CONTROLLER_FAMILY_VRC700)
+        coord = SaunierGeniaCoordinator(hass, entry)
+        desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == "multi_relay_setting")
+        sensor = SaunierGeniaSensor(coord, desc)
+
+        for raw_val, expected in (
+            ("circulation", "circulation"),
+            ("not_connected", "not_connected"),
+            ("cool", "cool"),
+            ("4", "not_connected"),
+            (4, "not_connected"),
+            ("5", "cool"),
+            ("0", "circulation"),
+            ("99", None),
+        ):
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/700/MultiRelaySetting",
+                    payload=json.dumps({"value": raw_val}),
+                    retain=False,
+                )
+            )
+            self.assertEqual(sensor.native_value, expected, f"raw={raw_val!r}")
 
     async def test_vrc700_prenergysum_alias_optional_poll_and_default_disabled_sync(
         self,

@@ -37,7 +37,7 @@ Modifies or clears native weekly time programs inside both `VRC 720` / `MiPro Se
 
 > [!NOTE]
 > - **Cooling guard:** For cooling schedules (`cooling`, `cooling_z2`, `cooling_z3`), `action: set` checks the corresponding circuit cooling switch (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, `Hc3CoolingEnabled`) on every target instance before writing and fails fast if cooling is confirmed off. `action: delete` and `action: clear` are always allowed.
-> - **`VRC 700` / `MiPro` (`b5 24`):** Supports up to **3 slots/day** in **10-minute steps** (`:00`, `:10`, ..., `:50`, `24:00`) for `heating`/`heating_z2`/`heating_z3`, `dhw`, and `cooling`/`cooling_z2`/`cooling_z3`. Per-slot `temp` is **not supported** on `b5 24` and raises an error (use `Z{n}DayTemp`, `Z{n}CoolingTemp`, or `HwcTempDesired`). Writing `circulation` (`CcTimer`) and `silent` (`NoiseReductionTimer`) remains read-only until hardware write confirmation.
+> - **`VRC 700` / `MiPro` (`b5 24`):** Supports up to **3 slots/day** in **10-minute steps** (`:00`, `:10`, ..., `:50`, `24:00`) across all programs (`heating`/`heating_z2`/`heating_z3`, `dhw`, `cooling`/`cooling_z2`/`cooling_z3`, `circulation` (`CcTimer`), and `silent` (`NoiseReductionTimer`)). Per-slot `temp` is **not supported** on `b5 24` and raises an error (use `Z{n}DayTemp`, `Z{n}CoolingTemp`, or `HwcTempDesired`).
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
@@ -305,7 +305,7 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 ## 15. `arotherm_genia_ebusd.read_time_program`
 
 > [!NOTE]
-> **`VRC 700` / `MiPro` (`15.700` · `b5 24`) since `v1.6.0-beta.2`:** Full 7-day reading is supported across all 9 programs (`max_slots: 3`, `10-minute` grid, `include_temperature: false`, omitting per-slot `temperature`). Writing is enabled for Heating (`Z1..Z3Timer`), DHW (`HwcTimer`), and Cooling (`CoolingTimer` / `Z2CoolingTimer` / `Z3CoolingTimer`), while `CirculationTimer` (`CcTimer`) and `SilentTimer` (`NoiseReductionTimer`) remain read-only until hardware write confirmation. `VRC 720` `b5 55` schedules are unaffected.
+> **`VRC 700` / `MiPro` (`15.700` · `b5 24`):** Full 7-day reading and writing are supported across all 9 programs (`max_slots: 3`, `10-minute` grid, `include_temperature: false`, omitting per-slot `temperature`): Heating (`Z1..Z3Timer`), DHW (`HwcTimer`), Cooling (`CoolingTimer` / `Z2CoolingTimer` / `Z3CoolingTimer`), Circulation (`CirculationTimer` / `CcTimer`), and Silent Mode (`SilentTimer` / `NoiseReductionTimer`). `VRC 720` `b5 55` schedules are unaffected.
 
 Reads the complete 7-day weekly schedule for a controller time program (`SupportsResponse.ONLY`), including `max_slots` (`12` for `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`, `3` for `HwcTimer`/`CirculationTimer`), using cached telemetry and actively hydrating any missing slots from the eBUS when needed.
 

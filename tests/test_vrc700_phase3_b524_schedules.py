@@ -591,7 +591,7 @@ class TestVrc700Phase3B524Schedules(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cached_mon["3"], "-:-")
         self.assertNotIn("total_slots", cached_mon)
 
-        # 2. HwcTimer, Z2Timer, Z3Timer, CoolingTimer (maps to Z1CoolingTimer), Z2CoolingTimer, Z3CoolingTimer
+        # 2. HwcTimer, Z2Timer, Z3Timer, CoolingTimer (maps to Z1CoolingTimer), Z2CoolingTimer, Z3CoolingTimer, CirculationTimer (CcTimer), SilentTimer (NoiseReductionTimer)
         for prog, expected_wire in (
             ("HwcTimer", "HwcTimer_Wednesday"),
             ("Z2Timer", "Z2Timer_Wednesday"),
@@ -599,6 +599,8 @@ class TestVrc700Phase3B524Schedules(unittest.IsolatedAsyncioTestCase):
             ("CoolingTimer", "Z1CoolingTimer_Wednesday"),
             ("Z2CoolingTimer", "Z2CoolingTimer_Wednesday"),
             ("Z3CoolingTimer", "Z3CoolingTimer_Wednesday"),
+            ("CirculationTimer", "CcTimer_Wednesday"),
+            ("SilentTimer", "NoiseReductionTimer_Wednesday"),
         ):
             written.clear()
             res = await reg[SERVICE_WRITE_TIME_PROGRAM](

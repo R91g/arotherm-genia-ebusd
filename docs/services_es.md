@@ -37,7 +37,7 @@ Modifica o borra los programas horarios semanales nativos tanto en `VRC 720` / `
 
 > [!NOTE]
 > - **Guarda de refrigeración:** En los programas de refrigeración (`cooling`, `cooling_z2`, `cooling_z3`), `action: set` comprueba el estado en vivo del interruptor de refrigeración del circuito correspondiente (`Hc1CoolingEnabled`, `Hc2CoolingEnabled`, `Hc3CoolingEnabled`) en todas las instancias destino antes de escribir y aborta con un error claro si se confirma que está desactivado. `action: delete` y `action: clear` siguen permitidos siempre.
-> - **`VRC 700` / `MiPro` (`b5 24`):** Admite hasta **3 franjas/día** en **pasos de 10 minutos** (`:00`, `:10`, ..., `:50`, `24:00`) para `heating`/`heating_z2`/`heating_z3`, `dhw` y `cooling`/`cooling_z2`/`cooling_z3`. El parámetro `temp` por franja **no existe** en `b5 24` y devuelve un error claro (usa `Z{n}DayTemp`, `Z{n}CoolingTemp` o `HwcTempDesired`). La escritura de `circulation` (`CcTimer`) y `silent` (`NoiseReductionTimer`) sigue en solo lectura hasta confirmar su byte de escritura en hardware.
+> - **`VRC 700` / `MiPro` (`b5 24`):** Admite hasta **3 franjas/día** en **pasos de 10 minutos** (`:00`, `:10`, ..., `:50`, `24:00`) en todos los programas (`heating`/`heating_z2`/`heating_z3`, `dhw`, `cooling`/`cooling_z2`/`cooling_z3`, `circulation` (`CcTimer`) y `silent` (`NoiseReductionTimer`)). El parámetro `temp` por franja **no existe** en `b5 24` y devuelve un error claro (usa `Z{n}DayTemp`, `Z{n}CoolingTemp` o `HwcTempDesired`).
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
@@ -305,7 +305,7 @@ action: arotherm_genia_ebusd.cancel_ventilation_boost
 ## 15. `arotherm_genia_ebusd.read_time_program`
 
 > [!NOTE]
-> **`VRC 700` / `MiPro` (`15.700` · `b5 24`) desde `v1.6.0-beta.2`:** Lectura completa de 7 días soportada en los 9 programas (`max_slots: 3`, rejilla de `10 minutos`, `include_temperature: false`, sin temperatura por franja). Escritura habilitada en Calefacción (`Z1..Z3Timer`), ACS (`HwcTimer`) y Refrigeración (`CoolingTimer` / `Z2CoolingTimer` / `Z3CoolingTimer`), manteniendo `CirculationTimer` (`CcTimer`) y `SilentTimer` (`NoiseReductionTimer`) en solo lectura hasta confirmar el byte de escritura en hardware. Los horarios `b5 55` de `VRC 720` no se ven afectados.
+> **`VRC 700` / `MiPro` (`15.700` · `b5 24`):** Lectura y escritura completas de 7 días soportadas en los 9 programas (`max_slots: 3`, rejilla de `10 minutos`, `include_temperature: false`, sin temperatura por franja): Calefacción (`Z1..Z3Timer`), ACS (`HwcTimer`), Refrigeración (`CoolingTimer` / `Z2CoolingTimer` / `Z3CoolingTimer`), Recirculación (`CirculationTimer` / `CcTimer`) y Modo Silencioso (`SilentTimer` / `NoiseReductionTimer`). Los horarios `b5 55` de `VRC 720` no se ven afectados.
 
 Lee la programación semanal completa de 7 días de un programa horario del regulador (`SupportsResponse.ONLY`), incluyendo `max_slots` (`12` en `Z1Timer`/`Z2Timer`/`Z3Timer`/`CoolingTimer`/`Z2CoolingTimer`/`Z3CoolingTimer`/`SilentTimer`, `3` en `HwcTimer`/`CirculationTimer`), usando los datos en caché e hidratando activamente desde el bus eBUS cualquier franja que falte.
 

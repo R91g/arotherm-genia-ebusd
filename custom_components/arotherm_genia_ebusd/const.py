@@ -1442,7 +1442,18 @@ MULTI_RELAY_SETTING_OPTIONS: list[str] = [
     "dryer",
     "zone",
     "legiopump",
+    "not_connected",
+    "cool",
 ]
+
+MULTI_RELAY_SETTING_CODE_MAP: dict[str, str] = {
+    "0": "circulation",
+    "1": "dryer",
+    "2": "zone",
+    "3": "legiopump",
+    "4": "not_connected",
+    "5": "cool",
+}
 
 MULTI_INPUT_SETTING_OPTIONS: list[str] = [
     "off",

@@ -1364,7 +1364,9 @@
           "circulation": "Zirkulationspumpe",
           "dryer": "Estrichtrocknung",
           "zone": "Zonenpumpe",
-          "legiopump": "Legionellenpumpe"
+          "legiopump": "Legionellenpumpe",
+          "not_connected": "Nicht angeschlossen",
+          "cool": "Kühlung"
         }
       },
       "multi_input_setting": {

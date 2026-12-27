@@ -73,6 +73,7 @@ from .const import (
     HWC_STATUS_OPTIONS,
     LPC_POWER_LIMIT_INACTIVE_SENTINEL,
     MULTI_INPUT_SETTING_OPTIONS,
+    MULTI_RELAY_SETTING_CODE_MAP,
     MULTI_RELAY_SETTING_OPTIONS,
     OUTDOOR_CIRCUITS,
     ROOM_ZONE_MAPPING_OPTIONS,
@@ -117,6 +118,17 @@ class SaunierGeniaSensorEntityDescription(SensorEntityDescription):
 def _get_ebus_bus_health(coord: SaunierGeniaCoordinator) -> str:
     """Return eBUS bus RX/TX health status enum."""
     return coord.get_ebus_bus_health()[0]
+
+
+def _multi_relay_setting_value(coord: SaunierGeniaCoordinator) -> str | None:
+    """Resolve MultiRelaySetting string or raw UIN code (including 4=not_connected, 5=cool on older CSVs)."""
+    val_str = coord.get_str(CIRCUIT_BASS3, "MultiRelaySetting", "value")
+    if val_str is None:
+        return None
+    normalized = val_str.strip().lower()
+    if normalized in MULTI_RELAY_SETTING_OPTIONS:
+        return normalized
+    return MULTI_RELAY_SETTING_CODE_MAP.get(normalized)
 
 
 def _get_ebus_bus_health_attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
@@ -2681,6 +2693,7 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         circuit=CIRCUIT_BASS3,
         message="MultiRelaySetting",
         field="value",
+        value_fn=_multi_relay_setting_value,
         device_class=SensorDeviceClass.ENUM,
         options=MULTI_RELAY_SETTING_OPTIONS,
         entity_category=EntityCategory.DIAGNOSTIC,

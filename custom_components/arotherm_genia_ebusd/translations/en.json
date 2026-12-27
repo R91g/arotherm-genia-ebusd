@@ -1364,7 +1364,9 @@
           "circulation": "DHW Circulation",
           "dryer": "Screed Drying",
           "zone": "Zone Pump",
-          "legiopump": "Legionella Pump"
+          "legiopump": "Legionella Pump",
+          "not_connected": "Not Connected",
+          "cool": "Cooling"
         }
       },
       "multi_input_setting": {

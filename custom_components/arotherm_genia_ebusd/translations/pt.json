@@ -1364,7 +1364,9 @@
           "circulation": "Circulação de AQS",
           "dryer": "Secagem de betonilha",
           "zone": "Bomba de zona",
-          "legiopump": "Bomba antilegionella"
+          "legiopump": "Bomba antilegionella",
+          "not_connected": "Não ligado",
+          "cool": "Arrefecimento"
         }
       },
       "multi_input_setting": {

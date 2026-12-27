@@ -1364,7 +1364,9 @@
           "circulation": "Bouclage ECS",
           "dryer": "Séchage de chape",
           "zone": "Circulateur de zone",
-          "legiopump": "Pompe antilégionelle"
+          "legiopump": "Pompe antilégionelle",
+          "not_connected": "Non connecté",
+          "cool": "Refroidissement"
         }
       },
       "multi_input_setting": {

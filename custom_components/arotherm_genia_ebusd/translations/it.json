@@ -1364,7 +1364,9 @@
           "circulation": "Ricircolo ACS",
           "dryer": "Asciugatura massetto",
           "zone": "Pompa di zona",
-          "legiopump": "Pompa antilegionella"
+          "legiopump": "Pompa antilegionella",
+          "not_connected": "Non collegato",
+          "cool": "Raffrescamento"
         }
       },
       "multi_input_setting": {

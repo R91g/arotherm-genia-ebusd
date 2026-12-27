@@ -1364,7 +1364,9 @@
           "circulation": "Recirculación ACS",
           "dryer": "Secado de solera",
           "zone": "Bomba de zona",
-          "legiopump": "Bomba antilegionela"
+          "legiopump": "Bomba antilegionela",
+          "not_connected": "No conectado",
+          "cool": "Refrigeración"
         }
       },
       "multi_input_setting": {

@@ -1102,7 +1102,15 @@
         "default": "mdi:valve"
       },
       "multi_relay_setting": {
-        "default": "mdi:electric-switch"
+        "default": "mdi:electric-switch",
+        "state": {
+          "circulation": "mdi:pump",
+          "dryer": "mdi:radiator",
+          "zone": "mdi:valve",
+          "legiopump": "mdi:water-boiler",
+          "not_connected": "mdi:power-plug-off",
+          "cool": "mdi:snowflake"
+        }
       },
       "multi_input_setting": {
         "default": "mdi:electric-switch",
