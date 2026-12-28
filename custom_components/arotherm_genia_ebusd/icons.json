@@ -369,6 +369,20 @@
           "off": "mdi:valve-closed"
         }
       },
+      "vwzio_secondary_pump": {
+        "default": "mdi:pump",
+        "state": {
+          "on": "mdi:pump",
+          "off": "mdi:pump-off"
+        }
+      },
+      "vwzio_hwc_valve": {
+        "default": "mdi:valve",
+        "state": {
+          "on": "mdi:valve-open",
+          "off": "mdi:valve-closed"
+        }
+      },
       "high_pressure_cutout": {
         "default": "mdi:gauge-full",
         "state": {

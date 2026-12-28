@@ -719,25 +719,50 @@ def _get_controller_error(coord: SaunierGeniaCoordinator) -> str | None:
 
 def _get_vwzio_secondary_status(coord: SaunierGeniaCoordinator) -> str | None:
     """Return secondary circuit pump / heating state from vwzio in human-readable enum."""
-    # 1. First priority: Status01 pumpstate from HPIM 7
+    # 1. Explicit active special states from Status01.pumpstate (venting/overrun)
     pumpstate = coord.get_str(CIRCUIT_VWZIO, "Status01", "pumpstate")
-    if pumpstate is not None:
-        p_lower = pumpstate.lower().strip()
+    p_lower = pumpstate.lower().strip() if isinstance(pumpstate, str) else None
+    if p_lower in ("venting", "8"):
+        return "venting"
+    if p_lower in ("overrun", "2"):
+        return "overrun"
+
+    # 2. Modern decoded SecondaryCircuitStatus (b512 0f) — takes priority over
+    #    Status01.pumpstate=="off", because VWZIO firmware leaves Status01 byte 6
+    #    at 0x00 during normal heating and DHW operation.
+    #    pump_mode bit 0 = secondary circuit pump (MA1), bit 1 = DHW circulation pump
+    #    valve_mode 1 = heating, 2 = DHW (3-way diverter valve UV1)
+    raw_pm = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "pump_mode")
+    raw_vm = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "valve_mode")
+    pump_mode = (
+        raw_pm if isinstance(raw_pm, int) and not isinstance(raw_pm, bool) else None
+    )
+    valve_mode = (
+        raw_vm if isinstance(raw_vm, int) and not isinstance(raw_vm, bool) else None
+    )
+    if pump_mode is not None or valve_mode is not None:
+        if valve_mode == 2:
+            return "dhw"
+        if pump_mode is not None and (pump_mode & 0x01) != 0:
+            cooling_rel = coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value")
+            if cooling_rel and cooling_rel.lower().strip() == "on":
+                return "cooling"
+            return "heating"
+        return "standby"
+
+    # 3. Fallback: Status01 pumpstate (legacy / VWZ00)
+    if p_lower is not None:
         if p_lower in ("off", "0"):
             return "standby"
-        if p_lower in ("overrun", "2"):
-            return "overrun"
         if p_lower in ("hwc", "4"):
             return "dhw"
-        if p_lower in ("venting", "8"):
-            return "venting"
         if p_lower in ("on", "1"):
             cooling_rel = coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value")
             if cooling_rel and cooling_rel.lower().strip() == "on":
                 return "cooling"
             return "heating"
 
-    # 2. Second priority: inspect byte 0 of SecondaryCircuitStatus (HEX:7)
+    # 4. Fallback: inspect byte 0 of legacy SecondaryCircuitStatus (HEX:7)
     val = coord.get_str(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "status")
     if val is not None:
         parts = val.strip().split()
@@ -755,7 +780,7 @@ def _get_vwzio_secondary_status(coord: SaunierGeniaCoordinator) -> str | None:
             except ValueError:
                 pass
 
-    # 3. Third priority: Hc1..Hc<n>PumpStatus from regulator
+    # 5. Last fallback: Hc1..Hc<n>PumpStatus from regulator
     raw_hc = getattr(coord, "heating_circuits", 1)
     hc_count = (
         max(1, min(3, raw_hc))
@@ -780,14 +805,35 @@ def _get_vwzio_secondary_attrs(
     """Return extra attributes for vwzio secondary circuit status."""
     msg = coord.get_message(CIRCUIT_VWZIO, "SecondaryCircuitStatus") or {}
     status01 = coord.get_message(CIRCUIT_VWZIO, "Status01") or {}
+    raw_pm = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "pump_mode")
+    raw_vm = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "valve_mode")
+    pump_mode = (
+        raw_pm if isinstance(raw_pm, int) and not isinstance(raw_pm, bool) else None
+    )
+    valve_mode = (
+        raw_vm if isinstance(raw_vm, int) and not isinstance(raw_vm, bool) else None
+    )
     attrs: dict[str, Any] = {
+        "pump_mode": pump_mode,
+        "valve_mode": valve_mode,
+        "secondary_pump_active": (
+            bool(pump_mode & 0x01) if pump_mode is not None else None
+        ),
+        "dhw_circulation_pump_active": (
+            bool(pump_mode & 0x02) if pump_mode is not None else None
+        ),
+        "valve_position": (
+            "dhw" if valve_mode == 2 else "heating" if valve_mode == 1 else None
+        ),
         "valvestate": msg.get("valvestate"),
         "secondary_pump_status": msg.get("secondary_pump_status"),
         "raw_status": msg.get("status"),
         "pumpstate": status01.get("pumpstate"),
         "flow_temp": status01.get("flow_temp", status01.get("temp")),
         "return_temp": status01.get("return_temp", status01.get("temp_1")),
-        "storage_temp": status01.get("storage_temp", status01.get("temp_4")),
+        "storage_temp": status01.get(
+            "storage_temp", status01.get("temp_4", msg.get("storage_temp"))
+        ),
     }
     val = msg.get("status")
     if val and isinstance(val, str):
@@ -804,6 +850,18 @@ def _get_vwzio_secondary_attrs(
 
 def _get_vwzio_secondary_hwc_status(coord: SaunierGeniaCoordinator) -> str | None:
     """Return secondary circuit DHW state."""
+    # 1. First priority: modern decoded SecondaryCircuitStatus.valve_mode (1=heating, 2=DHW)
+    raw_vm = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "valve_mode")
+    valve_mode = (
+        raw_vm if isinstance(raw_vm, int) and not isinstance(raw_vm, bool) else None
+    )
+    if valve_mode is not None:
+        if valve_mode == 2:
+            return "dhw"
+        if valve_mode in (0, 1):
+            return "standby"
+
+    # 2. Second priority: Status01 pumpstate (legacy / VWZ00 fallback)
     pumpstate = coord.get_str(CIRCUIT_VWZIO, "Status01", "pumpstate")
     if pumpstate is not None:
         p_lower = pumpstate.lower().strip()
@@ -812,6 +870,7 @@ def _get_vwzio_secondary_hwc_status(coord: SaunierGeniaCoordinator) -> str | Non
         if p_lower in ("off", "0", "on", "1", "overrun", "2", "venting", "8"):
             return "standby"
 
+    # 3. Third priority: legacy pre-v1.4.1 SecondaryCircuitStatusHwc (HEX:7)
     msg = coord.get_str(CIRCUIT_VWZIO, "SecondaryCircuitStatusHwc", "status")
     if msg:
         msg_clean = msg.strip()
@@ -834,10 +893,25 @@ def _get_vwzio_secondary_hwc_attrs(
     coord: SaunierGeniaCoordinator,
 ) -> dict[str, Any]:
     """Return extra attributes for vwzio secondary circuit DHW status."""
-    msg = coord.get_message(CIRCUIT_VWZIO, "SecondaryCircuitStatusHwc") or {}
-    return {
-        "raw_status": msg.get("status"),
+    msg = coord.get_message(CIRCUIT_VWZIO, "SecondaryCircuitStatus") or {}
+    legacy_msg = coord.get_message(CIRCUIT_VWZIO, "SecondaryCircuitStatusHwc") or {}
+    raw_vm = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "valve_mode")
+    raw_pm = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "pump_mode")
+    valve_mode = (
+        raw_vm if isinstance(raw_vm, int) and not isinstance(raw_vm, bool) else None
+    )
+    pump_mode = (
+        raw_pm if isinstance(raw_pm, int) and not isinstance(raw_pm, bool) else None
+    )
+    attrs: dict[str, Any] = {
+        "valve_mode": valve_mode,
+        "valve_position": (
+            "dhw" if valve_mode == 2 else "heating" if valve_mode == 1 else None
+        ),
+        "pump_mode": pump_mode,
+        "raw_status": legacy_msg.get("status") or msg.get("status"),
     }
+    return {k: v for k, v in attrs.items() if v is not None}
 
 
 _SG_READY_CODE_TO_STATE: dict[int, str] = {

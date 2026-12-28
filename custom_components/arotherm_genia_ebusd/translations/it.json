@@ -704,6 +704,12 @@
       "four_way_valve": {
         "name": "Valvola di inversione a 4 vie"
       },
+      "vwzio_secondary_pump": {
+        "name": "Pompa circuito secondario (MA1)"
+      },
+      "vwzio_hwc_valve": {
+        "name": "Valvola deviatrice ACS a 3 vie (UV1)"
+      },
       "high_pressure_cutout": {
         "name": "Blocco alta pressione"
       },

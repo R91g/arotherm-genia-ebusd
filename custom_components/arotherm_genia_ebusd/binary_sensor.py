@@ -27,6 +27,7 @@ from .const import (
     CIRCUIT_VWZIO,
     CONTROLLER_CIRCUITS,
     DEVICE_CLIMATE_CONTROLLER,
+    DEVICE_HYDRAULIC_INTERFACE,
     DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
     DOMAIN,
@@ -228,6 +229,54 @@ def _check_four_way_valve(coord: SaunierGeniaCoordinator) -> bool | None:
     if lower in ("off", "0", "no", "false"):
         return False
     return None
+
+
+def _check_vwzio_secondary_pump(coord: SaunierGeniaCoordinator) -> bool | None:
+    """Return True when VWZIO SecondaryCircuitStatus pump_mode bit 0 (MA1) is active."""
+    pump_mode = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "pump_mode")
+    if not isinstance(pump_mode, int) or isinstance(pump_mode, bool):
+        return None
+    return bool(pump_mode & 0x01)
+
+
+def _get_vwzio_secondary_pump_attrs(
+    coord: SaunierGeniaCoordinator,
+) -> dict[str, Any] | None:
+    """Return extra attributes for the VWZIO secondary circuit pump (MA1)."""
+    pump_mode = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "pump_mode")
+    if not isinstance(pump_mode, int) or isinstance(pump_mode, bool):
+        return None
+    return {
+        "pump_mode": pump_mode,
+        "dhw_circulation_pump_active": bool(pump_mode & 0x02),
+    }
+
+
+def _check_vwzio_hwc_valve(coord: SaunierGeniaCoordinator) -> bool | None:
+    """Return True when VWZIO 3-way diverter valve (UV1) is in DHW position (valve_mode=2)."""
+    valve_mode = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "valve_mode")
+    if not isinstance(valve_mode, int) or isinstance(valve_mode, bool):
+        return None
+    if valve_mode == 2:
+        return True
+    if valve_mode in (0, 1):
+        return False
+    return None
+
+
+def _get_vwzio_hwc_valve_attrs(
+    coord: SaunierGeniaCoordinator,
+) -> dict[str, Any] | None:
+    """Return extra attributes for the VWZIO DHW 3-way diverter valve (UV1)."""
+    valve_mode = coord.get_int(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "valve_mode")
+    if not isinstance(valve_mode, int) or isinstance(valve_mode, bool):
+        return None
+    attrs: dict[str, Any] = {"valve_mode": valve_mode}
+    if valve_mode == 2:
+        attrs["valve_position"] = "dhw"
+    elif valve_mode == 1:
+        attrs["valve_position"] = "heating"
+    return attrs
 
 
 def _check_high_pressure_cutout(coord: SaunierGeniaCoordinator) -> bool | None:
@@ -602,6 +651,27 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         field="value",
         entity_category=EntityCategory.DIAGNOSTIC,
         is_on_fn=_check_four_way_valve,
+    ),
+    SaunierGeniaBinarySensorEntityDescription(
+        key="vwzio_secondary_pump",
+        translation_key="vwzio_secondary_pump",
+        device_key=DEVICE_HYDRAULIC_INTERFACE,
+        circuit=CIRCUIT_VWZIO,
+        message="SecondaryCircuitStatus",
+        field="pump_mode",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        is_on_fn=_check_vwzio_secondary_pump,
+        attr_fn=_get_vwzio_secondary_pump_attrs,
+    ),
+    SaunierGeniaBinarySensorEntityDescription(
+        key="vwzio_hwc_valve",
+        translation_key="vwzio_hwc_valve",
+        device_key=DEVICE_HYDRAULIC_INTERFACE,
+        circuit=CIRCUIT_VWZIO,
+        message="SecondaryCircuitStatus",
+        field="valve_mode",
+        is_on_fn=_check_vwzio_hwc_valve,
+        attr_fn=_get_vwzio_hwc_valve_attrs,
     ),
     SaunierGeniaBinarySensorEntityDescription(
         key="high_pressure_cutout",

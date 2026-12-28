@@ -179,7 +179,9 @@ Created **only** when **Heating Circuits** is set to `2` or `3` in setup/reconfi
 
 | Entity | Platform | eBUS Source | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| Secondary Circuit Status & DHW Status | `sensor` | `vwzio/SecondaryCircuitStatus*` *(fb: `Status01`)* | Enabled | Live hydraulic module operating mode (`standby`, `heating`, `dhw`, etc.). |
+| Secondary Circuit Status & DHW Status | `sensor` | `vwzio/SecondaryCircuitStatus` *(fb: `Status01`)* | Enabled | Live hydraulic module operating mode (`standby`, `heating`, `cooling`, `dhw`, etc.) decoded from `pump_mode` & `valve_mode` (passive 10 s `b512 0f`). |
+| Secondary Circuit Pump (MA1) | `binary_sensor` | `vwzio/SecondaryCircuitStatus` (`pump_mode` bit 0) | Enabled | Live state of the hydraulic module secondary circuit pump output (`MA1`, e.g., system separator / buffer pump). |
+| DHW 3-Way Diverter Valve (UV1) | `binary_sensor` | `vwzio/SecondaryCircuitStatus` (`valve_mode`) | Enabled | Live state of the hydraulic module 3-way diverter valve (`UV1`: `on` = DHW charging `valve_mode=2`, `off` = heating `valve_mode=1`). |
 | SG Ready / EVU Status | `sensor` | `vwzio/SecondaryCircuitStatus` | Enabled | Grid contact state (`normal`, `pv_boost`, `evu_lock`, `evu_lock_pv_boost`); omitted/neutral on Split `VWZ00`. |
 | Active Error Diagnostics | `sensor` | `vwzio/Currenterror` | Enabled | Hydraulic board fault code(s), or `OK`. |
 | Instantaneous Electric Power Consumption | `sensor` | `vwzio/PowerStatus` | Enabled | Hydraulic board + backup heater live electrical draw (W). |

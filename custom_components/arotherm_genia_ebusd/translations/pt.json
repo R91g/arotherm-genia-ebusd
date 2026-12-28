@@ -704,6 +704,12 @@
       "four_way_valve": {
         "name": "Válvula inversora de 4 vias"
       },
+      "vwzio_secondary_pump": {
+        "name": "Bomba do circuito secundário (MA1)"
+      },
+      "vwzio_hwc_valve": {
+        "name": "Válvula desviadora AQS de 3 vias (UV1)"
+      },
       "high_pressure_cutout": {
         "name": "Corte por alta pressão"
       },

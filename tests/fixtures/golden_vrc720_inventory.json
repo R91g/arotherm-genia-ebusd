@@ -205,7 +205,9 @@
       "binary_hmux0_rundatafourwayvalve_value",
       "binary_hmux0_rundatahighpressureswitch_value",
       "binary_hmux0_statecompressor_modulation",
-      "binary_hmux0_statuscirpump_value"
+      "binary_hmux0_statuscirpump_value",
+      "binary_vwzio_secondarycircuitstatus_pump_mode",
+      "binary_vwzio_secondarycircuitstatus_valve_mode"
     ],
     "number": [
       "number_bass3_alternativepoint_value",
@@ -508,7 +510,9 @@
       "binary_hmux0_rundatafourwayvalve_value",
       "binary_hmux0_rundatahighpressureswitch_value",
       "binary_hmux0_statecompressor_modulation",
-      "binary_hmux0_statuscirpump_value"
+      "binary_hmux0_statuscirpump_value",
+      "binary_vwzio_secondarycircuitstatus_pump_mode",
+      "binary_vwzio_secondarycircuitstatus_valve_mode"
     ],
     "number": [
       "number_bass3_alternativepoint_value",
@@ -845,7 +849,9 @@
       "binary_hmux0_statecompressor_modulation",
       "binary_hmux0_statuscirpump_value",
       "binary_vr_70_mc1operation_pump",
-      "binary_vr_70_mc2operation_pump"
+      "binary_vr_70_mc2operation_pump",
+      "binary_vwzio_secondarycircuitstatus_pump_mode",
+      "binary_vwzio_secondarycircuitstatus_valve_mode"
     ],
     "number": [
       "number_bass3_alternativepoint_value",
@@ -1211,7 +1217,9 @@
       "binary_hmux0_statuscirpump_value",
       "binary_vr_71_mc1operation_pump",
       "binary_vr_71_mc2operation_pump",
-      "binary_vr_71_mc3operation_pump"
+      "binary_vr_71_mc3operation_pump",
+      "binary_vwzio_secondarycircuitstatus_pump_mode",
+      "binary_vwzio_secondarycircuitstatus_valve_mode"
     ],
     "number": [
       "number_bass3_alternativepoint_value",

@@ -704,6 +704,12 @@
       "four_way_valve": {
         "name": "4-Way Reversing Valve"
       },
+      "vwzio_secondary_pump": {
+        "name": "Secondary Circuit Pump (MA1)"
+      },
+      "vwzio_hwc_valve": {
+        "name": "DHW 3-Way Diverter Valve (UV1)"
+      },
       "high_pressure_cutout": {
         "name": "High Pressure Cutout"
       },

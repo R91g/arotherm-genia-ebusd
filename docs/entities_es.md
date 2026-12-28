@@ -179,7 +179,9 @@ Solo se crean cuando configuras **2 o 3 circuitos de calefacción** (`heating_ci
 
 | Entidad | Plataforma | Origen eBUS | Por defecto | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
-| Estado circuito secundario y Estado en ACS | `sensor` | `vwzio/SecondaryCircuitStatus*` *(fb: `Status01`)* | Activa | Modo operativo en vivo del módulo hidráulico (`standby`, `heating`, `dhw`, etc.). |
+| Estado circuito secundario y Estado en ACS | `sensor` | `vwzio/SecondaryCircuitStatus` *(fb: `Status01`)* | Activa | Modo operativo en vivo del módulo hidráulico (`standby`, `heating`, `cooling`, `dhw`, etc.) decodificado de `pump_mode` y `valve_mode` (`b512 0f` pasivo cada 10 s). |
+| Bomba de circuito secundario (MA1) | `binary_sensor` | `vwzio/SecondaryCircuitStatus` (`pump_mode` bit 0) | Activa | Estado en vivo de la salida de bomba secundaria del módulo hidráulico (`MA1`, p. ej. bomba de intercambiador / inercia). |
+| Válvula diversora ACS de 3 vías (UV1) | `binary_sensor` | `vwzio/SecondaryCircuitStatus` (`valve_mode`) | Activa | Estado en vivo de la válvula diversora de 3 vías (`UV1`: `on` = carga ACS `valve_mode=2`, `off` = calefacción `valve_mode=1`). |
 | Estado SG Ready / EVU | `sensor` | `vwzio/SecondaryCircuitStatus` | Activa | Contactos de red eléctrica (`normal`, `pv_boost`, `evu_lock`, `evu_lock_pv_boost`); neutro en Split `VWZ00`. |
 | Diagnóstico de errores activos | `sensor` | `vwzio/Currenterror` | Activa | Código(s) de error de la placa hidráulica, o `OK`. |
 | Potencia eléctrica instantánea | `sensor` | `vwzio/PowerStatus` | Activa | Consumo instantáneo de la electrónica interior y resistencia de apoyo (W). |

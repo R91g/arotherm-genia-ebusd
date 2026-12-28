@@ -217,6 +217,8 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                     (CIRCUIT_BASS3, "CoolingReleaseStatus"),
                 ]
             )
+        elif description.key == "vwzio_secondary_circuit_hwc":
+            subs.append((CIRCUIT_VWZIO, "SecondaryCircuitStatus"))
         elif description.key == "sg_ready_status":
             subs.extend(
                 [

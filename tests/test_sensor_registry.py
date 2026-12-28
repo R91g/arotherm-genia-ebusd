@@ -1426,6 +1426,130 @@ class TestSensorRegistry(unittest.TestCase):
         coord._state[(CIRCUIT_BASS3, "OutsideTempAvg")] = {"value": 9.1}
         self.assertEqual(avg_sensor.native_value, 9.1)
 
+    def test_vwzio_secondary_circuit_decoded_pump_and_valve_modes(self) -> None:
+        """Verify decoded SecondaryCircuitStatus pump_mode/valve_mode overrides Status01 off."""
+        from unittest.mock import MagicMock
+
+        from custom_components.arotherm_genia_ebusd.binary_sensor import (
+            BINARY_SENSOR_DESCRIPTIONS,
+            SaunierGeniaBinarySensor,
+        )
+        from custom_components.arotherm_genia_ebusd.coordinator import (
+            SaunierGeniaCoordinator,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "test_vwzio_secondary_decoded"
+        entry.data = {}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        descs = {d.key: d for d in SENSOR_DESCRIPTIONS}
+        bdescs = {d.key: d for d in BINARY_SENSOR_DESCRIPTIONS}
+
+        status_ent = SaunierGeniaSensor(coord, descs["vwzio_secondary_circuit_status"])
+        hwc_ent = SaunierGeniaSensor(coord, descs["vwzio_secondary_circuit_hwc"])
+        pump_bin = SaunierGeniaBinarySensor(coord, bdescs["vwzio_secondary_pump"])
+        valve_bin = SaunierGeniaBinarySensor(coord, bdescs["vwzio_hwc_valve"])
+
+        # Subscriptions include SecondaryCircuitStatus on all four entities
+        self.assertIn(
+            (CIRCUIT_VWZIO, "SecondaryCircuitStatus"), status_ent._subscriptions
+        )
+        self.assertIn((CIRCUIT_VWZIO, "SecondaryCircuitStatus"), hwc_ent._subscriptions)
+        self.assertIn(
+            (CIRCUIT_VWZIO, "SecondaryCircuitStatus"), pump_bin._subscriptions
+        )
+        self.assertIn(
+            (CIRCUIT_VWZIO, "SecondaryCircuitStatus"), valve_bin._subscriptions
+        )
+
+        # Unhydrated returns None for the two new binary sensors
+        self.assertIsNone(pump_bin.is_on)
+        self.assertIsNone(valve_bin.is_on)
+
+        # Real VWZIO hardware always reports Status01.pumpstate == "off"
+        coord._state[(CIRCUIT_VWZIO, "Status01")] = {"pumpstate": "off"}
+
+        # 1. Standby (pump_mode=0, valve_mode=1)
+        coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {
+            "pump_mode": 0,
+            "valve_mode": 1,
+        }
+        self.assertEqual(status_ent.native_value, "standby")
+        self.assertEqual(hwc_ent.native_value, "standby")
+        self.assertFalse(pump_bin.is_on)
+        self.assertFalse(valve_bin.is_on)
+        self.assertEqual(
+            pump_bin.extra_state_attributes,
+            {"pump_mode": 0, "dhw_circulation_pump_active": False},
+        )
+        self.assertEqual(
+            valve_bin.extra_state_attributes,
+            {"valve_mode": 1, "valve_position": "heating"},
+        )
+
+        # 2. DHW circulation pump only (pump_mode=2 -> bit0=0, bit1=1, valve_mode=1)
+        coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {
+            "pump_mode": 2,
+            "valve_mode": 1,
+        }
+        self.assertEqual(status_ent.native_value, "standby")
+        self.assertEqual(hwc_ent.native_value, "standby")
+        self.assertFalse(pump_bin.is_on)
+        self.assertFalse(valve_bin.is_on)
+        self.assertTrue(
+            (pump_bin.extra_state_attributes or {})["dhw_circulation_pump_active"]
+        )
+
+        # 3. Secondary pump active in heating (pump_mode=1, valve_mode=1)
+        coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {
+            "pump_mode": 1,
+            "valve_mode": 1,
+        }
+        self.assertEqual(status_ent.native_value, "heating")
+        self.assertEqual(hwc_ent.native_value, "standby")
+        self.assertTrue(pump_bin.is_on)
+        self.assertFalse(valve_bin.is_on)
+        attrs = status_ent.extra_state_attributes or {}
+        self.assertEqual(attrs["pump_mode"], 1)
+        self.assertEqual(attrs["valve_mode"], 1)
+        self.assertTrue(attrs["secondary_pump_active"])
+        self.assertFalse(attrs["dhw_circulation_pump_active"])
+        self.assertEqual(attrs["valve_position"], "heating")
+
+        # 4. Both pumps active + cooling release (pump_mode=3, valve_mode=1)
+        coord._state[(CIRCUIT_BASS3, "CoolingReleaseStatus")] = {"value": "on"}
+        coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {
+            "pump_mode": 3,
+            "valve_mode": 1,
+        }
+        self.assertEqual(status_ent.native_value, "cooling")
+        self.assertTrue(pump_bin.is_on)
+        self.assertTrue(
+            (status_ent.extra_state_attributes or {})["dhw_circulation_pump_active"]
+        )
+
+        # 5. DHW 3-way diverter valve active (pump_mode=2, valve_mode=2)
+        coord._state[(CIRCUIT_BASS3, "CoolingReleaseStatus")] = {"value": "off"}
+        coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {
+            "pump_mode": 2,
+            "valve_mode": 2,
+        }
+        self.assertEqual(status_ent.native_value, "dhw")
+        self.assertEqual(hwc_ent.native_value, "dhw")
+        self.assertFalse(pump_bin.is_on)
+        self.assertTrue(valve_bin.is_on)
+        self.assertEqual(
+            valve_bin.extra_state_attributes,
+            {"valve_mode": 2, "valve_position": "dhw"},
+        )
+        self.assertEqual(
+            (hwc_ent.extra_state_attributes or {})["valve_position"], "dhw"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

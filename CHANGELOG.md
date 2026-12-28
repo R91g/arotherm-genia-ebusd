@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Hydraulic Interface Secondary Circuit Pump (`MA1`) & DHW 3-Way Diverter Valve (`UV1`) Binary Sensors (#38):** Added `binary_sensor.*_vwzio_secondary_pump` (`SecondaryCircuitStatus` `pump_mode` bit 0, `MA1`) and `binary_sensor.*_vwzio_hwc_valve` (`SecondaryCircuitStatus` `valve_mode == 2`, `UV1`, `on` = DHW / `off` = heating) on the Hydraulic Interface device with zero extra eBUS traffic (decoded directly from the existing passive 10 s `b512 0f` frame), including icons and translations across all 6 locales — credit to [@MXH-1098](https://github.com/MXH-1098) ([#38](https://github.com/R91g/arotherm-genia-ebusd/issues/38)).
+
 ### Fixed
+- **Hydraulic Interface `vwzio_secondary_circuit_status` & `vwzio_secondary_circuit_hwc` Stuck on `standby` (#38):** Prioritized decoded `vwzio/SecondaryCircuitStatus` (`pump_mode` bit 0 and `valve_mode`) ahead of `vwzio/Status01.pumpstate` (which stays `0x00`/`off` on all `VWZIO` units during heating and DHW), subscribed `vwzio_secondary_circuit_hwc` to `SecondaryCircuitStatus`, and exposed `pump_mode`, `valve_mode`, `secondary_pump_active`, `dhw_circulation_pump_active`, and `valve_position` as extra attributes while preserving legacy `Status01` / `HEX:7` fallbacks — credit to [@MXH-1098](https://github.com/MXH-1098) ([#38](https://github.com/R91g/arotherm-genia-ebusd/issues/38)).
 - **`NETX2` (`VR 921`) Gateway Device Display Name (#40):** Display detected `NETX2` internet gateways as `Communication Gateway (VR 921)` (Vaillant) / `Communication Gateway (NETX2)` (Saunier Duval) instead of `Wireless Thermostat RF` when the optional wireless/gateway device is enabled — credit to [@rmalbrecht](https://github.com/rmalbrecht) ([#40](https://github.com/R91g/arotherm-genia-ebusd/issues/40)).
 
 ---

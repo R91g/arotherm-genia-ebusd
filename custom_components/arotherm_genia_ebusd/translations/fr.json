@@ -704,6 +704,12 @@
       "four_way_valve": {
         "name": "Vanne d’inversion 4 voies"
       },
+      "vwzio_secondary_pump": {
+        "name": "Pompe du circuit secondaire (MA1)"
+      },
+      "vwzio_hwc_valve": {
+        "name": "Vanne d’inversion ECS 3 voies (UV1)"
+      },
       "high_pressure_cutout": {
         "name": "Coupure haute pression"
       },
