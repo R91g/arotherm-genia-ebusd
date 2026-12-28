@@ -7,16 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **`NETX2` (`VR 921`) Gateway Device Display Name (#40):** Display detected `NETX2` internet gateways as `Communication Gateway (VR 921)` (Vaillant) / `Communication Gateway (NETX2)` (Saunier Duval) instead of `Wireless Thermostat RF` when the optional wireless/gateway device is enabled — credit to [@rmalbrecht](https://github.com/rmalbrecht) ([#40](https://github.com/R91g/arotherm-genia-ebusd/issues/40)).
+
+---
+
 ## [1.6.0-beta.3] - 2026-12-28
 
 > [!IMPORTANT]
-> **CSV update recommended for `v1.6.0-beta.3` (24 CSVs total):** Updating via HACS / Home Assistant Marketplace does **not** install or overwrite local `ebusd` CSV files. This beta adds two new CSVs (**`vaillant/15.b7s.csv`** for Saunier Duval MiPro R `B7S00` and **`vaillant/a2.big00.csv`** for Vaillant `uniSTOR exclusive` `BIG00`), updates all 11 controller CSVs (`Errorhistory` BCD `BTM`/`BDA:3`, `MultiRelaySetting` `4=not_connected;5=cool`, `15.700` `HwcEnabled` + `STR:*`), updates outdoor/hydraulic CSVs (`S.285`/`S.289`/7 status codes, passive `b516` dated decoders, `r;u` diagnostic promotions), and adds passive `broadcast/OutsideTempAvg` (`b516/04`).
->
-> Install or update all 24 CSVs pinned to this beta tag:
-> ```sh
-> curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.6.0-beta.3/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.6.0-beta.3 --reload
-> ```
-> **Existing `VRC 720` / `MiPro Sense` installations** remain **100% compatible** (golden entity inventory and `b5 55` schedules intact).
+> **CSV update recommended for `v1.6.0-beta.3` (24 CSVs total):** Updating via HACS / Home Assistant Marketplace does **not** install or overwrite local `ebusd` CSV files. This beta adds two new CSVs (**`vaillant/15.b7s.csv`** for Saunier Duval MiPro R `B7S00` and **`vaillant/a2.big00.csv`** for Vaillant `uniSTOR exclusive` `BIG00`), updates all 11 controller CSVs (`Errorhistory` BCD `BTM`/`BDA:3`, `MultiRelaySetting` `4=not_connected;5=cool`, `15.700` `HwcEnabled` + `STR:*`), updates outdoor/hydraulic CSVs (`S.285`/`S.289`/7 status codes, passive `b516` dated decoders, `r;u` diagnostic promotions), and adds passive `broadcast/OutsideTempAvg` (`b516/04`). **Existing `VRC 720` / `MiPro Sense` installations** remain **100% compatible** (golden entity inventory and `b5 55` schedules intact).
+
+Install or update all 24 CSVs pinned to this beta tag:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.6.0-beta.3/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.6.0-beta.3 --reload
+```
 
 > [!WARNING]
 > **Migration notice — `HMUStatusCode` state literals changed (`S.285` and `S.289`):** Once you update the outdoor eBUSd CSVs (`08.hmux0.csv` / `08.hmu*.csv`), `sensor.*_hmu_status_code` will report two corrected state literals:

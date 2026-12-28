@@ -190,14 +190,19 @@ def build_device_info(
         if hasattr(coordinator, "get_device_detected_id")
         else None
     )
-    thermostat_name = (
-        "sensoCOMFORT Wireless Thermostat RF"
-        if is_vaillant
-        else "MiPro Sense Wireless Thermostat"
-    )
     if detected_id == "NETX2":
+        thermostat_name = (
+            "Communication Gateway (VR 921)"
+            if is_vaillant
+            else "Communication Gateway (NETX2)"
+        )
         thermostat_model = "Communication Gateway NETX2 (VR 921)"
     else:
+        thermostat_name = (
+            "sensoCOMFORT Wireless Thermostat RF"
+            if is_vaillant
+            else "MiPro Sense Wireless Thermostat"
+        )
         thermostat_model = (
             "Communication Gateway NETX3 (VR 940f / VR 921)"
             if is_vaillant

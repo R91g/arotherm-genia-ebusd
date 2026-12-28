@@ -10868,6 +10868,13 @@ class SaunierGeniaCoordinator:
                 and ver_info.get("id") == "NETX2"
             ):
                 kwargs["model"] = "Communication Gateway NETX2 (VR 921)"
+                netx2_name = (
+                    "Communication Gateway (VR 921)"
+                    if self.manufacturer == MANUFACTURER_VAILLANT
+                    else "Communication Gateway (NETX2)"
+                )
+                if getattr(device, "name", None) != netx2_name:
+                    kwargs["name"] = netx2_name
             elif device_key == DEVICE_CLIMATE_CONTROLLER:
                 ctrl_model = self._controller_profile.format_device_model(
                     self._active_controller_circuit,

@@ -913,6 +913,67 @@ class TestCommunityFixtures(unittest.TestCase):
         self.assertEqual(coord_r.get_str(CIRCUIT_BASS3, "Z1Status"), "auto")
         self.assertEqual(coord_r.get_float(CIRCUIT_BASS3, "Z1DayTemp"), 22.5)
 
+    def test_netx2_gateway_device_name_and_registry_update(self) -> None:
+        """Detected NETX2 (VR 921) displays as Communication Gateway instead of Wireless Thermostat RF."""
+        from unittest.mock import patch
+
+        from homeassistant.helpers import device_registry as dr_mod
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CONF_HAS_WIRELESS_ROOM_UNIT,
+            DEVICE_WIRELESS_THERMOSTAT,
+            MANUFACTURER_SAUNIER_DUVAL,
+            MANUFACTURER_VAILLANT,
+        )
+        from custom_components.arotherm_genia_ebusd.entity import build_device_info
+
+        for mfr, expected_name in (
+            (MANUFACTURER_VAILLANT, "Communication Gateway (VR 921)"),
+            (MANUFACTURER_SAUNIER_DUVAL, "Communication Gateway (NETX2)"),
+        ):
+            entry = MagicMock()
+            entry.entry_id = f"netx2_{mfr.lower().replace(' ', '_')}"
+            entry.data = {
+                CONF_MQTT_PREFIX: "ebusd",
+                CONF_MANUFACTURER: mfr,
+                CONF_HAS_WIRELESS_ROOM_UNIT: True,
+            }
+            entry.options = {}
+            coord = SaunierGeniaCoordinator(self.hass, entry)
+
+            # Before NETX2 detection -> Wireless Thermostat RF name
+            info_default = build_device_info(coord, DEVICE_WIRELESS_THERMOSTAT)
+            self.assertIn("Wireless Thermostat", getattr(info_default, "name", ""))
+
+            # Once NETX2 is detected -> Communication Gateway name & model
+            coord._device_versions[DEVICE_WIRELESS_THERMOSTAT] = {
+                "id": "NETX2",
+                "sw": "4040",
+                "hw": "5703",
+            }
+            info_netx2 = build_device_info(coord, DEVICE_WIRELESS_THERMOSTAT)
+            self.assertEqual(getattr(info_netx2, "name", None), expected_name)
+            self.assertEqual(
+                getattr(info_netx2, "model", None),
+                "Communication Gateway NETX2 (VR 921)",
+            )
+
+            # Runtime Device Registry update updates both model and name
+            fake_dev = MagicMock(
+                id="dev_netx2", name="sensoCOMFORT Wireless Thermostat RF"
+            )
+            dev_reg = MagicMock()
+            dev_reg.async_get_device_by_identifier.return_value = fake_dev
+            with patch.object(dr_mod, "async_get", return_value=dev_reg):
+                coord._async_update_device_registry(DEVICE_WIRELESS_THERMOSTAT)
+            dev_reg.async_update_device.assert_called_once_with(
+                "dev_netx2",
+                sw_version="4040",
+                hw_version="5703",
+                model="Communication Gateway NETX2 (VR 921)",
+                name=expected_name,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
