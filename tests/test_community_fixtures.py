@@ -974,6 +974,84 @@ class TestCommunityFixtures(unittest.TestCase):
                 name=expected_name,
             )
 
+    def test_christianforstner_hmux0_vr71_big00_fixture(self) -> None:
+        """Verify Vaillant aroTHERM plus 75/8.1 (HMUX0) + VWZ MEH 97/7 + VR 71 + BIG00 (#41)."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BIG00,
+            CIRCUIT_HMUX0,
+            CIRCUIT_VR71,
+            CONF_HAS_EBUS_DHW_TANK,
+            CONF_HAS_WIRELESS_ROOM_UNIT,
+            CONF_MIXER_MODULE,
+            MANUFACTURER_VAILLANT,
+            MIXER_MODULE_VR71,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        fixture_path = os.path.join(
+            os.path.dirname(__file__),
+            "fixtures",
+            "community",
+            "vaillant_arotherm_plus_75_8_1_meh97_7_vr71_big00_ctlv3_christianforstner.json",
+        )
+        with open(fixture_path, encoding="utf-8") as fp:
+            data = json.load(fp)
+
+        entry = MagicMock()
+        entry.entry_id = data["entry_id"]
+        entry.data = {
+            CONF_MQTT_PREFIX: "ebusd",
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_OUTDOOR_MODEL: data["outdoor_model"],
+            CONF_INDOOR_MODEL: data["indoor_model"],
+            CONF_HEATING_CIRCUITS: data["heating_circuits"],
+            CONF_MIXER_MODULE: MIXER_MODULE_VR71,
+            CONF_HAS_WIRELESS_ROOM_UNIT: True,
+            CONF_HAS_EBUS_DHW_TANK: True,
+        }
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(self.hass, entry)
+
+        for circ, msgs in data["values"].items():
+            for msg_name, payload in msgs.items():
+                coord._canonical_names[(circ, msg_name.lower())] = msg_name
+                coord._state[(circ, msg_name)] = payload
+                if circ == "ctlv3":
+                    for target in coord._controller_state_targets:
+                        coord._canonical_names[(target, msg_name.lower())] = msg_name
+                        coord._state[(target, msg_name)] = payload
+
+        by_key = {d.key: d for d in SENSOR_DESCRIPTIONS}
+
+        # Outdoor HMUX0 + BIG00 DHW tank telemetry
+        self.assertEqual(
+            coord.get_str(CIRCUIT_HMUX0, "HMUStatusCode", "status"),
+            "hwc_compressor_active",
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, by_key["dhw_tank_temp_top"]).native_value, 38.81
+        )
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, by_key["dhw_tank_temp_bottom"]).native_value,
+            19.31,
+        )
+        self.assertEqual(
+            SaunierGeniaSensor(coord, by_key["dhw_tank_energy_level"]).native_value, 24
+        )
+        self.assertEqual(coord.get_float(CIRCUIT_BIG00, "StorageTemps", "top"), 38.81)
+
+        # VR 71 S8 decodes cleanly while pre-PWM S12 (-895.81) is safely filtered out
+        self.assertAlmostEqual(
+            SaunierGeniaSensor(coord, by_key["vr71_sensor_s8"]).native_value, 16.56
+        )
+        self.assertIsNone(
+            SaunierGeniaSensor(coord, by_key["vr71_sensor_s12"]).native_value
+        )
+        self.assertEqual(coord.get_float(CIRCUIT_VR71, "SensorData2", "s8"), 16.56)
+
 
 if __name__ == "__main__":
     unittest.main()
