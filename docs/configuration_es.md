@@ -6,7 +6,7 @@
 
 ## Reconfigurar Hardware, Marca o eBUSd TCP
 
-Para cambiar el modelo de bomba de calor, cambiar las etiquetas de marca, seleccionar la familia de regulador climático (`sensoCOMFORT VRC 720 / MiPro Sense` frente a `multiMATIC VRC 700 / MiPro` en beta), configurar el número de circuitos de calefacción (`1`–`3`), seleccionar el módulo mezclador opcional (`VR 70 / FM3 / RED-3` o `VR 71 / FM5 / RED-5`), activar/desactivar el termostato inalámbrico o la pasarela cloud, o ajustar la conexión opcional eBUSd TCP tras la instalación:
+Para cambiar el modelo de bomba de calor, cambiar las etiquetas de marca, seleccionar la familia de regulador climático (`sensoCOMFORT VRC 720 / MiPro Sense` frente a `multiMATIC VRC 700 / MiPro / MiPro R`), configurar el número de circuitos de calefacción (`1`–`3`), seleccionar el módulo mezclador opcional (`VR 70 / FM3 / RED-3` o `VR 71 / FM5 / RED-5`), activar/desactivar el depósito ACS con eBUS (`uniSTOR exclusive / BIG00`), el termostato inalámbrico o la pasarela cloud, o ajustar la conexión opcional eBUSd TCP tras la instalación:
 
 - Ve a **Ajustes → Dispositivos y Servicios → aroTHERM & GeniaAir (eBUS)**, abre el **menú de tres puntos (`⋮`)** de la entrada y selecciona **Reconfigurar**.
 - El asistente recorre el fabricante, los modelos de hardware y familia de regulador (pre-detectando `VRC 700` vía `scan.15` / `15.700.csv`, circuitos activos vía `Hc2CircuitType`/`Hc3CircuitType` y módulos mezcladores vía `scan.52`/`scan.26` cuando eBUSd TCP es accesible) y el paso opcional de eBUSd TCP (autodetectando el add-on o demonio local si no estaba configurado y respetando hosts personalizados). También puedes cambiar eBUSd TCP en cualquier momento desde **Configurar**.

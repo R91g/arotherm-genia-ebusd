@@ -7,7 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [1.6.0-rc.1] - 2026-12-29
+
+> [!IMPORTANT]
+> **Release Candidate 1 for `v1.6.0` — CSV update recommended (24 CSVs total):** Updating via HACS / Home Assistant Marketplace does **not** install or overwrite local `ebusd` CSV files. Since `v1.6.0-beta.3`, this release candidate updates **`08.hmux0.csv`** (`RunDataEnergyIntegral` upgraded to `r9;u`, new `r;u` `RunDataLowPressure` / `D.500` / `D.516` / `D.527`, `HMUStatusCode` `S.91`/`S.278`, `SetMode` `4=deicing;23=lpc_limit_off`), **`08.hmu.csv` & `08.hmu.HW5103.csv`** (`SW=0901` support for `FlowPressure` `[id_sw=901;>=903]` and `CompressorHc/Hwc/Cool` `[id_sw>=901]`, `RunDataLowPressure`, `S.91`/`S.278`, `SetMode`), **`76.vwzio*.csv` / `76.vwz.csv`** (`SetMode` `4`/`23`), and **`26.vr_71.csv`** (`SensorData2` PWM decoding on `S12`/`S13`).
+
+Install or update all 24 CSVs pinned to this release candidate:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.6.0-rc.1/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.6.0-rc.1 --reload
+```
+
+> [!WARNING]
+> **Migration notice (if upgrading from `v1.5.x` or `<= v1.6.0-beta.2`) — `HMUStatusCode` state literals changed (`S.285` and `S.289`):** Once you update the outdoor eBUSd CSVs (`08.hmux0.csv` / `08.hmu*.csv`), `sensor.*_hmu_status_code` reports two corrected state literals:
+> - **`S.285`**: `compressor_outlet_temp_too_high` → **`compressor_outlet_temp_too_low`**
+> - **`S.289`**: `current_limt_active` → **`current_limit_active`**
+>
+> Update any Home Assistant automations, templates, or dashboards matching those old literals (`current_limt_active` remains in the enum list strictly to avoid validation errors on installations that have not updated their CSVs yet).
 
 ### Added
 - **Outdoor Refrigerant Low Pressure (`RunDataLowPressure`, D.522), `HMUX0` D-Code Registers & `HMUStatusCode` `S.91`/`S.278` (#41):** Added `r;u` `RunDataLowPressure` (`b509 5402006009`) to `08.hmux0.csv`, `08.hmu.csv`, and `08.hmu.HW5103.csv` plus disabled-by-default diagnostic sensor `sensor.*_refrigerant_low_pressure` (on-demand live polling only when enabled, zero default bus traffic, icons + all 6 locales); added `r;u` `StatusLockoutContactS20` (`D.500`), `StatusLockoutContactS21` (`D.516`), and `ThreeWayValvePosition` (`D.527`) to `08.hmux0.csv`; added `S.91` (`service_message_demo_mode`) and `S.278` (`building_circuit_flow_temp_too_high`) to `HMUStatusCode` across all outdoor CSVs, icons, and 6 locales; and added `4=deicing` and `23=lpc_limit_off` to `SetMode.hcmode` — credit to [@ChristianForstner](https://github.com/ChristianForstner) ([#41](https://github.com/R91g/arotherm-genia-ebusd/issues/41)).
@@ -21,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`BIG00` (`a2`) Post-`scan a2` CSV Load Race (#39):** After a successful targeted `scan a2`, poll `info` briefly (up to 5 attempts / ~8 s) for `loaded "vaillant/a2.big00.csv"` before running TCP CSV verification and `StorageTemps`/`EnergyLevel` hydration, eliminating the brief transient `outdated_controller_csv` Repair and `not found` reads while `ebusd` loads the CSV asynchronously — credit to [@TobiaszJ](https://github.com/TobiaszJ) ([#39](https://github.com/R91g/arotherm-genia-ebusd/issues/39)).
 - **Hydraulic Interface `vwzio_secondary_circuit_status` & `vwzio_secondary_circuit_hwc` Stuck on `standby` (#38):** Prioritized decoded `vwzio/SecondaryCircuitStatus` (`pump_mode` bit 0 and `valve_mode`) ahead of `vwzio/Status01.pumpstate` (which stays `0x00`/`off` on all `VWZIO` units during heating and DHW), subscribed `vwzio_secondary_circuit_hwc` to `SecondaryCircuitStatus`, and exposed `pump_mode`, `valve_mode`, `secondary_pump_active`, `dhw_circulation_pump_active`, and `valve_position` as extra attributes while preserving legacy `Status01` / `HEX:7` fallbacks — credit to [@MXH-1098](https://github.com/MXH-1098) ([#38](https://github.com/R91g/arotherm-genia-ebusd/issues/38)).
 - **`NETX2` (`VR 921`) Gateway Device Display Name (#40):** Display detected `NETX2` internet gateways as `Communication Gateway (VR 921)` (Vaillant) / `Communication Gateway (NETX2)` (Saunier Duval) instead of `Wireless Thermostat RF` when the optional wireless/gateway device is enabled — credit to [@rmalbrecht](https://github.com/rmalbrecht) ([#40](https://github.com/R91g/arotherm-genia-ebusd/issues/40)).
+
+### Documentation & Testing
+- Synced `README.md`, `README_es.md`, `docs/hardware.md`, `docs/hardware_es.md`, `docs/configuration.md`, `docs/configuration_es.md`, `docs/technical_reference.md`, `docs/technical_reference_es.md`, `docs/entities.md`, `docs/entities_es.md`, and `ebusd-configuration/README.md` for `v1.6.0` (promoting `VRC 700`/`MiPro`/`MiPro R` from beta, documenting all 24 CSVs, `VWZ AI`, `MA1`/`UV1`, `VR 71` `S12`/`S13` PWM, `a2.big00`, and community credits).
+- Added an anonymized community regression fixture (`vaillant_arotherm_plus_75_8_1_meh97_7_vr71_big00_ctlv3_christianforstner.json`) covering `HMUX0` + `VWZIO HW=0504` + `CTLV3` + `VR 71` solar PWM + `BIG00` (#41).
 
 ---
 

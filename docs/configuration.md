@@ -6,7 +6,7 @@
 
 ## Reconfiguring Hardware, Brand, or eBUSd TCP
 
-To change the heat pump model, switch brand labels, select the climate controller family (`sensoCOMFORT VRC 720 / MiPro Sense` vs `multiMATIC VRC 700 / MiPro` beta), configure the number of heating circuits (`1`–`3`), select the optional mixer module (`VR 70 / FM3 / RED-3` or `VR 71 / FM5 / RED-5`), toggle the wireless thermostat / cloud gateway, or update the optional eBUSd TCP endpoint after setup:
+To change the heat pump model, switch brand labels, select the climate controller family (`sensoCOMFORT VRC 720 / MiPro Sense` vs `multiMATIC VRC 700 / MiPro / MiPro R`), configure the number of heating circuits (`1`–`3`), select the optional mixer module (`VR 70 / FM3 / RED-3` or `VR 71 / FM5 / RED-5`), toggle the optional eBUS DHW cylinder (`uniSTOR exclusive / BIG00`), wireless thermostat, or cloud gateway, or update the optional eBUSd TCP endpoint after setup:
 
 - Go to **Settings → Devices & Services → aroTHERM & GeniaAir (eBUS)**, open the **three-dot menu (`⋮`)** on the config entry and select **Reconfigure**.
 - The wizard walks through manufacturer, hardware models & controller family (pre-detecting `VRC 700` via `scan.15` / `15.700.csv`, active heating circuits via `Hc2CircuitType`/`Hc3CircuitType`, and mixer modules via `scan.52`/`scan.26` when eBUSd TCP is reachable), and the optional eBUSd TCP step (auto-detecting local/add-on `ebusd` when unconfigured, while keeping custom hosts intact). You can also edit eBUSd TCP settings at any time under **Configure** below.
