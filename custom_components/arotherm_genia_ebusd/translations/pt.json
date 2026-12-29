@@ -940,7 +940,9 @@
           "auto": "Automático",
           "off": "Em espera (Desligado)",
           "heat": "Aquecimento",
-          "water": "Águas Quentes Sanitárias (AQS)"
+          "water": "Águas Quentes Sanitárias (AQS)",
+          "deicing": "Descongelação",
+          "lpc_limit_off": "Desligado (Limitação LPC)"
         }
       },
       "energy_electric_cool": {

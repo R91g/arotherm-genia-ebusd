@@ -940,7 +940,9 @@
           "auto": "Auto",
           "off": "Standby (Off)",
           "heat": "Heating",
-          "water": "Domestic Hot Water (DHW)"
+          "water": "Domestic Hot Water (DHW)",
+          "deicing": "Defrosting (De-icing)",
+          "lpc_limit_off": "Off (LPC Power Limit)"
         }
       },
       "energy_electric_cool": {

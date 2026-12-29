@@ -41,7 +41,7 @@ Modifica o borra los programas horarios semanales nativos tanto en `VRC 720` / `
 
 | Parámetro | Obligatorio | Valores Permitidos | Descripción |
 | :--- | :---: | :--- | :--- |
-| `circuit_type` | Sí | `heating`, `dhw`, `cooling`, `circulation`, `silent` | Programación objetivo: calefacción (`Z1Timer`), ACS (`HwcTimer`), refrigeración (`CoolingTimer`), circulación (`CirculationTimer`) o modo silencioso (`SilentTimer`). |
+| `circuit_type` | Sí | `heating`, `heating_z2`, `heating_z3`, `dhw`, `cooling`, `cooling_z2`, `cooling_z3`, `circulation`, `silent` | Programación objetivo: calefacción Zona 1–3 (`Z1Timer`–`Z3Timer`), ACS (`HwcTimer`), refrigeración Zona 1–3 (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), circulación (`CirculationTimer` / `CcTimer`) o modo silencioso (`SilentTimer` / `NoiseReductionTimer`). |
 | `day` | Sí | `Monday`..`Sunday`, `Weekdays`, `Weekend`, `All`<br>*(también en español: `Lunes`..`Domingo`, `Laborables`, `Fin de semana`, `Todos`)* | Día suelto, lunes-viernes, sábado-domingo o toda la semana. |
 | `action` | No | `set`, `delete`, `clear` *(por defecto: `set`)* | `set` crea o actualiza la franja; `delete` la elimina y desplaza las siguientes; `clear` vacía el día (0 franjas activas). |
 | `slot` | No | `1`–`12` en `heating`/`cooling`/`silent`; `1`–`3` en `dhw`/`circulation` *(por defecto: `1`)* | Índice de franja diaria. Ignorado con `action: clear`. |

@@ -1453,6 +1453,8 @@ SETMODE_HC_MODES: list[str] = [
     "off",
     "heat",
     "water",
+    "deicing",
+    "lpc_limit_off",
 ]
 
 VWZIO_SECONDARY_STATUS_OPTIONS: list[str] = [

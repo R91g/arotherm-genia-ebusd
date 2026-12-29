@@ -705,13 +705,14 @@ async def async_probe_ebusd_bus_hardware(
                         has_wireless_room_unit=detected.has_wireless_room_unit,
                         has_vr70=detected.has_vr70,
                         has_vr71=detected.has_vr71,
+                        has_ebus_dhw_tank=detected.has_ebus_dhw_tank,
                         mixer_module=detected.mixer_module,
                         heating_circuits=detected_circuits,
                         manufacturer=detected.manufacturer,
                         controller_family=detected.controller_family,
                     )
                 _LOGGER.info(
-                    "Auto-detected eBUSd hardware at %s:%s (manufacturer=%s, controller=%s, gateway=%s, wireless=%s, mixer=%s, circuits=%s)",
+                    "Auto-detected eBUSd hardware at %s:%s (manufacturer=%s, controller=%s, gateway=%s, wireless=%s, mixer=%s, circuits=%s, dhw_tank=%s)",
                     cand_host,
                     cand_port,
                     detected.manufacturer,
@@ -720,6 +721,7 @@ async def async_probe_ebusd_bus_hardware(
                     detected.has_wireless_room_unit,
                     detected.mixer_module,
                     detected.heating_circuits,
+                    detected.has_ebus_dhw_tank,
                 )
                 return detected
         except (TimeoutError, OSError):

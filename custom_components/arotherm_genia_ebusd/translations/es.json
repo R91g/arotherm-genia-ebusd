@@ -940,7 +940,9 @@
           "auto": "Automático",
           "off": "En espera (Apagado)",
           "heat": "Calefacción",
-          "water": "Agua Caliente Sanitaria (ACS)"
+          "water": "Agua Caliente Sanitaria (ACS)",
+          "deicing": "Desescarche",
+          "lpc_limit_off": "Apagado (Limitación LPC)"
         }
       },
       "energy_electric_cool": {

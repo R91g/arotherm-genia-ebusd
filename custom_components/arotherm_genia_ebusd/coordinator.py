@@ -2766,7 +2766,7 @@ class SaunierGeniaCoordinator:
                 self._direct_controller_messages.setdefault(circuit_key, set()).add(
                     msg_lower
                 )
-            if not is_retained:
+            if not is_retained and not self._is_ebusd_err_msg(parsed):
                 self._live_controller_circuit_seen = True
                 prev_ctrl_circuit = self._active_controller_circuit
                 self._active_controller_circuit = circuit_key
@@ -3508,6 +3508,24 @@ class SaunierGeniaCoordinator:
         # 1a. MQTT-only ebusd restart detection clears stale S.285 legacy markers
         #     so users who update outdoor CSVs and restart ebusd don't have to wait
         #     for a rare S.285 fault to recur before the Repair clears.
+        #     Also seed _last_ebusd_running = False from retained running=false so
+        #     when HA boots while ebusd is down, the first live running=true still
+        #     triggers post-restart re-hydration.
+        if (
+            circuit_key == CIRCUIT_GLOBAL
+            and is_retained
+            and not is_any_err
+            and msg_lower == "running"
+            and self._last_ebusd_running is None
+        ):
+            running_retained = (
+                str(parsed.get("value", "")).strip().lower()
+                if isinstance(parsed, dict)
+                else ""
+            )
+            if running_retained in ("false", "0", "no", "off"):
+                self._last_ebusd_running = False
+
         if circuit_key == CIRCUIT_GLOBAL and not is_retained and not is_any_err:
             ebusd_restarted = False
             if msg_lower == "uptime":
@@ -4443,13 +4461,13 @@ class SaunierGeniaCoordinator:
             last_err = resp or "ERR: empty response"
             if resp and not self._is_transient_ebus_write_error(resp):
                 _LOGGER.warning(
-                    "Non-transient eBUSd TCP write response for %s/%s -> '%s' (%s); falling back to MQTT",
+                    "Non-transient eBUSd TCP write rejection for %s/%s -> '%s' (%s); aborting write without MQTT fallback",
                     target_circuit,
                     message,
                     payload,
                     resp,
                 )
-                return None
+                return False
 
             if attempt < TCP_WRITE_MAX_ATTEMPTS:
                 delay = TCP_WRITE_RETRY_DELAYS[
@@ -5350,6 +5368,12 @@ class SaunierGeniaCoordinator:
         if self._unloaded:
             return
         if self._hydration_task is not None and not self._hydration_task.done():
+            # Initial or previous hydration is still running; retry shortly once it settles
+            self._ebusd_restart_rehydrate_unsub = async_call_later(
+                self.hass,
+                15.0,
+                self._async_on_ebusd_restart_rehydrate,
+            )
             return
         self._async_start_initial_hydration(
             now, include_big00=not self.is_ebusd_tcp_enabled
@@ -6419,6 +6443,26 @@ class SaunierGeniaCoordinator:
                         "vr7x_mc1operation_order"
                     )
 
+        if check_vr71 and has_vr71_csv:
+            s2_defs, _missing_s2 = await _tcp_find_defs("SensorData2")
+            vr71_s2_defs = [
+                line.lower()
+                for line in s2_defs
+                if len(parts := line.split(",", 3)) >= 4
+                and parts[1].strip().lower() == CIRCUIT_VR71
+                and parts[2].strip().lower() == "sensordata2"
+            ]
+            if vr71_s2_defs:
+                has_pwm_s2 = any(",status_12," in line for line in vr71_s2_defs)
+                if not has_pwm_s2:
+                    vr71_ok = False
+                    self._missing_controller_registers.add("vr_71_sensordata2_pwm")
+                    self._async_set_repair_issue(
+                        ISSUE_OUTDATED_CONTROLLER_CSV, active=True
+                    )
+                else:
+                    self._missing_controller_registers.discard("vr_71_sensordata2_pwm")
+
         if has_ctrl_csv:
             if not self._controller_profile.is_vrc700:
                 ctrl_resp = await _tcp_find("Hc3CircuitType")
@@ -6523,17 +6567,17 @@ class SaunierGeniaCoordinator:
         ):
             self._async_set_repair_issue(ISSUE_OUTDATED_CONTROLLER_CSV, active=False)
 
-        # 2. Outdoor (08.hmux0 / 08.hmu*) CSVs — verify RunDataSuperheatTarget is
+        # 2. Outdoor (08.hmux0 / 08.hmu*) CSVs — verify RunDataLowPressure is
         #    defined as readable (`r;u` / `r`) on the active outdoor circuit (catches
-        #    all pre-v1.6.0-beta.3 CSVs where it was passive `u`-only and S.285/HW5103
-        #    updates were not yet present).
+        #    all pre-v1.6.0-rc.1 outdoor CSVs across 08.hmux0, 08.hmu, and 08.hmu.HW5103),
+        #    and on HMUX0 also verify RunDataEnergyIntegral carries a poll priority (r9;u).
         if has_outdoor_csv:
-            sh_defs, missing_sh = await _tcp_find_defs("RunDataSuperheatTarget")
-            readable_sh_circuits = {
+            lp_defs, missing_lp = await _tcp_find_defs("RunDataLowPressure")
+            readable_lp_circuits = {
                 parts[1].strip().lower()
-                for line in sh_defs
+                for line in lp_defs
                 if len(parts := line.split(",", 3)) >= 4
-                and parts[2].strip().lower() == "rundatasuperheattarget"
+                and parts[2].strip().lower() == "rundatalowpressure"
                 and any(
                     tok.strip().startswith("r")
                     for tok in parts[0].strip().lower().split(";")
@@ -6554,19 +6598,44 @@ class SaunierGeniaCoordinator:
                 if is_hmux0_csv
                 else self._missing_hmu_registers
             )
-            if missing_sh or (
-                sh_defs
-                and not any(c in readable_sh_circuits for c in active_out_circuits)
+            if missing_lp or (
+                lp_defs
+                and not any(c in readable_lp_circuits for c in active_out_circuits)
             ):
-                target_missing_set.add("rundatasuperheattarget")
+                target_missing_set.add("rundatalowpressure")
                 self._async_set_repair_issue(outdoor_issue, active=True)
-            elif any(c in readable_sh_circuits for c in active_out_circuits):
-                target_missing_set.clear()
-                for c_out in active_out_circuits:
-                    self._missing_outdoor_silent_circuits.discard(c_out)
-                    self._active_poll_legacy_outdoor_circuits.discard(c_out)
-                    self._legacy_hmu_field_circuits.discard(c_out)
-                self._async_set_repair_issue(outdoor_issue, active=False)
+            elif any(c in readable_lp_circuits for c in active_out_circuits):
+                target_missing_set.discard("rundatalowpressure")
+                hmux0_ei_ok = True
+                if is_hmux0_csv:
+                    ei_defs, missing_ei = await _tcp_find_defs("RunDataEnergyIntegral")
+                    polled_ei_circuits = {
+                        parts[1].strip().lower()
+                        for line in ei_defs
+                        if len(parts := line.split(",", 3)) >= 4
+                        and parts[2].strip().lower() == "rundataenergyintegral"
+                        and any(
+                            tok.strip().startswith("r")
+                            and len(tok.strip()) >= 2
+                            and tok.strip()[1:].isdigit()
+                            for tok in parts[0].strip().lower().split(";")
+                        )
+                    }
+                    if missing_ei or (
+                        ei_defs and CIRCUIT_HMUX0 not in polled_ei_circuits
+                    ):
+                        hmux0_ei_ok = False
+                        target_missing_set.add("rundataenergyintegral_r9")
+                        self._async_set_repair_issue(outdoor_issue, active=True)
+                    elif CIRCUIT_HMUX0 in polled_ei_circuits:
+                        target_missing_set.discard("rundataenergyintegral_r9")
+                if hmux0_ei_ok:
+                    target_missing_set.clear()
+                    for c_out in active_out_circuits:
+                        self._missing_outdoor_silent_circuits.discard(c_out)
+                        self._active_poll_legacy_outdoor_circuits.discard(c_out)
+                        self._legacy_hmu_field_circuits.discard(c_out)
+                    self._async_set_repair_issue(outdoor_issue, active=False)
 
         # 3. Hydraulic (76.vwzio* / 76.vwz) CSVs — verify LpcPowerLimit on a hydraulic circuit.
         if has_vwzio_csv:

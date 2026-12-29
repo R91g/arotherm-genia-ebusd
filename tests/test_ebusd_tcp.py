@@ -806,16 +806,16 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertFalse(any(cmd.startswith(b"read -c scan.") for cmd in cmds2))
 
     def test_tcp_verifies_passive_v131_csv_definitions_and_vwzio(self) -> None:
-        """TCP find -f verifies latest outdoor (readable RunDataSuperheatTarget) and hydraulic (LpcPowerLimit) CSVs independently."""
+        """TCP find -f verifies latest outdoor (RunDataLowPressure + HMUX0 r9 RunDataEnergyIntegral) and hydraulic (LpcPowerLimit) CSVs independently."""
         coord = self._make_coord()
-        # 1. Pre-update HMUX0 (passive `u` RunDataSuperheatTarget) + outdated VWZIO (missing LpcPowerLimit) -> both repairs raised
+        # 1. Pre-RC1 HMUX0 (missing RunDataLowPressure) + outdated VWZIO (missing LpcPowerLimit) -> both repairs raised
         tcp_legacy = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
-            # find -f RunDataSuperheatTarget -> passive u-only (<= v1.6.0-beta.2)
-            b"u,hmux0,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
+            # find -f RunDataLowPressure -> missing (<= v1.6.0-beta.3)
+            b"ERR: element not found\n",
             b"\n",
             # find -f LpcPowerLimit -> missing on vwzio
             b"ERR: element not found\n",
@@ -839,13 +839,15 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # 2. Only HMUX0 updated (r;u RunDataSuperheatTarget), VWZIO still outdated (LpcPowerLimit only on hmux0) -> HMUX0 clears, VWZIO stays active
+        # 2. Only HMUX0 updated (r;u RunDataLowPressure + r9;u RunDataEnergyIntegral), VWZIO still outdated (LpcPowerLimit only on hmux0) -> HMUX0 clears, VWZIO stays active
         tcp_partial = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
-            b"r;u,hmux0,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
+            b"r;u,hmux0,RunDataLowPressure,lp,,08,b509,5402006009,ign,,IGN:4,,,,value,,EXP,,bar,\n",
+            b"\n",
+            b"r9;u,hmux0,RunDataEnergyIntegral,ei,,08,b509,540200fe0a,ign,,IGN:4,,,,value,,SIN,,,\n",
             b"\n",
             b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
             b"\n",
@@ -874,7 +876,9 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
             b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=5103", loaded "vaillant/76.vwzio.csv"\n',
             b"\n",
-            b"r;u,hmux0,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
+            b"r;u,hmux0,RunDataLowPressure,lp,,08,b509,5402006009,ign,,IGN:4,,,,value,,EXP,,bar,\n",
+            b"\n",
+            b"r9;u,hmux0,RunDataEnergyIntegral,ei,,08,b509,540200fe0a,ign,,IGN:4,,,,value,,SIN,,,\n",
             b"\n",
             b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
             b"uw,vwzio,LpcPowerLimit,lpc,,76,b531,01,value,,UIN,-10,W,\n",
@@ -898,13 +902,13 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
-        # 4. Verify HMU00 with passive `u` RunDataSuperheatTarget triggers ISSUE_OUTDATED_HMU_CSV and clears once `r;u`
+        # 4. Verify HMU00 with missing RunDataLowPressure triggers ISSUE_OUTDATED_HMU_CSV and clears once `r;u`
         coord_hmu = self._make_coord()
         tcp_hmu_legacy = [
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
-            b"u,hmu,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
+            b"ERR: element not found\n",
             b"\n",
         ]
         r3 = AsyncMock()
@@ -928,7 +932,7 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"version: ebusd 26.1\n",
             b'address 08: slave #3, scanned "MF=Vaillant;ID=HMU00;SW=0902;HW=5103", loaded "vaillant/08.hmu.HW5103.csv"\n',
             b"\n",
-            b"r;u,hmu,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
+            b"r;u,hmu,RunDataLowPressure,lp,,08,b509,5402006009,ign,,IGN:4,,,,value,,EXP,,bar,\n",
             b"\n",
         ]
         r4 = AsyncMock()
@@ -1292,7 +1296,7 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         )
         self.assertEqual(coord.get_str("bass3", "Z1OpMode", "value"), "off")
 
-        # 2. Non-transient ERR (e.g. element not found) logs warning and falls back to MQTT without retrying
+        # 2. Non-transient ERR (e.g. element not found) aborts cleanly without retrying, MQTT fallback, or fake optimistic update
         coord._tcp_write_available = True
 
         async def _fake_open_err(_host, _port, timeout=3.0):
@@ -1318,13 +1322,11 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         ):
             ok2 = asyncio.run(coord.async_write_parameter("bass3", "Z1OpMode", "auto"))
 
-        self.assertTrue(ok2)
+        self.assertFalse(ok2)
         self.assertTrue(any("ERR: element not found" in msg for msg in cm.output))
         self.assertEqual(mock_sleep2.await_count, 0)
-        mock_pub2.assert_awaited_once_with(
-            hass, "ebusd/bass3/Z1OpMode/set", "auto", qos=0, retain=False
-        )
-        self.assertEqual(coord.get_str("bass3", "Z1OpMode", "value"), "auto")
+        mock_pub2.assert_not_awaited()
+        self.assertEqual(coord.get_str("bass3", "Z1OpMode", "value"), "off")
 
         # 3. Payload with spaces bypasses TCP CLI and goes straight to MQTT /set
         with (
@@ -1342,6 +1344,110 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         mock_pub3.assert_awaited_once_with(
             hass, "ebusd/bass3/Z1Name1/set", "Zone 1", qos=0, retain=False
         )
+
+    def test_autodiscover_preserves_big00_flag_when_heating_circuits_probed(
+        self,
+    ) -> None:
+        """Rebuilding EbusdBusHardware with probed heating_circuits must preserve has_ebus_dhw_tank."""
+        from custom_components.arotherm_genia_ebusd.ebusd_tcp import (
+            async_probe_ebusd_bus_hardware,
+        )
+
+        info_lines = [
+            b"version: ebusd 26.1\n",
+            b'address 15: slave #2, scanned "MF=Vaillant;ID=CTLV3;SW=0905;HW=4504", loaded "vaillant/15.ctlv3.csv"\n',
+            b'address a2: slave #10, scanned "MF=Vaillant;ID=BIG00;SW=0102;HW=5303", loaded "vaillant/a2.big00.csv"\n',
+            b"\n",
+        ]
+        reader = AsyncMock()
+        reader.readline = AsyncMock(side_effect=info_lines)
+        writer = MagicMock()
+        writer.drain = AsyncMock()
+        writer.wait_closed = AsyncMock()
+
+        with (
+            patch("asyncio.open_connection", return_value=(reader, writer)),
+            patch(
+                "custom_components.arotherm_genia_ebusd.ebusd_tcp._async_probe_active_heating_circuits",
+                new=AsyncMock(return_value=2),
+            ),
+        ):
+            hw = asyncio.run(
+                async_probe_ebusd_bus_hardware(
+                    None, configured_host="127.0.0.1", port=8888
+                )
+            )
+
+        self.assertIsNotNone(hw)
+        assert hw is not None
+        self.assertEqual(hw.heating_circuits, 2)
+        self.assertTrue(hw.has_ebus_dhw_tank)
+
+    def test_tcp_verifies_vr71_sensordata2_pwm_fields(self) -> None:
+        """TCP find -f SensorData2 flags pre-PWM 26.vr_71.csv and clears once status_12 is present."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CONF_MIXER_MODULE,
+            ISSUE_OUTDATED_CONTROLLER_CSV,
+            MIXER_MODULE_VR71,
+        )
+
+        coord = self._make_coord()
+        coord.entry.data[CONF_MIXER_MODULE] = MIXER_MODULE_VR71
+        tcp_legacy_vr71 = [
+            b"version: ebusd 26.1\n",
+            b'address 26: slave #5, scanned "MF=Vaillant;ID=VR_71;SW=0104;HW=6303", loaded "vaillant/26.vr_71.csv"\n',
+            b"\n",
+            b"vr_71 SensorData1 = 25.0;ok\n",
+            b"\n",
+            b"uw,vr_71,Mc1Operation,mc1,,26,b523,01,pump,,UCH,,,status,,UCH,,,\n",
+            b"\n",
+            b"r;u,vr_71,SensorData2,s2,,26,b523,07,s8,,D2C,,,s12,,D2C,,,sx,,D2C,,,\n",
+            b"\n",
+        ]
+        r1 = AsyncMock()
+        r1.readline = AsyncMock(side_effect=tcp_legacy_vr71)
+        w1 = MagicMock()
+        w1.drain = AsyncMock()
+        w1.wait_closed = AsyncMock()
+        with (
+            patch("asyncio.open_connection", return_value=(r1, w1)),
+            patch(
+                "homeassistant.helpers.device_registry.async_get",
+                return_value=MagicMock(),
+            ),
+        ):
+            asyncio.run(coord._async_fetch_ebusd_tcp_info())
+
+        self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+        self.assertIn("vr_71_sensordata2_pwm", coord._missing_controller_registers)
+
+        tcp_pwm_vr71 = [
+            b"version: ebusd 26.1\n",
+            b'address 26: slave #5, scanned "MF=Vaillant;ID=VR_71;SW=0104;HW=6303", loaded "vaillant/26.vr_71.csv"\n',
+            b"\n",
+            b"vr_71 SensorData1 = 25.0;ok\n",
+            b"\n",
+            b"uw,vr_71,Mc1Operation,mc1,,26,b523,01,pump,,UCH,,,status,,UCH,,,\n",
+            b"\n",
+            b"r;u,vr_71,SensorData2,s2,,26,b523,07,s8,,D2C,,,status_12,,UCH,,,s12,,D1C,,,status_13,,UCH,,,s13,,D1C,,,\n",
+            b"\n",
+        ]
+        r2 = AsyncMock()
+        r2.readline = AsyncMock(side_effect=tcp_pwm_vr71)
+        w2 = MagicMock()
+        w2.drain = AsyncMock()
+        w2.wait_closed = AsyncMock()
+        with (
+            patch("asyncio.open_connection", return_value=(r2, w2)),
+            patch(
+                "homeassistant.helpers.device_registry.async_get",
+                return_value=MagicMock(),
+            ),
+        ):
+            asyncio.run(coord._async_fetch_ebusd_tcp_info())
+
+        self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
+        self.assertNotIn("vr_71_sensordata2_pwm", coord._missing_controller_registers)
 
 
 class TestEbusdBusHardwarePreDetection(unittest.TestCase):

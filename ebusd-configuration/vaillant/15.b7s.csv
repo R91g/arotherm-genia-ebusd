@@ -5,7 +5,7 @@ type,circuit,level,name,comment,qq,zz,pbsb,id,*name,part,type,divisor/values,uni
 *uw,
 
 # ==============================================================================
-# Vaillant multiMATIC VRC 700 / Saunier Duval MiPro (ID=70000, b5 24)
+# Vaillant multiMATIC VRC 700 / Saunier Duval MiPro / MiPro R (ID=70000 / B7S00, b5 24)
 # 100% upstream-compatible names & fields + verified multi-zone/status/write fixes
 # All reads use passive on-demand 'r;u' (zero unsolicited eBUSd polling bursts).
 # ==============================================================================

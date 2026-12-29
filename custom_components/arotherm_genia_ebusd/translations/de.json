@@ -940,7 +940,9 @@
           "auto": "Auto",
           "off": "Bereitschaft (Aus)",
           "heat": "Heizen",
-          "water": "Warmwasser"
+          "water": "Warmwasser",
+          "deicing": "Abtauen",
+          "lpc_limit_off": "Aus (LPC-Leistungsbegrenzung)"
         }
       },
       "energy_electric_cool": {

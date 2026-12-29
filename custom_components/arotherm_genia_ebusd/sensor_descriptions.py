@@ -618,6 +618,7 @@ _INVALID_VR_PWM_STATES: frozenset[str] = frozenset(
         "err",
         "open",
         "short",
+        "not_configured",
     }
 )
 

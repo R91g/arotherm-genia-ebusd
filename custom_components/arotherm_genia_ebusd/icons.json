@@ -664,7 +664,9 @@
           "auto": "mdi:calendar-clock",
           "off": "mdi:power-off",
           "heat": "mdi:radiator",
-          "water": "mdi:water-boiler"
+          "water": "mdi:water-boiler",
+          "deicing": "mdi:snowflake-melt",
+          "lpc_limit_off": "mdi:transmission-tower-off"
         }
       },
       "electric_power_consumption": {

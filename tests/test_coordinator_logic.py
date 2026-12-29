@@ -4428,7 +4428,7 @@ class TestCoordinatorLogic(unittest.TestCase):
             # find Hc3CircuitType -> missing (pre-v1.5.0)
             b"ERR: element not found\n",
             b"\n",
-            # find -f RunDataSuperheatTarget -> missing (legacy)
+            # find -f RunDataLowPressure -> missing (pre-v1.6.0-rc.1)
             b"ERR: element not found\n",
             b"\n",
         ]
@@ -4445,10 +4445,10 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         mock_writer.write.assert_any_call(b"find Hc3CircuitType\n")
-        mock_writer.write.assert_any_call(b"find -f RunDataSuperheatTarget\n")
+        mock_writer.write.assert_any_call(b"find -f RunDataLowPressure\n")
         mock_writer.write.assert_any_call(b"quit\n")
 
-        # 2. After user updates CSVs -> TCP find returns BCD Errorhistory & r;u RunDataSuperheatTarget -> repairs auto-cleared
+        # 2. After user updates CSVs -> TCP find returns BCD Errorhistory, r;u RunDataLowPressure & r9;u RunDataEnergyIntegral -> repairs auto-cleared
         tcp_responses_updated = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
@@ -4459,7 +4459,9 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"r;u,bass3,Errorhistory,err,,15,b503,0101,status,,UCH,,,time,,BTM,,,date,,BDA:3,,,\n",
             b"\n",
-            b"r;u,hmux0,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
+            b"r;u,hmux0,RunDataLowPressure,lp,,08,b509,5402006009,ign,,IGN:4,,,,value,,EXP,,bar,\n",
+            b"\n",
+            b"r9;u,hmux0,RunDataEnergyIntegral,ei,,08,b509,540200fe0a,ign,,IGN:4,,,,value,,SIN,,,\n",
             b"\n",
         ]
         mock_reader2 = AsyncMock()
@@ -4476,7 +4478,7 @@ class TestCoordinatorLogic(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_CONTROLLER_CSV, coord._active_repair_issues)
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
 
-        # 3. Legacy HDA:3 Errorhistory on controller & passive `u` RunDataSuperheatTarget on hmux0 -> both repairs raised
+        # 3. Legacy HDA:3 Errorhistory on controller & non-r9 RunDataEnergyIntegral on hmux0 -> both repairs raised
         tcp_responses_legacy_both = [
             b"version: ebusd 26.1.26.1\n",
             b"scan: finished\n",
@@ -4487,7 +4489,9 @@ class TestCoordinatorLogic(unittest.TestCase):
             b"\n",
             b"r;u,bass3,Errorhistory,err,,15,b503,0101,status,,UCH,,,time,,VTM,,,date,,HDA:3,,,\n",
             b"\n",
-            b"u,hmux0,RunDataSuperheatTarget,sh,,08,b509,540200b709,ign,,IGN:4,,,,value,,EXP,,,\n",
+            b"r;u,hmux0,RunDataLowPressure,lp,,08,b509,5402006009,ign,,IGN:4,,,,value,,EXP,,bar,\n",
+            b"\n",
+            b"r;u,hmux0,RunDataEnergyIntegral,ei,,08,b509,540200fe0a,ign,,IGN:4,,,,value,,SIN,,,\n",
             b"\n",
         ]
         mock_reader3 = AsyncMock()
@@ -8435,6 +8439,90 @@ class TestCoordinatorLogic(unittest.TestCase):
             SaunierGeniaSensor(coord, descs["lpc_power_limit"]).unique_id,
             f"{entry.entry_id}_{HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES['lpcpowerlimit']}",
         )
+
+    def test_rc2_audit_fixes_setmode_live_err_and_restart_rehydration(self) -> None:
+        """Verify SetMode deicing/lpc_limit_off, live ERR controller guard, and retained-down ebusd restart rehydration."""
+        from datetime import datetime as _dt
+
+        from custom_components.arotherm_genia_ebusd.const import SETMODE_HC_MODES
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        # 1. SetMode enum accepts deicing (4) and lpc_limit_off (23)
+        self.assertIn("deicing", SETMODE_HC_MODES)
+        self.assertIn("lpc_limit_off", SETMODE_HC_MODES)
+        setmode_desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "setmode_hc_mode"
+        )
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        entry = MagicMock()
+        entry.entry_id = "test_rc2_audit"
+        entry.data = {}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+        for mode in ("deicing", "lpc_limit_off"):
+            coord._state[("hmux0", "SetMode")] = {"hcmode": mode}
+            self.assertEqual(SaunierGeniaSensor(coord, setmode_desc).native_value, mode)
+
+        # 2. Live ERR on an inactive controller circuit must NOT flip _active_controller_circuit
+        coord._active_controller_circuit = "bass3"
+        err_msg = MagicMock()
+        err_msg.topic = "ebusd/ctlv3/Z1OpMode"
+        err_msg.payload = "ERR: element not found"
+        err_msg.retain = False
+        coord._async_on_mqtt_message(err_msg)
+        self.assertEqual(coord._active_controller_circuit, "bass3")
+        self.assertFalse(coord._live_controller_circuit_seen)
+
+        # 3. Retained running=false followed by live running=true triggers restart rehydration
+        coord._initial_hydration_started = True
+        scheduled: list[tuple[float, Any]] = []
+
+        def _fake_call_later(_hass, delay, cb):
+            scheduled.append((delay, cb))
+            return MagicMock()
+
+        with patch(
+            "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+            side_effect=_fake_call_later,
+        ):
+            m_down = MagicMock()
+            m_down.topic = "ebusd/global/running"
+            m_down.payload = "false"
+            m_down.retain = True
+            coord._async_on_mqtt_message(m_down)
+            self.assertIs(coord._last_ebusd_running, False)
+            rehyd_before = [
+                d
+                for d, cb in scheduled
+                if cb == coord._async_on_ebusd_restart_rehydrate
+            ]
+            self.assertEqual(rehyd_before, [])
+
+            m_up = MagicMock()
+            m_up.topic = "ebusd/global/running"
+            m_up.payload = "true"
+            m_up.retain = False
+            coord._async_on_mqtt_message(m_up)
+            rehyd_after = [
+                d
+                for d, cb in scheduled
+                if cb == coord._async_on_ebusd_restart_rehydrate
+            ]
+            self.assertEqual(len(rehyd_after), 1)
+
+            # 4. If _hydration_task is still running when +35s fires, reschedule (+15s) instead of dropping
+            running_task = MagicMock()
+            running_task.done.return_value = False
+            coord._hydration_task = running_task
+            scheduled.clear()
+            coord._async_on_ebusd_restart_rehydrate(_dt.now())
+            self.assertEqual(len(scheduled), 1)
+            self.assertEqual(scheduled[0][0], 15.0)
+            self.assertEqual(scheduled[0][1], coord._async_on_ebusd_restart_rehydrate)
 
     def test_fallback_and_optional_polls_skip_fresh_messages(self) -> None:
         """Verify fast fallback, slow fallback, and optional 6h polls skip messages with fresh MQTT telemetry."""

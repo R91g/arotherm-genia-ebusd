@@ -41,7 +41,7 @@ Modifies or clears native weekly time programs inside both `VRC 720` / `MiPro Se
 
 | Parameter | Required | Allowed Values | Description |
 | :--- | :---: | :--- | :--- |
-| `circuit_type` | Yes | `heating`, `dhw`, `cooling`, `circulation`, `silent` | Target schedule: heating (`Z1Timer`), DHW (`HwcTimer`), cooling (`CoolingTimer`), circulation (`CirculationTimer`) or silent mode (`SilentTimer`). |
+| `circuit_type` | Yes | `heating`, `heating_z2`, `heating_z3`, `dhw`, `cooling`, `cooling_z2`, `cooling_z3`, `circulation`, `silent` | Target schedule: Zone 1–3 heating (`Z1Timer`–`Z3Timer`), DHW (`HwcTimer`), Zone 1–3 cooling (`CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`), circulation (`CirculationTimer` / `CcTimer`), or silent mode (`SilentTimer` / `NoiseReductionTimer`). |
 | `day` | Yes | `Monday`..`Sunday`, `Weekdays`, `Weekend`, `All`<br>*(Spanish also accepted: `Lunes`..`Domingo`, `Laborables`, `Fin de semana`, `Todos`)* | Single day, Monday-Friday, Saturday-Sunday, or the whole week. |
 | `action` | No | `set`, `delete`, `clear` *(default: `set`)* | `set` creates or updates the slot; `delete` removes it and shifts later slots down; `clear` empties the day (0 active slots). |
 | `slot` | No | `1`–`12` for `heating`/`cooling`/`silent`; `1`–`3` for `dhw`/`circulation` *(default: `1`)* | Daily slot index. Ignored with `action: clear`. |

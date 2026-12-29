@@ -470,6 +470,16 @@ class TestMultiZoneAndVr71(unittest.TestCase):
         self.assertEqual(s13_ent.native_value, 0.0)
         self.assertEqual(s13_ent.extra_state_attributes, {"connection_status": "off"})
 
+        # Unconfigured S12/S13 (0x80 -> not_configured on Config 3 VR 71) must return None
+        coord._state[(CIRCUIT_VR71, "SensorData2")] = {
+            "status_12": "not_configured",
+            "s12": 100.0,
+            "status_13": "not_configured",
+            "s13": 0.0,
+        }
+        self.assertIsNone(s12_ent.native_value)
+        self.assertIsNone(s13_ent.native_value)
+
         # Legacy misdecoded -895.81 value from old D2C CSV is filtered out cleanly
         coord._state[(CIRCUIT_VR71, "SensorData2")] = {"s12": -895.81, "sx": 8.0}
         self.assertIsNone(s12_ent.native_value)

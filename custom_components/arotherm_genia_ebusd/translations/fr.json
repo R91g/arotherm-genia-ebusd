@@ -940,7 +940,9 @@
           "auto": "Auto",
           "off": "Veille (Arrêt)",
           "heat": "Chauffage",
-          "water": "Eau chaude sanitaire (ECS)"
+          "water": "Eau chaude sanitaire (ECS)",
+          "deicing": "Dégivrage",
+          "lpc_limit_off": "Arrêt (Limitation LPC)"
         }
       },
       "energy_electric_cool": {

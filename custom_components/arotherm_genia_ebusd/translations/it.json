@@ -940,7 +940,9 @@
           "auto": "Auto",
           "off": "Standby (Spento)",
           "heat": "Riscaldamento",
-          "water": "Acqua Calda Sanitaria (ACS)"
+          "water": "Acqua Calda Sanitaria (ACS)",
+          "deicing": "Sbrinamento",
+          "lpc_limit_off": "Spento (Limitazione LPC)"
         }
       },
       "energy_electric_cool": {
