@@ -37,7 +37,7 @@ Disabled-by-default entities (`entity_registry_enabled_default = false`) keep th
 | **Optional calendars & cooling slot** | `DHW Circulation Schedule`, `Silent Mode Schedule`, `Zone 1 Cooling Time Slot Active` | Avoids cluttering the Calendar view or diagnostics when circulation pump, silent schedule, or cooling are unused. | Zero extra bus traffic for calendars (projected from cached `b5 55` slots). |
 | **Installer safety switch** | `Global System Off (Installer)` (`GlobalSystemOff`) | **Safety:** turning it ON shuts down **all** heating/cooling zones **and** DHW simultaneously (leaving only frost protection). Requires `install`/`*` access level in `ebusd`. | Polled every **6 h** only if explicitly enabled. |
 | **eBUSd TCP diagnostics** | `Symbol Rate`, `Reconnects`, `Masters`, `Arbitration Latency`, `Missing CSV Devices`, `Reload CSV`, `Restart Scan` | Automatically enabled when **eBUSd TCP** is configured and enabled; disabled otherwise. | Pure local TCP (`8888`), zero eBUS bus load. |
-| **Secondary mixer circuits & extra VR 71 probes** | `VR 70 MC2*`, `VR 71 MC3*`, `VR 71 Sensor S7–S12 / SX` | Only created when VR 70 or VR 71 is enabled; higher-numbered circuits/probes stay disabled until needed. | Passive `uw` (`Mc*Operation`) or part of existing `SensorData1`/`SensorData2` frames. |
+| **Secondary mixer circuits & extra VR 71 probes** | `VR 70 MC2*`, `VR 71 MC3*`, `VR 71 Sensor S7–S11`, `Signal S12–S13 (PWM)` | Only created when VR 70 or VR 71 is enabled; higher-numbered circuits/probes stay disabled until needed. | Passive `uw` (`Mc*Operation`) or part of existing `SensorData1`/`SensorData2` frames. |
 
 ---
 
@@ -215,7 +215,8 @@ Created **only** when **VR 70** or **VR 71** is selected in setup/reconfigure:
 | Entity | Platform | eBUS Source | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | VR 70 Sensors S1–S6 | `sensor` | `vr_70/SensorData` | Enabled (`VR 70`) | 6 NTC temperature probes (`°C`). |
-| VR 71 Sensors S1–S6 / S7–S12 & SX | `sensor` | `vr_71/SensorData1`, `SensorData2` | S1–S6 Enabled · S7–S12/SX Disabled (`VR 71`) | Up to 13 NTC probes (`°C`), automatically filtering disconnected-probe null sentinels. |
+| VR 71 Sensors S1–S6 / S7–S11 | `sensor` | `vr_71/SensorData1`, `SensorData2` | S1–S6 Enabled · S7–S11 Disabled (`VR 71`) | Up to 11 NTC temperature probes (`°C`), automatically filtering disconnected-probe null sentinels. |
+| VR 71 Signals S12–S13 (PWM) | `sensor` | `vr_71/SensorData2` (`s12`, `s13`) | Disabled (`VR 71`) | PWM signal duty cycle (`%`; `100 %` = connected & off, `0 %` = disconnected) with `connection_status` attribute (`off` / `on` / `not_configured`). |
 | Mixer Circuit Target Flow Temp & Mixer Position | `sensor` | `vr_70/Mc1–2Operation`, `vr_71/Mc1–3Operation` | MC1 (VR 70) & MC1–2 (VR 71) Enabled · MC2 (VR 70) & MC3 (VR 71) Disabled | Per-mixer-circuit flow setpoint (`°C`) and valve opening (`%`). |
 | Mixer Circuit Circulation Pump | `binary_sensor` | `vr_70/Mc1–2Operation`, `vr_71/Mc1–3Operation` | Same as above | Live secondary mixer pump state (`on`/`off`). |
 | VR 70 / VR 71 Active Error | `sensor` | `vr_70/Currenterror`, `vr_71/Currenterror` | Enabled (Diag) | Mixer module fault code(s), or `OK` (also feeds `Active System Fault` and `System Health Alert`). |

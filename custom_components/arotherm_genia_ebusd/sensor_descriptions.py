@@ -610,6 +610,63 @@ def _make_vr71_probe_temp_getter(
     return _getter
 
 
+_INVALID_VR_PWM_STATES: frozenset[str] = frozenset(
+    {
+        "cutoff",
+        "circuit",
+        "error",
+        "err",
+        "open",
+        "short",
+    }
+)
+
+
+def _make_vr71_pwm_getter(
+    pwm_field: str,
+    status_field: str,
+    legacy_field: str | None = None,
+) -> Callable[[SaunierGeniaCoordinator], float | None]:
+    """Return a validated PWM duty-cycle getter (0..100 %) for VR 71 S12/S13."""
+
+    def _getter(coord: SaunierGeniaCoordinator) -> float | None:
+        msg = coord.get_message(CIRCUIT_VR71, "SensorData2")
+        if not isinstance(msg, dict):
+            return None
+        for sk in (status_field, f"{pwm_field}_status"):
+            status_val = msg.get(sk)
+            if (
+                isinstance(status_val, str)
+                and status_val.strip().lower() in _INVALID_VR_PWM_STATES
+            ):
+                return None
+        val = coord.get_float(CIRCUIT_VR71, "SensorData2", pwm_field)
+        if val is None and legacy_field is not None:
+            val = coord.get_float(CIRCUIT_VR71, "SensorData2", legacy_field)
+        if val is None or not math.isfinite(val):
+            return None
+        # Filter legacy pre-PWM D2C misdecodings (e.g. -895.81 or -2048.0)
+        if val < 0.0 or val > 100.0:
+            return None
+        return val
+
+    return _getter
+
+
+def _make_vr71_pwm_attrs(
+    status_field: str,
+) -> Callable[[SaunierGeniaCoordinator], dict[str, Any]]:
+    """Return connection status attribute for VR 71 PWM signal terminals S12/S13."""
+
+    def _attrs(coord: SaunierGeniaCoordinator) -> dict[str, Any]:
+        status_val = coord.get_str(CIRCUIT_VR71, "SensorData2", status_field)
+        if status_val is None:
+            return {}
+        return {"connection_status": status_val}
+
+    return _attrs
+
+
 def _build_vr71_sensors() -> tuple[SaunierGeniaSensorEntityDescription, ...]:
     """Generate sensor entity descriptions for the optional VR 71 / FM5 mixer module (26.vr_71)."""
     descs: list[SaunierGeniaSensorEntityDescription] = []
@@ -632,7 +689,7 @@ def _build_vr71_sensors() -> tuple[SaunierGeniaSensorEntityDescription, ...]:
                 requires_vr71=True,
             )
         )
-    for field_name in ("s8", "s9", "s10", "s11", "s12", "sx"):
+    for field_name in ("s8", "s9", "s10", "s11"):
         descs.append(
             SaunierGeniaSensorEntityDescription(
                 key=f"vr71_sensor_{field_name}",
@@ -647,6 +704,29 @@ def _build_vr71_sensors() -> tuple[SaunierGeniaSensorEntityDescription, ...]:
                 suggested_display_precision=1,
                 entity_registry_enabled_default=False,
                 value_fn=_make_vr71_probe_temp_getter("SensorData2", field_name),
+                requires_vr71=True,
+            )
+        )
+    # VR 71 terminals S12 & S13 (legacy field sx) are 3-pin PWM signal terminals
+    # (status byte + D1C duty cycle %; 100 % = connected & off, 0 % = disconnected).
+    for key_suffix, desc_field, pwm_field, status_field, legacy_field in (
+        ("s12", "s12", "s12", "status_12", None),
+        ("sx", "sx", "s13", "status_13", "sx"),
+    ):
+        descs.append(
+            SaunierGeniaSensorEntityDescription(
+                key=f"vr71_sensor_{key_suffix}",
+                translation_key=f"vr71_sensor_{key_suffix}",
+                device_key=DEVICE_MIXER_MODULE,
+                circuit=CIRCUIT_VR71,
+                message="SensorData2",
+                field=desc_field,
+                native_unit_of_measurement=PERCENTAGE,
+                state_class=SensorStateClass.MEASUREMENT,
+                suggested_display_precision=1,
+                entity_registry_enabled_default=False,
+                value_fn=_make_vr71_pwm_getter(pwm_field, status_field, legacy_field),
+                attr_fn=_make_vr71_pwm_attrs(status_field),
                 requires_vr71=True,
             )
         )

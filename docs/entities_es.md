@@ -37,7 +37,7 @@ Las entidades deshabilitadas por defecto (`entity_registry_enabled_default = fal
 | **Calendarios opcionales y franja de frío** | `Calendario Circulación ACS`, `Calendario Modo Silencioso`, `Franja horaria de refrigeración Zona 1 activa` | Evitan saturar el panel de Calendarios o diagnósticos si no tienes bomba de recirculación, modo silencioso o refrigeración. | Los calendarios no añaden tráfico extra (se proyectan desde la caché `b5 55`). |
 | **Interruptor de instalador por seguridad** | `Apagado global del sistema (Instalador)` (`GlobalSystemOff`) | **Seguridad:** activarlo apaga de golpe **todas** las zonas de calefacción/refrigeración **y el ACS**, dejando solo antihielo. Exige nivel `install`/`*` en `ebusd`. | Sondeo cada **6 h** solo si el usuario lo habilita expresamente. |
 | **Diagnósticos TCP de `ebusd`** | `Tasa de símbolos`, `Reconexiones`, `Maestros`, `Latencia arbitraje`, `CSV pendiente`, `Recargar CSV`, `Reiniciar escaneo` | Se habilitan automáticamente cuando activas **eBUSd TCP**; permanecen ocultos si usas solo MQTT. | Tráfico local TCP (`8888`), cero carga en el bus eBUS. |
-| **Circuitos mezcladores extra y sondas VR 71** | `VR 70 MC2*`, `VR 71 MC3*`, `VR 71 Sonda S7–S12 / SX` | Solo se crean si activas VR 70 o VR 71; las sondas/circuitos secundarios se dejan ocultos hasta que los necesites. | Pasivos `uw` (`Mc*Operation`) o dentro de las mismas tramas `SensorData1`/`SensorData2`. |
+| **Circuitos mezcladores extra y sondas VR 71** | `VR 70 MC2*`, `VR 71 MC3*`, `VR 71 Sonda S7–S11`, `Señal S12–S13 (PWM)` | Solo se crean si activas VR 70 o VR 71; las sondas/circuitos secundarios se dejan ocultos hasta que los necesites. | Pasivos `uw` (`Mc*Operation`) o dentro de las mismas tramas `SensorData1`/`SensorData2`. |
 
 ---
 
@@ -215,7 +215,8 @@ Solo se crea cuando seleccionas **VR 70** o **VR 71** en la configuración:
 | Entidad | Plataforma | Origen eBUS | Por defecto | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
 | VR 70 Sondas S1–S6 | `sensor` | `vr_70/SensorData` | Activa (`VR 70`) | 6 sondas NTC de temperatura (`°C`). |
-| VR 71 Sondas S1–S6 / S7–S12 y SX | `sensor` | `vr_71/SensorData1`, `SensorData2` | S1–S6 Activas · S7–S12/SX Deshabilitadas (`VR 71`) | Hasta 13 sondas NTC (`°C`), filtrando automáticamente sondas desconectadas. |
+| VR 71 Sondas S1–S6 / S7–S11 | `sensor` | `vr_71/SensorData1`, `SensorData2` | S1–S6 Activas · S7–S11 Deshabilitadas (`VR 71`) | Hasta 11 sondas de temperatura NTC (`°C`), filtrando automáticamente sondas desconectadas. |
+| VR 71 Señales S12–S13 (PWM) | `sensor` | `vr_71/SensorData2` (`s12`, `s13`) | Deshabilitadas (`VR 71`) | Ciclo de trabajo PWM (`%`; `100 %` = conectada y parada, `0 %` = desconectada) con atributo `connection_status` (`off` / `on` / `not_configured`). |
 | Consigna Impulsión y Posición Mezcladora (MC1–MC3) | `sensor` | `vr_70/Mc1–2Operation`, `vr_71/Mc1–3Operation` | MC1 (VR 70) y MC1–2 (VR 71) Activas · MC2 (VR 70) y MC3 (VR 71) Deshabilitadas | Consigna de impulsión (`°C`) y posición de la válvula mezcladora (`%`) por circuito. |
 | Bomba Circuito Mezclador (MC1–MC3) | `binary_sensor` | `vr_70/Mc1–2Operation`, `vr_71/Mc1–3Operation` | Igual que arriba | Estado en vivo (`on`/`off`) de cada bomba mezcladora. |
 | VR 70 / VR 71 Error Activo | `sensor` | `vr_70/Currenterror`, `vr_71/Currenterror` | Activa (Diag) | Código(s) de fallo del mezclador, o `OK` (alimenta también `Fallo activo del sistema` y `Alerta de salud del sistema`). |

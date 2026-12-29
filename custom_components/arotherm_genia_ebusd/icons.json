@@ -1343,10 +1343,10 @@
         "default": "mdi:thermometer"
       },
       "vr71_sensor_s12": {
-        "default": "mdi:thermometer"
+        "default": "mdi:pulse"
       },
       "vr71_sensor_sx": {
-        "default": "mdi:thermometer"
+        "default": "mdi:pulse"
       },
       "dhw_tank_temp_top": {
         "default": "mdi:thermometer-chevron-up"

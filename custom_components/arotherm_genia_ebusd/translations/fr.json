@@ -1630,10 +1630,10 @@
         "name": "Sonde VR 71 S11"
       },
       "vr71_sensor_s12": {
-        "name": "Sonde VR 71 S12"
+        "name": "Signal VR 71 S12 (PWM)"
       },
       "vr71_sensor_sx": {
-        "name": "Sonde VR 71 SX"
+        "name": "Signal VR 71 S13 (PWM)"
       },
       "dhw_tank_temp_top": {
         "name": "Température haute"

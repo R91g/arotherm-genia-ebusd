@@ -452,6 +452,29 @@ class TestMultiZoneAndVr71(unittest.TestCase):
             SaunierGeniaSensor(coord, by_key["vr71_sensor_sx"]).native_value
         )
 
+        # Modern 26.vr_71.csv PWM decoding for S12 & S13 (with connection_status attribute)
+        coord._state[(CIRCUIT_VR71, "SensorData2")] = {
+            "s8": 16.94,
+            "s9": None,
+            "s10": None,
+            "s11": None,
+            "status_12": "on",
+            "s12": 100.0,
+            "status_13": "off",
+            "s13": 0.0,
+        }
+        s12_ent = SaunierGeniaSensor(coord, by_key["vr71_sensor_s12"])
+        s13_ent = SaunierGeniaSensor(coord, by_key["vr71_sensor_sx"])
+        self.assertEqual(s12_ent.native_value, 100.0)
+        self.assertEqual(s12_ent.extra_state_attributes, {"connection_status": "on"})
+        self.assertEqual(s13_ent.native_value, 0.0)
+        self.assertEqual(s13_ent.extra_state_attributes, {"connection_status": "off"})
+
+        # Legacy misdecoded -895.81 value from old D2C CSV is filtered out cleanly
+        coord._state[(CIRCUIT_VR71, "SensorData2")] = {"s12": -895.81, "sx": 8.0}
+        self.assertIsNone(s12_ent.native_value)
+        self.assertEqual(s13_ent.native_value, 8.0)
+
         # Generic numeric sensors without value_fn must also return None instead of raw string
         for invalid_raw in ("cutoff", "-", "null"):
             coord._state[(CIRCUIT_BASS3, "Hc2FlowTemp")] = {"value": invalid_raw}
