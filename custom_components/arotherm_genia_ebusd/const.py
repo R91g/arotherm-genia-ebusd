@@ -912,6 +912,7 @@ OPTIONAL_CONTROLLER_LIVE_MESSAGES: frozenset[str] = frozenset(
 OPTIONAL_OUTDOOR_LIVE_MESSAGES: frozenset[str] = frozenset(
     {
         "BuildingPumpModulation",
+        "RunDataFan2Speed",
         "RunDataLowPressure",
         "RunDataSuperheatTarget",
         "SubcoolingTargetTemp",
@@ -928,6 +929,8 @@ OPTIONAL_OUTDOOR_SLOW_MESSAGES: frozenset[str] = frozenset(
         "CopHcMonth",
         "CopHwcMonth",
         "RunDataInverterCurrentLimit",
+        "RunStatsFan2Hours",
+        "RunStatsFan2Starts",
         "RunStatsCrankCaseHeaterHours",
         "RunStatsCrankCaseHeaterSwitches",
         "RunStatsCompressorSafetyRelayHours",
@@ -1013,7 +1016,23 @@ PASSIVE_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
 HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
     "rundataheaterflowtemp": "vwzio_rundataheaterflowtemp_value",
     "rundatabackupheaterpower": "vwzio_rundatabackupheaterpower_value",
+    "lpcpowerlimit": "vwzio_lpcpowerlimit_value",
 }
+
+# Lowercased outdoor Fan 2 messages that trigger one-shot auto-enable of all 3
+# Fan 2 entities on dual-fan heat pumps (e.g. 105/6, 125/6) when any value > 0.
+FAN2_AUTO_ENABLE_MESSAGES: frozenset[str] = frozenset(
+    {
+        "rundatafan2speed",
+        "runstatsfan2hours",
+        "runstatsfan2starts",
+    }
+)
+FAN2_AUTO_ENABLE_UID_SUFFIXES: tuple[str, ...] = (
+    "hmux0_rundatafan2speed_value",
+    "hmux0_runstatsfan2hours_value",
+    "hmux0_runstatsfan2starts_value",
+)
 
 # Minimum live RunDataBackupHeaterPower reading (W) required to auto-enable
 # backup_heater_power (filters 0 W idle and HW=0504 5 W hydraulic board standby).
@@ -1071,7 +1090,6 @@ FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES: tuple[str, ...] = (
     "Currenterror",
     "CompressorSilentOperationLevel",
     "HwcOperatingMode",
-    "RunDataFan2Speed",
     "RunDataCondenserOutTemp",
     "RunStatsHMUHours",
     "RunStatsHcHours",
@@ -1088,8 +1106,6 @@ FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES: tuple[str, ...] = (
     "RunStats4PortValveSwitches",
     "RunStatsFan1Hours",
     "RunStatsFan1Starts",
-    "RunStatsFan2Hours",
-    "RunStatsFan2Starts",
     "RunStatsCondensateTrayHeaterHours",
     "RunStatsCondensateTrayHeaterSwitches",
     "RunStatsCompressorHc",

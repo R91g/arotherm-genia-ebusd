@@ -132,6 +132,8 @@ from .const import (
     FALLBACK_SLOW_OUTDOOR_R9_RESCUE_MESSAGES,
     FALLBACK_SLOW_POLL_INTERVAL_SECONDS,
     FALLBACK_SLOW_VWZIO_MESSAGES,
+    FAN2_AUTO_ENABLE_MESSAGES,
+    FAN2_AUTO_ENABLE_UID_SUFFIXES,
     HEATING_VETO_SFMODE_FRESHNESS_SECONDS,
     HMU_COMPRESSOR_MODE_STATS_MIN_SW,
     HMU_DEFERRED_B516_MESSAGES,
@@ -160,6 +162,7 @@ from .const import (
     ISSUE_OUTDATED_HMU_CSV,
     ISSUE_OUTDATED_HMUX0_CSV,
     ISSUE_OUTDATED_VWZIO_CSV,
+    LPC_POWER_LIMIT_INACTIVE_SENTINEL,
     MANUFACTURER_VAILLANT,
     MAX_SLOTS_BY_TIMER_PREFIX,
     MESSAGE_ALIASES,
@@ -495,6 +498,7 @@ class SaunierGeniaCoordinator:
         self._optional_live_poll_task: asyncio.Task[None] | None = None
         self._auto_enabled_solar_messages: set[str] = set()
         self._auto_enabled_hydraulic_messages: set[str] = set()
+        self._auto_enabled_fan2: bool = False
         self._ebusd_tcp_poll_unsub: CALLBACK_TYPE | None = None
         self._tcp_autodiscover_task: asyncio.Task[None] | None = None
         self._seed_check_task: asyncio.Task[None] | None = None
@@ -2627,6 +2631,13 @@ class SaunierGeniaCoordinator:
                             self._async_enqueue_missing_hmu_b516_hydration()
                 if old_outdoor != circuit_key:
                     self._async_on_outdoor_circuit_changed(circuit_key)
+                if not self._is_ebusd_err_msg(parsed):
+                    if msg_lower in FAN2_AUTO_ENABLE_MESSAGES:
+                        self._async_maybe_auto_enable_fan2_entities(msg_lower, parsed)
+                    elif msg_lower == "lpcpowerlimit":
+                        self._async_maybe_auto_enable_hydraulic_entity(
+                            msg_lower, parsed
+                        )
             is_inactive_outdoor_retained = (
                 is_retained and circuit_key != self._active_outdoor_circuit
             )
@@ -4869,6 +4880,9 @@ class SaunierGeniaCoordinator:
         if msg_lower == "rundatabackupheaterpower":
             if num_val < BACKUP_HEATER_AUTO_ENABLE_MIN_POWER_W:
                 return
+        elif msg_lower == "lpcpowerlimit":
+            if not (0.0 < num_val < LPC_POWER_LIMIT_INACTIVE_SENTINEL):
+                return
         elif not (-40.0 <= num_val <= 250.0):
             return
 
@@ -4892,6 +4906,51 @@ class SaunierGeniaCoordinator:
                 )
                 ent_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
             return
+
+    @callback
+    def _async_maybe_auto_enable_fan2_entities(
+        self, msg_lower: str, parsed: dict[str, Any]
+    ) -> None:
+        """One-shot auto-enable for all 3 Fan 2 entities on dual-fan outdoor units.
+
+        Triggered when any live Fan 2 speed/hours/starts telemetry reports > 0.
+        Single-fan outdoor units always report 0 and keep all 3 entities disabled
+        with zero periodic polling traffic.
+        """
+        if self._auto_enabled_fan2:
+            return
+        raw_val = parsed.get("value")
+        if raw_val is None:
+            return
+        try:
+            num_val = float(raw_val)
+        except (ValueError, TypeError):
+            return
+        if not math.isfinite(num_val) or num_val <= 0.0:
+            return
+
+        entry_id = getattr(self.entry, "entry_id", None)
+        if not isinstance(entry_id, str) or not entry_id:
+            return
+        from homeassistant.helpers import entity_registry as er
+
+        ent_reg = er.async_get(self.hass)
+        target_uids = {f"{entry_id}_{s}" for s in FAN2_AUTO_ENABLE_UID_SUFFIXES}
+        matched_any = False
+        for reg_entry in list(er.async_entries_for_config_entry(ent_reg, entry_id)):
+            if getattr(reg_entry, "unique_id", None) not in target_uids:
+                continue
+            matched_any = True
+            if reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
+                _LOGGER.info(
+                    "Detected live dual-fan outdoor telemetry (%s=%s); auto-enabling %s",
+                    msg_lower,
+                    num_val,
+                    reg_entry.entity_id,
+                )
+                ent_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
+        if matched_any:
+            self._auto_enabled_fan2 = True
 
     def _is_outdoor_sw_at_least(self, min_sw: int) -> bool:
         """Return True unless outdoor SW is confirmed numerically below min_sw."""

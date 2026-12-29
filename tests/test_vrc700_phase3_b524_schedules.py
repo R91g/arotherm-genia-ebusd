@@ -482,7 +482,7 @@ class TestVrc700Phase3B524Schedules(unittest.IsolatedAsyncioTestCase):
         with patch.object(dt_util, "now", return_value=fixed_monday):
             self.assertEqual(cool_sensor.native_value, "00:00 - 07:00 / 21:00 - 24:00")
             self.assertEqual(weekly_sensors["Z1Timer"].native_value, "07:00 - 21:00")
-            self.assertIsNone(weekly_sensors["CirculationTimer"].native_value)
+            self.assertEqual(weekly_sensors["CirculationTimer"].native_value, "Off")
 
         attrs = cool_sensor.extra_state_attributes
         self.assertEqual(attrs["timer_prefix"], "CoolingTimer")

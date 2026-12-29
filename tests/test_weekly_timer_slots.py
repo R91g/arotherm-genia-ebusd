@@ -1176,6 +1176,29 @@ class TestWeeklyTimerSlots(unittest.TestCase):
         self.assertEqual(edge_attrs["weekly_schedule"]["Monday"]["active_slots"], 1)
         self.assertEqual(edge_attrs["weekly_schedule"]["Tuesday"]["active_slots"], 2)
 
+        # Hydrated 0-slot day reports "Off" instead of unknown (None); unhydrated day stays None
+        from datetime import datetime
+
+        from homeassistant.util import dt as dt_util
+
+        coord_zero = FakeCoordinator({"SilentTimer_Slots": {"mon": 0}})
+        coord_zero.entry = MagicMock(entry_id="zero_entry")
+        coord_zero.manufacturer = "Saunier Duval"
+        coord_zero.has_wireless_room_unit = False
+        zero_sensor = SaunierGeniaWeeklyScheduleSensor(
+            coord_zero, "silent_mode_weekly_schedule_summary", "SilentTimer"
+        )
+        fixed_monday = datetime(
+            2026, 11, 16, 10, 0, tzinfo=dt_util.get_default_time_zone()
+        )
+        fixed_tuesday = datetime(
+            2026, 11, 17, 10, 0, tzinfo=dt_util.get_default_time_zone()
+        )
+        with patch.object(dt_util, "now", return_value=fixed_monday):
+            self.assertEqual(zero_sensor.native_value, "Off")
+        with patch.object(dt_util, "now", return_value=fixed_tuesday):
+            self.assertIsNone(zero_sensor.native_value)
+
     def test_delete_slot_raises_when_remaining_slot_unhydrated(self) -> None:
         """Deleting slot 1 must raise HomeAssistantError instead of zeroing unhydrated slot 2."""
         hass = MagicMock()

@@ -8284,6 +8284,158 @@ class TestCoordinatorLogic(unittest.TestCase):
                 f"{entry.entry_id}_{HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES[lower_msg]}",
             )
 
+    def test_fan2_and_lpc_power_limit_auto_enable_and_poll_on_demand(self) -> None:
+        """Verify Fan 2 (all 3 entities) and §14a LPC power limit auto-enable one-shot on live hardware telemetry."""
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES,
+            FAN2_AUTO_ENABLE_UID_SUFFIXES,
+            HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES,
+            LPC_POWER_LIMIT_INACTIVE_SENTINEL,
+            OPTIONAL_OUTDOOR_LIVE_MESSAGES,
+            OPTIONAL_OUTDOOR_SLOW_MESSAGES,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        self.assertIn("RunDataFan2Speed", OPTIONAL_OUTDOOR_LIVE_MESSAGES)
+        self.assertIn("RunStatsFan2Hours", OPTIONAL_OUTDOOR_SLOW_MESSAGES)
+        self.assertIn("RunStatsFan2Starts", OPTIONAL_OUTDOOR_SLOW_MESSAGES)
+        for msg_name in (
+            "RunDataFan2Speed",
+            "RunStatsFan2Hours",
+            "RunStatsFan2Starts",
+        ):
+            self.assertNotIn(msg_name, FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES)
+
+        descs = {
+            d.key: d
+            for d in SENSOR_DESCRIPTIONS
+            if d.key
+            in (
+                "fan2_speed",
+                "stats_fan2_hours",
+                "stats_fan2_starts",
+                "lpc_power_limit",
+            )
+        }
+        self.assertEqual(len(descs), 4)
+        for d in descs.values():
+            self.assertFalse(d.entity_registry_enabled_default)
+
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        entry = MagicMock()
+        entry.entry_id = "test_fan2_lpc_auto_enable"
+        entry.data = {}
+        entry.options = {"fallback_poll_interval": 120}
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        def make_reg_entry(entity_id: str, suffix: str, disabled_by: Any) -> MagicMock:
+            re_obj = MagicMock()
+            re_obj.entity_id = entity_id
+            re_obj.unique_id = f"{entry.entry_id}_{suffix}"
+            re_obj.disabled_by = disabled_by
+            return re_obj
+
+        reg_entries = [
+            make_reg_entry(
+                "sensor.fan2_speed",
+                FAN2_AUTO_ENABLE_UID_SUFFIXES[0],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+            make_reg_entry(
+                "sensor.stats_fan2_hours",
+                FAN2_AUTO_ENABLE_UID_SUFFIXES[1],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+            make_reg_entry(
+                "sensor.stats_fan2_starts",
+                FAN2_AUTO_ENABLE_UID_SUFFIXES[2],
+                er.RegistryEntryDisabler.USER,
+            ),
+            make_reg_entry(
+                "sensor.lpc_power_limit",
+                HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES["lpcpowerlimit"],
+                er.RegistryEntryDisabler.INTEGRATION,
+            ),
+        ]
+        ent_reg = MagicMock()
+
+        def push_mqtt(topic: str, payload: str, *, retain: bool = False) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            msg.retain = retain
+            coord._async_on_mqtt_message(msg)
+
+        with (
+            patch.object(er, "async_get", return_value=ent_reg),
+            patch.object(
+                er, "async_entries_for_config_entry", return_value=reg_entries
+            ),
+        ):
+            # 1. Retained or zero Fan 2 values and inactive/zero/retained LPC must NOT auto-enable
+            push_mqtt(
+                "ebusd/hmux0/RunStatsFan2Hours", '{"value": {"value": 50}}', retain=True
+            )
+            push_mqtt("ebusd/hmux0/RunDataFan2Speed", '{"value": {"value": 0}}')
+            push_mqtt("ebusd/hmux0/RunStatsFan2Hours", '{"value": {"value": 0}}')
+            push_mqtt("ebusd/hmux0/RunStatsFan2Starts", '{"value": {"value": 0}}')
+            push_mqtt(
+                "ebusd/vwzio/LpcPowerLimit",
+                f'{{"value": {{"value": {int(LPC_POWER_LIMIT_INACTIVE_SENTINEL)}}}}}',
+            )
+            push_mqtt("ebusd/vwzio/LpcPowerLimit", '{"value": {"value": 0}}')
+            push_mqtt(
+                "ebusd/vwzio/LpcPowerLimit", '{"value": {"value": 4200}}', retain=True
+            )
+            ent_reg.async_update_entity.assert_not_called()
+
+            # 2. Live Fan 2 reading > 0 auto-enables integration-disabled Fan 2 entities once (respecting USER disable)
+            push_mqtt("ebusd/hmux0/RunStatsFan2Hours", '{"value": {"value": 120}}')
+            called_eids = [
+                c.args[0] for c in ent_reg.async_update_entity.call_args_list
+            ]
+            self.assertEqual(
+                called_eids, ["sensor.fan2_speed", "sensor.stats_fan2_hours"]
+            )
+            ent_reg.async_update_entity.reset_mock()
+
+            # One-shot: subsequent Fan 2 frames do not re-trigger registry updates
+            push_mqtt("ebusd/hmux0/RunDataFan2Speed", '{"value": {"value": 400}}')
+            ent_reg.async_update_entity.assert_not_called()
+
+            # 3. Live active §14a EnWG LPC limit (0 < W < 655350) auto-enables lpc_power_limit once
+            push_mqtt("ebusd/hmux0/LpcPowerLimit", '{"value": {"value": 4200}}')
+            ent_reg.async_update_entity.assert_called_once_with(
+                "sensor.lpc_power_limit", disabled_by=None
+            )
+            ent_reg.async_update_entity.reset_mock()
+            push_mqtt("ebusd/vwzio/LpcPowerLimit", '{"value": {"value": 4200}}')
+            ent_reg.async_update_entity.assert_not_called()
+
+        # Verify unique_id suffixes match real sensor entities
+        self.assertEqual(
+            SaunierGeniaSensor(coord, descs["fan2_speed"]).unique_id,
+            f"{entry.entry_id}_{FAN2_AUTO_ENABLE_UID_SUFFIXES[0]}",
+        )
+        self.assertEqual(
+            SaunierGeniaSensor(coord, descs["stats_fan2_hours"]).unique_id,
+            f"{entry.entry_id}_{FAN2_AUTO_ENABLE_UID_SUFFIXES[1]}",
+        )
+        self.assertEqual(
+            SaunierGeniaSensor(coord, descs["stats_fan2_starts"]).unique_id,
+            f"{entry.entry_id}_{FAN2_AUTO_ENABLE_UID_SUFFIXES[2]}",
+        )
+        self.assertEqual(
+            SaunierGeniaSensor(coord, descs["lpc_power_limit"]).unique_id,
+            f"{entry.entry_id}_{HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES['lpcpowerlimit']}",
+        )
+
     def test_fallback_and_optional_polls_skip_fresh_messages(self) -> None:
         """Verify fast fallback, slow fallback, and optional 6h polls skip messages with fresh MQTT telemetry."""
         import time as _time

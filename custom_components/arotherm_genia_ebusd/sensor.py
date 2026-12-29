@@ -561,14 +561,20 @@ class SaunierGeniaWeeklyScheduleSensor(SaunierGeniaEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
-        """Return active schedule window(s) for today."""
+        """Return active schedule window(s) for today, or 'Off' when hydrated with 0 slots."""
         now_weekday = dt_util.now().weekday()  # 0 = Monday .. 6 = Sunday
         today_name = WEEKDAYS_LIST[now_weekday]
-        today_slots = self._get_day_slots(today_name)
+        _active_count, today_slots, day_entry = (
+            self._schedule_backend.format_weekly_schedule_day(
+                self.coordinator, self._timer_prefix, today_name
+            )
+        )
         if today_slots:
             # Strip temperature suffix from primary state string to keep it concise (e.g. "06:00 - 22:00")
             clean_slots = [s.split(" (")[0] for s in today_slots]
             return " / ".join(clean_slots)
+        if day_entry.get("active_slots") == 0:
+            return "Off"
         return None
 
     @property
