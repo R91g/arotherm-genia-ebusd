@@ -748,3 +748,132 @@ class TestEbusDhwTankBig00(unittest.IsolatedAsyncioTestCase):
             await coord._async_fetch_ebusd_tcp_info()
         self.assertEqual(coord._big00_scan_failures, 0)
         self.assertTrue(coord._big00_was_scanned)
+
+    async def test_scan_a2_waits_for_async_csv_load_without_transient_repair(
+        self,
+    ) -> None:
+        """Post-scan `info` retries wait for `loaded a2.big00.csv` to avoid transient Repairs."""
+        hass = MagicMock()
+        entry = _make_entry(
+            entry_id="tank_async_load", has_dhw_tank=True, enable_tcp=True
+        )
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        info_without_a2 = [
+            "version: ebusd 26.1.26.1",
+            "signal: acquired",
+            "scan: finished",
+            'address 15: slave #2, scanned "MF=Vaillant;ID=70000;SW=0615;HW=6903", loaded "vaillant/15.700.csv"',
+        ]
+        info_a2_loading = [
+            *info_without_a2,
+            'address a2: slave, scanned "MF=Vaillant;ID=BIG00;SW=0008;HW=5603"',
+        ]
+        info_a2_loaded = [
+            *info_without_a2,
+            'address a2: slave, scanned "MF=Vaillant;ID=BIG00;SW=0008;HW=5603", loaded "vaillant/a2.big00.csv"',
+        ]
+
+        # 1. Delayed CSV load: 2 info responses without `loaded`, 3rd has `loaded` -> 0 Repair + hydration scheduled
+        stream_delayed = _FakeTcpStream(
+            {
+                "info": [
+                    info_without_a2,
+                    info_a2_loading,
+                    info_a2_loading,
+                    info_a2_loaded,
+                ],
+                "scan a2": [["a2;Vaillant;BIG00;0008;5603"]],
+                "find StorageTemps": [["big00 StorageTemps = 54.94;53.00"]],
+                "find EnergyLevel": [["big00 EnergyLevel = 55"]],
+                "find SystemOperatingState": [["700 SystemOperatingState = heating"]],
+                "find Z1Status": [["700 Z1Status = auto"]],
+                "find Hc3CircuitType": [["700 Hc3CircuitType = inactive"]],
+                "find HwcEnabled": [["700 HwcEnabled = yes"]],
+                "find -w -f HwcSFMode": [
+                    ["w,700,HwcSFMode,,,15,b524,020101ff0d00,value,,UCH,,, "]
+                ],
+            }
+        )
+        scheduled: list[Any] = []
+        with (
+            patch.object(
+                coord,
+                "_async_open_tcp_connection",
+                new=AsyncMock(return_value=(stream_delayed, stream_delayed)),
+            ),
+            patch.object(coord, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.BIG00_POST_SCAN_INFO_DELAY_SECONDS",
+                0.0,
+            ),
+            patch.object(
+                coord,
+                "_schedule_background_task",
+                side_effect=lambda coro, **_kw: (
+                    scheduled.append(coro) or MagicMock(done=lambda: True)
+                ),
+            ),
+            patch.object(coord, "_async_set_repair_issue") as mock_repair,
+        ):
+            await coord._async_fetch_ebusd_tcp_info()
+            for coro in scheduled:
+                coro.close()
+
+        self.assertEqual(stream_delayed.commands.count("info"), 4)
+        self.assertEqual(len(scheduled), 1)
+        for call in mock_repair.call_args_list:
+            if call.args and call.args[0] == ISSUE_OUTDATED_CONTROLLER_CSV:
+                self.assertFalse(call.kwargs.get("active", True))
+
+        # 2. Genuinely missing a2.big00.csv: stays unloaded across all retries -> Repair raised, no hydration spam
+        coord_missing = SaunierGeniaCoordinator(hass, entry)
+        stream_missing = _FakeTcpStream(
+            {
+                "info": [info_without_a2, info_a2_loading],
+                "scan a2": [["a2;Vaillant;BIG00;0008;5603"]],
+                "find SystemOperatingState": [["700 SystemOperatingState = heating"]],
+                "find Z1Status": [["700 Z1Status = auto"]],
+                "find Hc3CircuitType": [["700 Hc3CircuitType = inactive"]],
+                "find HwcEnabled": [["700 HwcEnabled = yes"]],
+                "find -w -f HwcSFMode": [
+                    ["w,700,HwcSFMode,,,15,b524,020101ff0d00,value,,UCH,,, "]
+                ],
+            }
+        )
+        scheduled_missing: list[Any] = []
+        with (
+            patch.object(
+                coord_missing,
+                "_async_open_tcp_connection",
+                new=AsyncMock(return_value=(stream_missing, stream_missing)),
+            ),
+            patch.object(
+                coord_missing, "_async_fetch_scan_serials_via_tcp", new=AsyncMock()
+            ),
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.BIG00_POST_SCAN_INFO_DELAY_SECONDS",
+                0.0,
+            ),
+            patch.object(
+                coord_missing,
+                "_schedule_background_task",
+                side_effect=lambda coro, **_kw: (
+                    scheduled_missing.append(coro) or MagicMock(done=lambda: True)
+                ),
+            ),
+            patch.object(coord_missing, "_async_set_repair_issue") as mock_rep_missing,
+        ):
+            await coord_missing._async_fetch_ebusd_tcp_info()
+            for coro in scheduled_missing:
+                coro.close()
+
+        self.assertEqual(len(scheduled_missing), 0)
+        self.assertTrue(
+            any(
+                call.args
+                and call.args[0] == ISSUE_OUTDATED_CONTROLLER_CSV
+                and call.kwargs.get("active") is True
+                for call in mock_rep_missing.call_args_list
+            )
+        )

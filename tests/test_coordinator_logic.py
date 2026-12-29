@@ -6936,7 +6936,31 @@ class TestCoordinatorLogic(unittest.TestCase):
             self.assertNotIn((CIRCUIT_HMU, "FlowPressure"), poll_queue)
             self.assertIn((CIRCUIT_HMU, "YieldHc"), poll_queue)
 
-        # 4. SW=0902 (rama1981 real hardware) still skips FlowPressure, but enables CompressorHc
+        # 4a. SW=0901 (TobiaszJ / rmalbrecht real HW=5103 hardware) enables BOTH FlowPressure and CompressorHc
+        coord_legacy._async_on_mqtt_message(
+            MagicMock(
+                topic="ebusd/scan.08",
+                payload='{"MF": "Vaillant", "ID": "HMU00", "SW": "0901", "HW": "5103"}',
+            )
+        )
+        with patch.object(coord_legacy, "_async_run_hydration_queue") as mock_run_901:
+            coord_legacy._async_start_initial_hydration(datetime.now())
+            self.assertIn((CIRCUIT_HMU, "FlowPressure"), mock_run_901.call_args[0][0])
+            self.assertIn((CIRCUIT_HMU, "CompressorHc"), mock_run_901.call_args[0][0])
+
+        with patch.object(
+            coord_legacy, "_async_force_poll_queue", return_value=None
+        ) as mock_poll_901:
+            asyncio.run(coord_legacy._async_run_fallback_poll(datetime.now()))
+            self.assertIn((CIRCUIT_HMU, "FlowPressure"), mock_poll_901.call_args[0][0])
+
+        with patch.object(
+            coord_legacy, "_async_force_poll_queue", return_value=None
+        ) as mock_slow_901:
+            asyncio.run(coord_legacy._async_run_fallback_slow_poll(datetime.now()))
+            self.assertIn((CIRCUIT_HMU, "CompressorHc"), mock_slow_901.call_args[0][0])
+
+        # 4b. SW=0902 (rama1981 real hardware) still skips FlowPressure, but enables CompressorHc
         coord_legacy._async_on_mqtt_message(
             MagicMock(
                 topic="ebusd/scan.08",
@@ -7002,6 +7026,109 @@ class TestCoordinatorLogic(unittest.TestCase):
                 )
             )
         self.assertEqual(requested, [(CIRCUIT_HMU, "YieldHc")])
+
+    def test_ebusd_restart_schedules_missing_entity_rehydration(self) -> None:
+        """eBUSd restart schedules a debounced delayed re-hydration for still-missing entities."""
+        hass = MagicMock()
+        hass.async_create_background_task.side_effect = lambda coro, name=None: (
+            coro.close()
+        )
+        entry = MagicMock()
+        entry.entry_id = "test_ebusd_restart_rehydrate"
+        entry.data = {
+            CONF_MANUFACTURER: MANUFACTURER_VAILLANT,
+            CONF_HAS_MIGO_LINK: True,
+        }
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+        coord._initial_hydration_started = True
+
+        scheduled_callbacks: list[tuple[float, Any, MagicMock]] = []
+
+        def _fake_call_later(_hass: Any, delay: float, cb: Any) -> MagicMock:
+            unsub = MagicMock()
+            if cb == coord._async_on_ebusd_restart_rehydrate:
+                scheduled_callbacks.append((delay, cb, unsub))
+            return unsub
+
+        with patch(
+            "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+            side_effect=_fake_call_later,
+        ):
+            # Retained running/uptime must NOT schedule re-hydration
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/global/running",
+                    payload="false",
+                    retain=True,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/global/running",
+                    payload="true",
+                    retain=True,
+                )
+            )
+            self.assertEqual(len(scheduled_callbacks), 0)
+
+            # Live running false -> true schedules delayed re-hydration
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/global/running",
+                    payload="false",
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/global/running",
+                    payload="true",
+                    retain=False,
+                )
+            )
+            self.assertEqual(len(scheduled_callbacks), 1)
+            delay, _cb, first_unsub = scheduled_callbacks[0]
+            self.assertGreaterEqual(delay, 30.0)
+
+            # Subsequent live uptime drop debounces by cancelling prior timer
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/global/uptime",
+                    payload='{"value": {"value": 5000}}',
+                    retain=False,
+                )
+            )
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/global/uptime",
+                    payload='{"value": {"value": 15}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(len(scheduled_callbacks), 2)
+            first_unsub.assert_called_once()
+
+            # Firing callback re-hydrates still-missing registers
+            _, cb2, _ = scheduled_callbacks[1]
+            with patch.object(coord, "_async_start_initial_hydration") as mock_init:
+                cb2(datetime.now())
+                mock_init.assert_called_once()
+            self.assertIsNone(coord._ebusd_restart_rehydrate_unsub)
+
+            # Pending restart timer is cancelled cleanly on unload
+            coord._async_on_mqtt_message(
+                MagicMock(
+                    topic="ebusd/global/uptime",
+                    payload='{"value": {"value": 5}}',
+                    retain=False,
+                )
+            )
+            self.assertEqual(len(scheduled_callbacks), 3)
+            _, _, unload_unsub = scheduled_callbacks[2]
+            asyncio.run(coord.async_unload())
+            unload_unsub.assert_called_once()
+            self.assertIsNone(coord._ebusd_restart_rehydrate_unsub)
 
     def test_energy_thermal_hc_uses_total_state_class_for_defrost_dips(self) -> None:
         """energy_thermal_hc uses TOTAL so HMU defrost energy dips do not trigger Recorder warnings."""

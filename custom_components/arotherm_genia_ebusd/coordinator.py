@@ -135,6 +135,7 @@ from .const import (
     HMU_COMPRESSOR_MODE_STATS_MIN_SW,
     HMU_DEFERRED_B516_MESSAGES,
     HMU_EXCLUSIVE_MESSAGES,
+    HMU_FLOW_PRESSURE_ALLOWED_SW,
     HMU_FLOW_PRESSURE_MIN_SW,
     HMU_HW5103_HYDRATION_MESSAGES,
     HMU_OUTDOOR_WIRE_MESSAGE_MAP,
@@ -212,6 +213,13 @@ _DEFERRED_RESTORE_END_ISO = datetime.fromtimestamp(0.0, tz=UTC).isoformat()
 _EARLY_CANCEL_LIVE_FRESHNESS_SECONDS = 30.0
 _EARLY_CANCEL_MAX_RETRIES = 6
 _EARLY_CANCEL_RETRY_DELAY_SECONDS = 30.0
+
+# Delay after eBUSd restart before re-hydrating still-missing entities (allows ~28s bus scan)
+EBUSD_RESTART_REHYDRATION_DELAY_SECONDS = 35.0
+
+# Post-`scan a2` info polling to wait for eBUSd to finish loading vaillant/a2.big00.csv (~5-6s)
+BIG00_POST_SCAN_INFO_RETRIES = 5
+BIG00_POST_SCAN_INFO_DELAY_SECONDS = 2.0
 
 _HMU_SW902_COMPRESSOR_MESSAGES: frozenset[str] = frozenset(
     {"CompressorHc", "CompressorHwc", "CompressorCool"}
@@ -474,6 +482,7 @@ class SaunierGeniaCoordinator:
         # Subscriptions and background tasks cleanup callbacks
         self._mqtt_unsubs: list[CALLBACK_TYPE] = []
         self._hydration_timer_unsub: CALLBACK_TYPE | None = None
+        self._ebusd_restart_rehydrate_unsub: CALLBACK_TYPE | None = None
         self._fallback_poll_unsub: CALLBACK_TYPE | None = None
         self._fallback_slow_poll_unsub: CALLBACK_TYPE | None = None
         self._optional_poll_counts: dict[tuple[str, str], int] = {}
@@ -2171,6 +2180,10 @@ class SaunierGeniaCoordinator:
             self._hydration_timer_unsub()
             self._hydration_timer_unsub = None
 
+        if self._ebusd_restart_rehydrate_unsub is not None:
+            self._ebusd_restart_rehydrate_unsub()
+            self._ebusd_restart_rehydrate_unsub = None
+
         if self._fallback_poll_unsub is not None:
             self._fallback_poll_unsub()
             self._fallback_poll_unsub = None
@@ -3514,6 +3527,8 @@ class SaunierGeniaCoordinator:
                         self._async_set_repair_issue(
                             ISSUE_OUTDATED_HMU_CSV, active=False
                         )
+                if not is_retained:
+                    self._async_schedule_ebusd_restart_rehydration()
 
         _s285_clear_status_codes = (
             "compressor_outlet_temp_too_low",
@@ -4819,11 +4834,19 @@ class SaunierGeniaCoordinator:
         return int(sw_str) >= min_sw
 
     def _is_hmu_flow_pressure_supported(self) -> bool:
-        """Return True unless outdoor SW is confirmed below 0903 ([id_sw>=903])."""
-        return self._is_outdoor_sw_at_least(HMU_FLOW_PRESSURE_MIN_SW)
+        """Return True unless outdoor SW is confirmed unsupported ([id_sw=901;>=903])."""
+        if self._detected_outdoor_sw is None:
+            return True
+        sw_str = self._detected_outdoor_sw.strip()
+        if not sw_str.isdigit():
+            return True
+        sw_num = int(sw_str)
+        return (
+            sw_num >= HMU_FLOW_PRESSURE_MIN_SW or sw_num in HMU_FLOW_PRESSURE_ALLOWED_SW
+        )
 
     def _is_hmu_compressor_mode_stats_supported(self) -> bool:
-        """Return True unless outdoor SW is confirmed below 0902 ([id_sw>=902])."""
+        """Return True unless outdoor SW is confirmed below 0901 ([id_sw>=901])."""
         return self._is_outdoor_sw_at_least(HMU_COMPRESSOR_MODE_STATS_MIN_SW)
 
     def _is_hmu_message_supported_for_sw(self, message: str) -> bool:
@@ -5167,7 +5190,47 @@ class SaunierGeniaCoordinator:
             )
 
     @callback
-    def _async_start_initial_hydration(self, _now: datetime) -> None:
+    def _async_schedule_ebusd_restart_rehydration(self) -> None:
+        """Schedule a single delayed re-hydration for still-missing registers after eBUSd restarts."""
+        if self._unloaded or self.hass is None:
+            return
+        if not (
+            self._initial_hydration_started or self._hydration_timer_unsub is not None
+        ):
+            return
+        # If initial hydration hasn't fired yet, defer it until after eBUSd finishes scanning
+        if self._hydration_timer_unsub is not None:
+            self._hydration_timer_unsub()
+            self._hydration_timer_unsub = None
+        if self._ebusd_restart_rehydrate_unsub is not None:
+            self._ebusd_restart_rehydrate_unsub()
+            self._ebusd_restart_rehydrate_unsub = None
+        _LOGGER.debug(
+            "eBUSd restart detected; scheduling missing-entity re-hydration in %.1fs",
+            EBUSD_RESTART_REHYDRATION_DELAY_SECONDS,
+        )
+        self._ebusd_restart_rehydrate_unsub = async_call_later(
+            self.hass,
+            EBUSD_RESTART_REHYDRATION_DELAY_SECONDS,
+            self._async_on_ebusd_restart_rehydrate,
+        )
+
+    @callback
+    def _async_on_ebusd_restart_rehydrate(self, now: datetime) -> None:
+        """Re-hydrate only still-missing entities after eBUSd finishes post-restart scan."""
+        self._ebusd_restart_rehydrate_unsub = None
+        if self._unloaded:
+            return
+        if self._hydration_task is not None and not self._hydration_task.done():
+            return
+        self._async_start_initial_hydration(
+            now, include_big00=not self.is_ebusd_tcp_enabled
+        )
+
+    @callback
+    def _async_start_initial_hydration(
+        self, _now: datetime, *, include_big00: bool = True
+    ) -> None:
         """Start background task to hydrate missing messages after retained wait."""
         self._hydration_timer_unsub = None
         self._initial_hydration_started = True
@@ -5252,7 +5315,7 @@ class SaunierGeniaCoordinator:
                 if not self.has_message(vr71_circuit, vr71_msg):
                     missing.append((vr71_circuit, vr71_msg))
 
-        if self.has_ebus_dhw_tank:
+        if self.has_ebus_dhw_tank and include_big00:
             for big00_circuit, big00_msg in BIG00_HYDRATION_MESSAGES:
                 if not self.has_message(big00_circuit, big00_msg):
                     missing.append((big00_circuit, big00_msg))
@@ -6563,6 +6626,7 @@ class SaunierGeniaCoordinator:
             # Targeted `scan a2` for optional eBUS DHW cylinder (BIG00) which does not answer
             # eBUSd's normal broadcast startup scan after a daemon restart or reload.
             big00_just_scanned = False
+            big00_csv_loaded = False
             if self.has_ebus_dhw_tank:
 
                 def _is_big00_info_entry(dev: dict[str, str]) -> bool:
@@ -6609,19 +6673,36 @@ class SaunierGeniaCoordinator:
                                 "Targeted eBUSd `scan a2` discovered eBUS DHW cylinder: %s",
                                 scan_resp[0],
                             )
-                            writer.write(b"info\n")
-                            await writer.drain()
-                            refreshed_lines = await self._async_read_tcp_block(
-                                reader, timeout=3.0
-                            )
-                            if refreshed_lines:
+                            # eBUSd loads vaillant/a2.big00.csv asynchronously (~5-6s after
+                            # `scan a2`). Wait briefly for `loaded` in `info` before verifying
+                            # CSVs or requesting BIG00 registers to avoid a transient Repair.
+                            refreshed_any = False
+                            discovered_a2 = False
+                            for attempt in range(BIG00_POST_SCAN_INFO_RETRIES):
+                                if attempt > 0:
+                                    await asyncio.sleep(
+                                        BIG00_POST_SCAN_INFO_DELAY_SECONDS
+                                    )
+                                writer.write(b"info\n")
+                                await writer.drain()
+                                refreshed_lines = await self._async_read_tcp_block(
+                                    reader, timeout=3.0
+                                )
+                                if not refreshed_lines:
+                                    break
+                                refreshed_any = True
                                 lines = refreshed_lines
                                 self._last_ebusd_tcp_info_lines = list(lines)
                                 scan_finished, total_scanned = _parse_info_lines(lines)
-                                discovered_a2 = any(
-                                    _is_big00_info_entry(d)
-                                    for d in (*loaded_csv_devices, *missing_csv_devices)
+                                big00_csv_loaded = any(
+                                    _is_big00_info_entry(d) for d in loaded_csv_devices
                                 )
+                                discovered_a2 = big00_csv_loaded or any(
+                                    _is_big00_info_entry(d) for d in missing_csv_devices
+                                )
+                                if big00_csv_loaded or not discovered_a2:
+                                    break
+                            if refreshed_any:
                                 if discovered_a2:
                                     self._big00_was_scanned = True
                                     self._big00_scan_failures = 0
@@ -6680,6 +6761,7 @@ class SaunierGeniaCoordinator:
 
             if (
                 big00_just_scanned
+                and big00_csv_loaded
                 and self.hass
                 and not self._unloaded
                 and (self._hydration_task is None or self._hydration_task.done())

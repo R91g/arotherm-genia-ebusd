@@ -1248,12 +1248,14 @@ HMUX0_ONLY_SENSOR_UNIQUE_ID_SUFFIXES: frozenset[str] = frozenset(
     }
 )
 
-# Minimum HMU firmware SW version required by [id_sw>=903] for FlowPressure in 08.hmu*.csv
-# Confirmed on real hardware: SW=0902 returns ERR: invalid position on b51a/05ff323d, SW=0904+ works.
+# HMU firmware SW gating matching [id_sw=901;>=903] for FlowPressure in 08.hmu*.csv
+# Confirmed on real hardware: SW=0901 and SW=0904+ return valid 10-byte replies on b51a/05ff323d,
+# while SW=0902 returns 2-byte ff01 (ERR: invalid position) and SW=0607 is unsupported.
 HMU_FLOW_PRESSURE_MIN_SW = 903
+HMU_FLOW_PRESSURE_ALLOWED_SW: frozenset[int] = frozenset({901})
 
-# Minimum HMU firmware SW version required by [id_sw>=902] for CompressorHc/Hwc/Cool in 08.hmu*.csv
-HMU_COMPRESSOR_MODE_STATS_MIN_SW = 902
+# Minimum HMU firmware SW version required by [id_sw>=901] for CompressorHc/Hwc/Cool in 08.hmu*.csv
+HMU_COMPRESSOR_MODE_STATS_MIN_SW = 901
 
 # Additional eBUSd messages for Vaillant HMU00 (HW=5103) outdoor units
 HMU_HW5103_HYDRATION_MESSAGES: list[tuple[str, str]] = [

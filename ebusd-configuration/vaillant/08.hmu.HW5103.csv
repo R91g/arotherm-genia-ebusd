@@ -75,7 +75,7 @@ r;u,,,CurrentCompressorUtil,current compressor utilization,,,b51a,05ff3225,ign,,
 r;u,,,SupplyTempWeighted,weighted supply temperature,,,b51a,05ff321f,ign,,IGN:3,,,,value,,D2C,,°C,temperature
 r9;u,,,EnergyIntegral,current energy integral,,,b51a,05ff3221,ign,,IGN:3,,,,value,,SIN,,°min,
 r;u,,,CompressorBlocktime,compressor block time,,,b51a,05ff321e,ign,,IGN:3,,,,value,,UIN,,min,
-[id_sw>=903]r9;u,,,FlowPressure,water circuit pressure,,,b51a,05ff323d,ign,,IGN:3,,,,value,,D2C,4,bar,
+[id_sw=901;>=903]r9;u,,,FlowPressure,water circuit pressure,,,b51a,05ff323d,ign,,IGN:3,,,,value,,D2C,4,bar,
 
 # Compressor runtime, statistics and silent mode (b51a)
 r9;u,,,CompressorSilentOperationLevel,compressor silent operation level,,,b51a,05ff3428,ign,,IGN:3,,,,value,,UIN,,%,"compressor silent operation level",ign_2,,IGN:5,,,
@@ -148,9 +148,9 @@ r;u,,,RunDataEmergencyList,"emergency list (Vaillant: EmergencyList; 0xffff = em
 r;u,,,RunDataFaultList,"fault list (Vaillant: FaultList; 0xffff = empty)",,,b509,540200560d,ign,,IGN:4,,,,code1,,UIN,,,,code2,,UIN,,,,code3,,UIN,,,,code4,,UIN,,,,code5,,UIN,,,
 u,,,RegisterAvailability,supported B51A diagnostic register availability mask,71,,b51a,04,sequence,m,UCH,,,,group,m,UCH,,,,echo,s,UCH,,,,mask,s,HEX:13,,,
 
-[id_sw>=902]r;u,,,CompressorHc,heating compressor runtime and cycles,,,b511,1801,ign,,IGN:1,,,,runtime,,ULG,,min,minutes,cycles,,ULG,,,start count
-[id_sw>=902]r;u,,,CompressorHwc,hot water compressor runtime and cycles,,,b511,1802,ign,,IGN:1,,,,runtime,,ULG,,min,minutes,cycles,,ULG,,,start count
-[id_sw>=902]r;u,,,CompressorCool,cooling compressor runtime and cycles,,,b511,1803,ign,,IGN:1,,,,runtime,,ULG,,min,minutes,cycles,,ULG,,,start count
+[id_sw>=901]r;u,,,CompressorHc,heating compressor runtime and cycles,,,b511,1801,ign,,IGN:1,,,,runtime,,ULG,,min,minutes,cycles,,ULG,,,start count
+[id_sw>=901]r;u,,,CompressorHwc,hot water compressor runtime and cycles,,,b511,1802,ign,,IGN:1,,,,runtime,,ULG,,min,minutes,cycles,,ULG,,,start count
+[id_sw>=901]r;u,,,CompressorCool,cooling compressor runtime and cycles,,,b511,1803,ign,,IGN:1,,,,runtime,,ULG,,min,minutes,cycles,,ULG,,,start count
 
 # ==============================================================================
 # 4. STATUS & ERROR REGISTERS
