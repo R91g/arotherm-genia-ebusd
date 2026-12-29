@@ -510,6 +510,95 @@ class TestEbusDhwTankBig00(unittest.IsolatedAsyncioTestCase):
         ent_reg.async_remove.assert_called_once_with("sensor.unistor_top")
         dev_reg.async_remove_device.assert_called_once_with("dev_big00")
 
+    def test_cleanup_removes_wireless_entities_reparents_broadcast_and_removes_device(
+        self,
+    ) -> None:
+        """Disabling has_wireless_room_unit removes 04_* entities and device while keeping broadcast entities on controller (#40)."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            DEVICE_CLIMATE_CONTROLLER,
+            DEVICE_WIRELESS_THERMOSTAT,
+        )
+
+        hass = MagicMock()
+        entry = _make_entry(entry_id="wireless_clean", has_dhw_tank=False)
+        entry.data["has_wireless_room_unit"] = False
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        dial_ent = MagicMock(
+            entity_id="sensor.wireless_dial",
+            unique_id=f"{entry.entry_id}_04_roomtempdial_temp",
+            device_id="dev_wireless",
+        )
+        target_ent = MagicMock(
+            entity_id="sensor.wireless_target",
+            unique_id=f"{entry.entry_id}_04_roomtargettemp_temp",
+            device_id="dev_wireless",
+        )
+        bc_temp_ent = MagicMock(
+            entity_id="sensor.broadcast_outside_temp",
+            unique_id=f"{entry.entry_id}_broadcast_outsidetemp_temp",
+            device_id="dev_wireless",
+        )
+        bc_dt_ent = MagicMock(
+            entity_id="sensor.broadcast_datetime",
+            unique_id=f"{entry.entry_id}_broadcast_vdatetime_date;time",
+            device_id="dev_wireless",
+        )
+        reg_entries = [dial_ent, target_ent, bc_temp_ent, bc_dt_ent]
+
+        ent_reg = MagicMock()
+
+        def _fake_remove(eid: str) -> None:
+            reg_entries[:] = [e for e in reg_entries if e.entity_id != eid]
+
+        ent_reg.async_remove = MagicMock(side_effect=_fake_remove)
+
+        dev_reg = MagicMock()
+        wireless_dev = MagicMock(
+            id="dev_wireless", name="Communication Gateway (VR 921)"
+        )
+        ctrl_dev = MagicMock(id="dev_ctrl", name="sensoCOMFORT VRC 720")
+        dev_reg.async_get_device_by_identifier = MagicMock(
+            side_effect=lambda ident, _eid: (
+                wireless_dev
+                if ident == (DOMAIN, f"{entry.entry_id}_{DEVICE_WIRELESS_THERMOSTAT}")
+                else (
+                    ctrl_dev
+                    if ident
+                    == (DOMAIN, f"{entry.entry_id}_{DEVICE_CLIMATE_CONTROLLER}")
+                    else None
+                )
+            )
+        )
+
+        with (
+            patch.object(er_mod, "async_get", return_value=ent_reg),
+            patch.object(
+                er_mod,
+                "async_entries_for_config_entry",
+                side_effect=lambda *_: list(reg_entries),
+            ),
+            patch.object(dr_mod, "async_get", return_value=dev_reg),
+        ):
+            _async_cleanup_unconfigured_hardware_registry(hass, entry, coord)
+
+        removed_eids = [c.args[0] for c in ent_reg.async_remove.call_args_list]
+        self.assertEqual(
+            removed_eids, ["sensor.wireless_dial", "sensor.wireless_target"]
+        )
+        reparented = [
+            (c.args[0], c.kwargs.get("device_id"))
+            for c in ent_reg.async_update_entity.call_args_list
+        ]
+        self.assertEqual(
+            reparented,
+            [
+                ("sensor.broadcast_outside_temp", "dev_ctrl"),
+                ("sensor.broadcast_datetime", "dev_ctrl"),
+            ],
+        )
+        dev_reg.async_remove_device.assert_called_once_with("dev_wireless")
+
     def test_big00_sensor_descriptions_have_no_brand_in_keys(self) -> None:
         """Verify new BIG00 descriptions follow brand-agnostic key/translation_key rules."""
         big00_descs = [d for d in SENSOR_DESCRIPTIONS if d.circuit == CIRCUIT_BIG00]

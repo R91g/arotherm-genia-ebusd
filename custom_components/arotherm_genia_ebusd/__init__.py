@@ -49,9 +49,11 @@ from .const import (
     DEFAULT_HOLIDAY_TEMP,
     DEFAULT_MAX_TIMER_SLOTS,
     DEPRECATED_UNIQUE_ID_SUFFIXES,
+    DEVICE_CLIMATE_CONTROLLER,
     DEVICE_DHW_TANK,
     DEVICE_MIXER_MODULE,
     DEVICE_OUTDOOR_UNIT,
+    DEVICE_WIRELESS_THERMOSTAT,
     DOMAIN,
     MAX_SLOTS_BY_TIMER_PREFIX,
     OUTDOOR_MODEL_SPECS,
@@ -651,6 +653,8 @@ def _async_cleanup_unconfigured_hardware_registry(
         removed_prefixes.extend(("vr_71_", "binary_vr_71_"))
     if not getattr(coordinator, "has_ebus_dhw_tank", False):
         removed_prefixes.append("big00_")
+    if not getattr(coordinator, "has_wireless_room_unit", False):
+        removed_prefixes.append("04_")
 
     prefix_tuple = tuple(removed_prefixes)
     entry_prefix = f"{entry.entry_id}_".lower()
@@ -742,6 +746,45 @@ def _async_cleanup_unconfigured_hardware_registry(
                 tank_update["name"] = tank_name
             if tank_update:
                 dev_reg.async_update_device(dhw_tank_device.id, **tank_update)
+
+    wireless_identifier = (DOMAIN, f"{entry.entry_id}_{DEVICE_WIRELESS_THERMOSTAT}")
+    if hasattr(dev_reg, "async_get_device_by_identifier"):
+        wireless_device = dev_reg.async_get_device_by_identifier(
+            wireless_identifier, entry.entry_id
+        )
+    else:
+        wireless_device = dev_reg.async_get_device(identifiers={wireless_identifier})
+    if wireless_device is not None and not getattr(
+        coordinator, "has_wireless_room_unit", False
+    ):
+        ctrl_identifier = (DOMAIN, f"{entry.entry_id}_{DEVICE_CLIMATE_CONTROLLER}")
+        if hasattr(dev_reg, "async_get_device_by_identifier"):
+            ctrl_device = dev_reg.async_get_device_by_identifier(
+                ctrl_identifier, entry.entry_id
+            )
+        else:
+            ctrl_device = dev_reg.async_get_device(identifiers={ctrl_identifier})
+        target_device_id = ctrl_device.id if ctrl_device is not None else None
+        # Re-parent shared broadcast entities (Outsidetemp, Vdatetime) onto the climate
+        # controller BEFORE removing the wireless device so Home Assistant's cascade
+        # device deletion preserves their entity_ids and recorder history intact.
+        for reg_entry in list(
+            er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+        ):
+            if getattr(reg_entry, "device_id", None) == wireless_device.id:
+                _LOGGER.info(
+                    "Re-parenting broadcast entity %s from unconfigured wireless device to climate controller",
+                    reg_entry.entity_id,
+                )
+                ent_reg.async_update_entity(
+                    reg_entry.entity_id, device_id=target_device_id
+                )
+        _LOGGER.info(
+            "Removing unconfigured wireless room unit device %s (device_id=%s)",
+            wireless_device.name,
+            wireless_device.id,
+        )
+        dev_reg.async_remove_device(wireless_device.id)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

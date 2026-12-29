@@ -798,6 +798,48 @@ def _get_controller_error(coord: SaunierGeniaCoordinator) -> str | None:
     return None
 
 
+def _is_hydraulic_cooling_active(coord: SaunierGeniaCoordinator) -> bool:
+    """Return True only when active cooling is running (never on CoolingReleaseStatus alone).
+
+    CoolingReleaseStatus is the hardware cooling-season authorization flag, which can
+    stay 'on' year-round even during winter heating while Z1OpModeCooling is 'off'.
+    """
+    sys_state = coord.get_str(CIRCUIT_BASS3, "SystemOperatingState", "value")
+    if isinstance(sys_state, str):
+        s_low = sys_state.strip().lower()
+        if s_low == "cooling":
+            return True
+        if s_low == "heating":
+            return False
+
+    bc_cool = coord.get_str(CIRCUIT_BROADCAST, "CoolingStatus", "status")
+    if isinstance(bc_cool, str) and bc_cool.strip().lower() in ("on", "1", "true"):
+        return True
+
+    for out_circuit in (CIRCUIT_HMUX0, CIRCUIT_HMU):
+        pwr_status = coord.get_str(out_circuit, "PowerStatus", "status")
+        if isinstance(pwr_status, str):
+            p_low = pwr_status.strip().lower()
+            if p_low == "cooling":
+                return True
+            if p_low == "heating":
+                return False
+        hmu_code = coord.get_str(out_circuit, "HMUStatusCode", "status")
+        if isinstance(hmu_code, str):
+            h_low = hmu_code.strip().lower()
+            if h_low.startswith("cool_"):
+                return True
+            if h_low.startswith("heat_"):
+                return False
+
+    is_cooling_fn = getattr(coord, "is_cooling_active", None)
+    if callable(is_cooling_fn):
+        res = is_cooling_fn(1)
+        if isinstance(res, bool):
+            return res
+    return False
+
+
 def _get_vwzio_secondary_status(coord: SaunierGeniaCoordinator) -> str | None:
     """Return secondary circuit pump / heating state from vwzio in human-readable enum."""
     # 1. Explicit active special states from Status01.pumpstate (venting/overrun)
@@ -825,10 +867,7 @@ def _get_vwzio_secondary_status(coord: SaunierGeniaCoordinator) -> str | None:
         if valve_mode == 2:
             return "dhw"
         if pump_mode is not None and (pump_mode & 0x01) != 0:
-            cooling_rel = coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value")
-            if cooling_rel and cooling_rel.lower().strip() == "on":
-                return "cooling"
-            return "heating"
+            return "cooling" if _is_hydraulic_cooling_active(coord) else "heating"
         return "standby"
 
     # 3. Fallback: Status01 pumpstate (legacy / VWZ00)
@@ -838,10 +877,7 @@ def _get_vwzio_secondary_status(coord: SaunierGeniaCoordinator) -> str | None:
         if p_lower in ("hwc", "4"):
             return "dhw"
         if p_lower in ("on", "1"):
-            cooling_rel = coord.get_str(CIRCUIT_BASS3, "CoolingReleaseStatus", "value")
-            if cooling_rel and cooling_rel.lower().strip() == "on":
-                return "cooling"
-            return "heating"
+            return "cooling" if _is_hydraulic_cooling_active(coord) else "heating"
 
     # 4. Fallback: inspect byte 0 of legacy SecondaryCircuitStatus (HEX:7)
     val = coord.get_str(CIRCUIT_VWZIO, "SecondaryCircuitStatus", "status")
@@ -851,12 +887,9 @@ def _get_vwzio_secondary_status(coord: SaunierGeniaCoordinator) -> str | None:
             try:
                 b0 = int(parts[0], 16)
                 if b0 >= 0x20:
-                    cooling_rel = coord.get_str(
-                        CIRCUIT_BASS3, "CoolingReleaseStatus", "value"
+                    return (
+                        "cooling" if _is_hydraulic_cooling_active(coord) else "heating"
                     )
-                    if cooling_rel and cooling_rel.lower().strip() == "on":
-                        return "cooling"
-                    return "heating"
                 return "standby"
             except ValueError:
                 pass

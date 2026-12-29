@@ -1520,17 +1520,28 @@ class TestSensorRegistry(unittest.TestCase):
         self.assertFalse(attrs["dhw_circulation_pump_active"])
         self.assertEqual(attrs["valve_position"], "heating")
 
-        # 4. Both pumps active + cooling release (pump_mode=3, valve_mode=1)
+        # 4a. Regression #40: CoolingReleaseStatus='on' in winter with heating active
+        #     must stay 'heating' (never falsely report 'cooling').
         coord._state[(CIRCUIT_BASS3, "CoolingReleaseStatus")] = {"value": "on"}
+        coord._state[(CIRCUIT_BASS3, "Z1OpModeCooling")] = {"value": "off"}
+        coord._state[(CIRCUIT_BASS3, "SystemOperatingState")] = {"value": "heating"}
         coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {
             "pump_mode": 3,
             "valve_mode": 1,
         }
-        self.assertEqual(status_ent.native_value, "cooling")
+        self.assertEqual(status_ent.native_value, "heating")
         self.assertTrue(pump_bin.is_on)
         self.assertTrue(
             (status_ent.extra_state_attributes or {})["dhw_circulation_pump_active"]
         )
+
+        # 4b. Active summer cooling (SystemOperatingState='cooling' or broadcast CoolingStatus='on')
+        coord._state[(CIRCUIT_BASS3, "SystemOperatingState")] = {"value": "cooling"}
+        self.assertEqual(status_ent.native_value, "cooling")
+        coord._state.pop((CIRCUIT_BASS3, "SystemOperatingState"), None)
+        coord._state[("broadcast", "CoolingStatus")] = {"status": "on"}
+        self.assertEqual(status_ent.native_value, "cooling")
+        coord._state.pop(("broadcast", "CoolingStatus"), None)
 
         # 5. DHW 3-way diverter valve active (pump_mode=2, valve_mode=2)
         coord._state[(CIRCUIT_BASS3, "CoolingReleaseStatus")] = {"value": "off"}

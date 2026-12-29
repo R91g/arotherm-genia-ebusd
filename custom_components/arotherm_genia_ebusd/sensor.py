@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CALC_CIRCUIT,
     CIRCUIT_BASS3,
+    CIRCUIT_BROADCAST,
     CIRCUIT_GLOBAL,
     CIRCUIT_HMU,
     CIRCUIT_HMUX0,
@@ -214,7 +215,13 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                         (CIRCUIT_BASS3, f"Hc{z}PumpStatus")
                         for z in range(1, hc_count + 1)
                     ),
+                    (CIRCUIT_BASS3, "SystemOperatingState"),
                     (CIRCUIT_BASS3, "CoolingReleaseStatus"),
+                    (CIRCUIT_BROADCAST, "CoolingStatus"),
+                    (CIRCUIT_HMUX0, "PowerStatus"),
+                    (CIRCUIT_HMU, "PowerStatus"),
+                    (CIRCUIT_HMUX0, "HMUStatusCode"),
+                    (CIRCUIT_HMU, "HMUStatusCode"),
                 ]
             )
         elif description.key == "vwzio_secondary_circuit_hwc":
