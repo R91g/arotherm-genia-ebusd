@@ -938,6 +938,7 @@ OPTIONAL_OUTDOOR_SLOW_MESSAGES: frozenset[str] = frozenset(
 # Disabled-by-default live hydraulic module registers polled on demand ONLY when enabled & stale.
 OPTIONAL_VWZIO_LIVE_MESSAGES: frozenset[str] = frozenset(
     {
+        "RunDataHeaterFlowTemp",
         "RunDataBackupHeaterPower",
     }
 )
@@ -1003,6 +1004,20 @@ PASSIVE_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
     **SOLAR_AUTO_ENABLE_UID_SUFFIXES,
     **STORAGE_AUTO_ENABLE_UID_SUFFIXES,
 }
+
+# Mapping from lowercased hydraulic (VWZIO/VWZ) backup-heater message name ->
+# entity unique_id suffix for one-shot auto-enable when live hardware telemetry
+# confirms a physical immersion heater / flow probe (units without a backup
+# heater such as HPIM 7 / VWZ AI report -inf/null on RunDataHeaterFlowTemp and
+# <= 5 W board standby draw on RunDataBackupHeaterPower).
+HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES: dict[str, str] = {
+    "rundataheaterflowtemp": "vwzio_rundataheaterflowtemp_value",
+    "rundatabackupheaterpower": "vwzio_rundatabackupheaterpower_value",
+}
+
+# Minimum live RunDataBackupHeaterPower reading (W) required to auto-enable
+# backup_heater_power (filters 0 W idle and HW=0504 5 W hydraulic board standby).
+BACKUP_HEATER_AUTO_ENABLE_MIN_POWER_W: float = 100.0
 
 FALLBACK_FAST_BASS3_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_BASS3, "Z1SFMode"),
@@ -1098,7 +1113,6 @@ FALLBACK_SLOW_VWZIO_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_VWZIO, "Currenterror"),
     (CIRCUIT_VWZIO, "RunStatsAuxHeaterSwitches"),
     (CIRCUIT_VWZIO, "RunStatsHwcValveSwitches"),
-    (CIRCUIT_VWZIO, "RunDataHeaterFlowTemp"),
     (CIRCUIT_VWZIO, "RunStatsHeaterEnergy"),
     (CIRCUIT_VWZIO, "RunStatsHeaterHc"),
     (CIRCUIT_VWZIO, "RunStatsHeaterHwc"),

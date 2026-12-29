@@ -41,7 +41,7 @@ u,,,RunDataReturnTempSensor,return temperature sensor (Vaillant: ReturnTemperatu
 r;u,,,RunStatsHeaterEnergy,electrical energy consumption of the immersion heater,,,b509,5402000c0b,ign,,IGN:4,,,,value,,ULG,,kWh,"electrical energy consumption of the immersion heater"
 r;u,,,RunDataHeaterFlowTemp,immersion heater flow temperature,,,b509,5402004c09,ign,,IGN:4,,,,value,,EXP,,°C,"immersion heater flow temperature"
 # Passive-only (u) diagnostic telemetry & hydraulic status (Section 4)
-u,,,RunDataBackupHeaterPower,electrical power of internal backup heater / hydraulic module (Vaillant: EBH_CurrentPower),,,b509,540200bf0d,ign,,IGN:4,,,,value,,EXP,,W,
+r;u,,,RunDataBackupHeaterPower,electrical power of internal backup heater / hydraulic module (Vaillant: EBH_CurrentPower),,,b509,540200bf0d,ign,,IGN:4,,,,value,,EXP,,W,
 u,,,RunDataCurOpMode,current operation mode of indoor unit (Vaillant: ASW2_CurOpMode),,,b509,540200ad0d,ign,,IGN:4,,,,status,,UCH,,,
 u,,,RunDataReqOpMode,requested operation mode of indoor unit (Vaillant: ASW2_ReqOpMode),,,b509,540200ac0d,ign,,IGN:4,,,,status,,UCH,,,
 u,,,RunDataBackupHeaterMaxPower,maximum power of internal backup heater (Vaillant: MaxPowerInternalElectricalBackupHeater),,,b509,540200640b,ign,,IGN:4,,,,value,,UIN,10,kW,

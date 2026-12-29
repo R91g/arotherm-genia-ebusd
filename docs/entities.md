@@ -186,10 +186,11 @@ Created **only** when **Heating Circuits** is set to `2` or `3` in setup/reconfi
 | SG Ready / EVU Status | `sensor` | `vwzio/SecondaryCircuitStatus` | Enabled | Grid contact state (`normal`, `pv_boost`, `evu_lock`, `evu_lock_pv_boost`); omitted/neutral on Split `VWZ00`. |
 | Active Error Diagnostics | `sensor` | `vwzio/Currenterror` | Enabled | Hydraulic board fault code(s), or `OK`. |
 | Instantaneous Electric Power Consumption | `sensor` | `vwzio/PowerStatus` | Enabled | Hydraulic board + backup heater live electrical draw (W). |
-| Hydraulic Auxiliary Heater Electric Energy & Flow Temp | `sensor` | `vwzio/RunStatsHeaterEnergy`, `RunDataHeaterFlowTemp` | Enabled | Immersion heater kWh counter and outlet flow temperature (`°C`). |
+| Hydraulic Auxiliary Heater Electric Energy | `sensor` | `vwzio/RunStatsHeaterEnergy` | Enabled | Immersion heater accumulated electric energy counter (`kWh`). |
+| Hydraulic Auxiliary Heater Flow Temp | `sensor` | `vwzio/RunDataHeaterFlowTemp` | Disabled *(auto-enabled on live probe)* | Immersion heater outlet flow temperature (`°C`); automatically enabled once a physical probe reports a finite reading (stays disabled on modules without a backup heater such as `HPIM 7` / `VWZ AI`). |
 | Hydraulic Module Heating / DHW Electrical Energy | `sensor` | `vwzio/PrEnergyElectricHc`, `PrEnergyElectricHwc` | Enabled (Diag) | Hydraulic module electrical Wh counters (summed into system totals). |
 | Hydraulic Auxiliary Heater Hours & Starts (Heating / DHW) | `sensor` | `vwzio/RunStatsHeaterHc`, `RunStatsHeaterHwc` | Enabled (Diag) | 4 diagnostic counters for immersion heater runtime and cycles. |
-| Backup Heater Power | `sensor` | `vwzio/RunDataBackupHeaterPower` | Disabled (Diag) | Live immersion heater power stage (`W`). |
+| Backup Heater Power | `sensor` | `vwzio/RunDataBackupHeaterPower` | Disabled (Diag, auto-enabled `>= 100 W`) | Live immersion heater power stage (`W`); auto-enabled once real heating power (`>= 100 W`) is observed (ignores `0 W` idle and `5 W` `HW=0504` board standby). |
 | Hydraulic Module Heating / DHW Thermal Energy | `sensor` | `vwzio/PrEnergyThermalHc`, `PrEnergyThermalHwc` | Disabled (Diag) | Internal thermal Wh counters from the hydraulic board. |
 | LPC Power Limit & Nominal Max Power (§14a EnWG) | `sensor` | Aggregated `vwzio` + `hmux0/hmu` `LpcPowerLimit`, `LpcNominalPowerRange` | Disabled (Diag) | 2 aggregated §14a EnWG dimming limit & nominal ceiling sensors (`W`, filtering `655350 W` inactive sentinel). |
 

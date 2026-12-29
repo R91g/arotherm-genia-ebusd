@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Auto-Enable Hydraulic Backup-Heater Sensors (`RunDataHeaterFlowTemp` & `RunDataBackupHeaterPower`):** `vwzio_heater_flow_temp` now defaults to disabled (`entity_registry_enabled_default=False`) and moves from hourly `FALLBACK_SLOW_VWZIO_MESSAGES` to on-demand `OPTIONAL_VWZIO_LIVE_MESSAGES` (retaining its single startup hydration check) so hydraulic modules without a physical immersion heater probe (`HPIM 7`, `VWZ AI`) stay clean instead of showing permanent `unknown`, while `VWZ MEH` / `uniTOWER` units with a real probe auto-enable automatically (one-shot, respecting manual user disables). `backup_heater_power` now also supports one-shot auto-enable when live power `>= 100 W` is observed (filtering `0 W` idle and `HW=0504` `5 W` hydraulic board standby draw).
+
+### Fixed
+- **`76.vwzio.HW0504.csv` `RunDataBackupHeaterPower` Active Read (`u → r;u`):** Upgraded `RunDataBackupHeaterPower` (`b509 540200bf0d`) in `vaillant/76.vwzio.HW0504.csv` from passive-only `u` to `r;u` (matching `76.vwzio.csv` and `76.vwz.csv`, verified live on `HPIM 7` `HW=0504`), preventing `ERR: element not found` and false `outdated_vwzio_csv` Repairs when `backup_heater_power` is enabled on `HW=0504` boards.
+
+---
+
 ## [1.6.0-rc.1] - 2026-12-29
 
 > [!IMPORTANT]

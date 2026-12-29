@@ -186,10 +186,11 @@ Solo se crean cuando configuras **2 o 3 circuitos de calefacción** (`heating_ci
 | Estado SG Ready / EVU | `sensor` | `vwzio/SecondaryCircuitStatus` | Activa | Contactos de red eléctrica (`normal`, `pv_boost`, `evu_lock`, `evu_lock_pv_boost`); neutro en Split `VWZ00`. |
 | Diagnóstico de errores activos | `sensor` | `vwzio/Currenterror` | Activa | Código(s) de error de la placa hidráulica, o `OK`. |
 | Potencia eléctrica instantánea | `sensor` | `vwzio/PowerStatus` | Activa | Consumo instantáneo de la electrónica interior y resistencia de apoyo (W). |
-| Consumo eléctrico y Temp. impulsión de resistencia de apoyo | `sensor` | `vwzio/RunStatsHeaterEnergy`, `RunDataHeaterFlowTemp` | Activa | Energía acumulada (kWh) y temperatura de salida de la resistencia (`°C`). |
+| Consumo eléctrico acumulado de resistencia de apoyo | `sensor` | `vwzio/RunStatsHeaterEnergy` | Activa | Energía eléctrica acumulada por la resistencia de apoyo (`kWh`). |
+| Temperatura de impulsión de la resistencia de apoyo | `sensor` | `vwzio/RunDataHeaterFlowTemp` | Deshabilitada *(autoactivada si hay sonda)* | Temperatura de salida de la resistencia (`°C`); se habilita automáticamente si la sonda física devuelve una lectura finita (queda deshabilitada en módulos sin resistencia como `HPIM 7` / `VWZ AI`). |
 | Consumo eléctrico calefacción / ACS (Módulo hidráulico) | `sensor` | `vwzio/PrEnergyElectricHc`, `PrEnergyElectricHwc` | Activa (Diag) | Contadores Wh del módulo hidráulico (sumados en los totales del sistema). |
 | Horas y conmutaciones de resistencia de apoyo (Calefacción / ACS) | `sensor` | `vwzio/RunStatsHeaterHc`, `RunStatsHeaterHwc` | Activa (Diag) | 4 contadores diagnósticos de horas y ciclos de la resistencia eléctrica. |
-| Potencia resistencia de apoyo | `sensor` | `vwzio/RunDataBackupHeaterPower` | Deshabilitada (Diag) | Escalón de potencia eléctrica en vivo de la resistencia (`W`). |
+| Potencia resistencia de apoyo | `sensor` | `vwzio/RunDataBackupHeaterPower` | Deshabilitada (Diag, autoactivada `>= 100 W`) | Escalón de potencia eléctrica en vivo de la resistencia (`W`); se autohabilita si se detecta potencia real (`>= 100 W`, ignorando `0 W` y los `5 W` en reposo de placas `HW=0504`). |
 | Energía térmica calefacción / ACS (Módulo hidráulico) | `sensor` | `vwzio/PrEnergyThermalHc`, `PrEnergyThermalHwc` | Deshabilitada (Diag) | Contadores térmicos Wh internos del módulo hidráulico. |
 | Límite de potencia y Potencia nominal máx. LPC (§14a EnWG) | `sensor` | Agregado `vwzio` + `hmux0/hmu` `LpcPowerLimit`, `LpcNominalPowerRange` | Deshabilitada (Diag) | 2 sensores agregados de limitación de potencia de red §14a EnWG (`W`, filtrando el centinela inactivo `655350 W`). |
 

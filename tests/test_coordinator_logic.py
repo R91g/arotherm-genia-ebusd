@@ -8117,6 +8117,173 @@ class TestCoordinatorLogic(unittest.TestCase):
                 f"{entry.entry_id}_{STORAGE_AUTO_ENABLE_UID_SUFFIXES[lower_msg]}",
             )
 
+    def test_hydraulic_backup_heater_sensors_auto_enable_and_poll_on_demand(
+        self,
+    ) -> None:
+        """Verify VWZIO backup-heater flow temp & power default disabled, auto-enable cleanly, and poll on demand."""
+        from pathlib import Path
+
+        from homeassistant.helpers import entity_registry as er
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_VWZIO,
+            ESSENTIAL_HYDRATION_MESSAGES,
+            FALLBACK_SLOW_VWZIO_MESSAGES,
+            HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES,
+            OPTIONAL_VWZIO_LIVE_MESSAGES,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+        from custom_components.arotherm_genia_ebusd.sensor_descriptions import (
+            SENSOR_DESCRIPTIONS,
+        )
+
+        descs = {
+            d.key: d
+            for d in SENSOR_DESCRIPTIONS
+            if d.key in ("vwzio_heater_flow_temp", "backup_heater_power")
+        }
+        self.assertEqual(set(descs), {"vwzio_heater_flow_temp", "backup_heater_power"})
+        for key, msg_name in (
+            ("vwzio_heater_flow_temp", "RunDataHeaterFlowTemp"),
+            ("backup_heater_power", "RunDataBackupHeaterPower"),
+        ):
+            self.assertFalse(
+                descs[key].entity_registry_enabled_default,
+                f"Backup-heater sensor {key} must default to disabled",
+            )
+            self.assertIn(msg_name, OPTIONAL_VWZIO_LIVE_MESSAGES)
+
+        self.assertIn(
+            (CIRCUIT_VWZIO, "RunDataHeaterFlowTemp"), ESSENTIAL_HYDRATION_MESSAGES
+        )
+        self.assertNotIn(
+            (CIRCUIT_VWZIO, "RunDataHeaterFlowTemp"), FALLBACK_SLOW_VWZIO_MESSAGES
+        )
+
+        # Verify 76.vwzio.HW0504.csv defines RunDataBackupHeaterPower as r;u (active-readable)
+        hw0504_csv = (
+            Path(__file__).resolve().parent.parent
+            / "ebusd-configuration"
+            / "vaillant"
+            / "76.vwzio.HW0504.csv"
+        ).read_text(encoding="utf-8")
+        self.assertIn("r;u,,,RunDataBackupHeaterPower,", hw0504_csv)
+
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(side_effect=lambda coro: coro.close())
+        entry = MagicMock()
+        entry.entry_id = "test_hydraulic_auto_enable"
+        entry.data = {}
+        entry.options = {"fallback_poll_interval": 120}
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        def make_reg_entry(entity_id: str, suffix: str, disabled_by: Any) -> MagicMock:
+            re_obj = MagicMock()
+            re_obj.entity_id = entity_id
+            re_obj.unique_id = f"{entry.entry_id}_{suffix}"
+            re_obj.disabled_by = disabled_by
+            return re_obj
+
+        flow_reg = make_reg_entry(
+            "sensor.vwzio_heater_flow_temp",
+            HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES["rundataheaterflowtemp"],
+            er.RegistryEntryDisabler.INTEGRATION,
+        )
+        power_reg = make_reg_entry(
+            "sensor.vwzio_backup_heater_power",
+            HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES["rundatabackupheaterpower"],
+            er.RegistryEntryDisabler.INTEGRATION,
+        )
+        reg_entries = [flow_reg, power_reg]
+        ent_reg = MagicMock()
+
+        def push_mqtt(topic: str, payload: str, *, retain: bool = False) -> None:
+            msg = MagicMock()
+            msg.topic = topic
+            msg.payload = payload
+            msg.retain = retain
+            coord._async_on_mqtt_message(msg)
+
+        with (
+            patch.object(er, "async_get", return_value=ent_reg),
+            patch.object(
+                er, "async_entries_for_config_entry", return_value=reg_entries
+            ),
+        ):
+            # 1. Retained frames must NEVER auto-enable
+            push_mqtt(
+                "ebusd/vwzio/RunDataHeaterFlowTemp",
+                '{"value": {"value": 34.5}}',
+                retain=True,
+            )
+            push_mqtt(
+                "ebusd/vwzio/RunDataBackupHeaterPower",
+                '{"value": {"value": 2000}}',
+                retain=True,
+            )
+            ent_reg.async_update_entity.assert_not_called()
+
+            # 2. Missing probe (-inf / null) and idle/board-standby power (0 W, 5 W) must NOT auto-enable
+            push_mqtt("ebusd/vwzio/RunDataHeaterFlowTemp", '{"value": {"value": null}}')
+            push_mqtt(
+                "ebusd/vwzio/RunDataHeaterFlowTemp", '{"value": {"value": "-inf"}}'
+            )
+            push_mqtt("ebusd/vwzio/RunDataBackupHeaterPower", '{"value": {"value": 0}}')
+            push_mqtt(
+                "ebusd/vwzio/RunDataBackupHeaterPower", '{"value": {"value": 5.0}}'
+            )
+            ent_reg.async_update_entity.assert_not_called()
+
+            # 3. Live finite probe reading auto-enables vwzio_heater_flow_temp once
+            push_mqtt(
+                "ebusd/vwzio/RunDataHeaterFlowTemp", '{"value": {"value": 33.95}}'
+            )
+            ent_reg.async_update_entity.assert_called_once_with(
+                "sensor.vwzio_heater_flow_temp", disabled_by=None
+            )
+            ent_reg.async_update_entity.reset_mock()
+
+            # Repeat live reading must be one-shot (no duplicate registry update)
+            push_mqtt("ebusd/vwzio/RunDataHeaterFlowTemp", '{"value": {"value": 34.1}}')
+            ent_reg.async_update_entity.assert_not_called()
+
+            # 4. Live real immersion heater power (>= 100 W) auto-enables backup_heater_power once
+            push_mqtt(
+                "ebusd/vwzio/RunDataBackupHeaterPower", '{"value": {"value": 1000}}'
+            )
+            ent_reg.async_update_entity.assert_called_once_with(
+                "sensor.vwzio_backup_heater_power", disabled_by=None
+            )
+            ent_reg.async_update_entity.reset_mock()
+
+            # 5. User-disabled entity must NEVER be overridden
+            coord2 = SaunierGeniaCoordinator(hass, entry)
+            user_flow_reg = make_reg_entry(
+                "sensor.vwzio_heater_flow_temp",
+                HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES["rundataheaterflowtemp"],
+                er.RegistryEntryDisabler.USER,
+            )
+            with patch.object(
+                er, "async_entries_for_config_entry", return_value=[user_flow_reg]
+            ):
+                m = MagicMock()
+                m.topic = "ebusd/vwzio/RunDataHeaterFlowTemp"
+                m.payload = '{"value": {"value": 31.0}}'
+                m.retain = False
+                coord2._async_on_mqtt_message(m)
+            ent_reg.async_update_entity.assert_not_called()
+
+        # Verify unique_id suffixes match real sensor entities
+        for key, lower_msg in (
+            ("vwzio_heater_flow_temp", "rundataheaterflowtemp"),
+            ("backup_heater_power", "rundatabackupheaterpower"),
+        ):
+            sensor = SaunierGeniaSensor(coord, descs[key])
+            self.assertEqual(
+                sensor.unique_id,
+                f"{entry.entry_id}_{HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES[lower_msg]}",
+            )
+
     def test_fallback_and_optional_polls_skip_fresh_messages(self) -> None:
         """Verify fast fallback, slow fallback, and optional 6h polls skip messages with fresh MQTT telemetry."""
         import time as _time

@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ALL_CONTROLLER_CIRCUITS,
+    BACKUP_HEATER_AUTO_ENABLE_MIN_POWER_W,
     BIG00_HYDRATION_MESSAGES,
     CALC_CIRCUIT,
     CALC_COOL_EER,
@@ -146,6 +147,7 @@ from .const import (
     HOLIDAY_INDEFINITE_END_DATE,
     HOLIDAY_RESET_TIME,
     HYDRATION_STEP_DELAY_SECONDS,
+    HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES,
     HYDRAULIC_CIRCUITS,
     INITIAL_HYDRATION_WAIT_SECONDS,
     ISSUE_CONTROLLER_FAMILY_MISMATCH,
@@ -492,6 +494,7 @@ class SaunierGeniaCoordinator:
         self._optional_live_poll_unsub: CALLBACK_TYPE | None = None
         self._optional_live_poll_task: asyncio.Task[None] | None = None
         self._auto_enabled_solar_messages: set[str] = set()
+        self._auto_enabled_hydraulic_messages: set[str] = set()
         self._ebusd_tcp_poll_unsub: CALLBACK_TYPE | None = None
         self._tcp_autodiscover_task: asyncio.Task[None] | None = None
         self._seed_check_task: asyncio.Task[None] | None = None
@@ -2684,6 +2687,11 @@ class SaunierGeniaCoordinator:
             old_hydraulic = self._active_hydraulic_circuit
             if not is_retained:
                 self._active_hydraulic_circuit = circuit_key
+                if (
+                    msg_lower in HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES
+                    and not self._is_ebusd_err_msg(parsed)
+                ):
+                    self._async_maybe_auto_enable_hydraulic_entity(msg_lower, parsed)
             is_inactive_hydraulic_retained = (
                 is_retained and circuit_key != self._active_hydraulic_circuit
             )
@@ -4824,6 +4832,62 @@ class SaunierGeniaCoordinator:
                 _LOGGER.info(
                     "Detected live optional controller telemetry (%s); auto-enabling %s",
                     msg_lower,
+                    reg_entry.entity_id,
+                )
+                ent_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
+            return
+
+    @callback
+    def _async_maybe_auto_enable_hydraulic_entity(
+        self, msg_lower: str, parsed: dict[str, Any]
+    ) -> None:
+        """One-shot auto-enable for disabled-by-default hydraulic backup-heater sensors.
+
+        - RunDataHeaterFlowTemp: enables on any finite temperature in [-40, 250] °C
+          (modules without an immersion heater probe such as HPIM 7 / VWZ AI reply -inf -> None).
+        - RunDataBackupHeaterPower: enables only on finite power >= 100 W
+          (filters 0 W idle and HW=0504 5 W hydraulic board standby draw).
+
+        Only promotes entities disabled by the integration (never overrides user
+        disables and never auto-disables back).
+        """
+        if msg_lower in self._auto_enabled_hydraulic_messages:
+            return
+        uid_suffix = HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES.get(msg_lower)
+        if not uid_suffix:
+            return
+        raw_val = parsed.get("value")
+        if raw_val is None:
+            return
+        try:
+            num_val = float(raw_val)
+        except (ValueError, TypeError):
+            return
+        if not math.isfinite(num_val):
+            return
+
+        if msg_lower == "rundatabackupheaterpower":
+            if num_val < BACKUP_HEATER_AUTO_ENABLE_MIN_POWER_W:
+                return
+        elif not (-40.0 <= num_val <= 250.0):
+            return
+
+        entry_id = getattr(self.entry, "entry_id", None)
+        if not isinstance(entry_id, str) or not entry_id:
+            return
+        from homeassistant.helpers import entity_registry as er
+
+        ent_reg = er.async_get(self.hass)
+        target_uid = f"{entry_id}_{uid_suffix}"
+        for reg_entry in list(er.async_entries_for_config_entry(ent_reg, entry_id)):
+            if getattr(reg_entry, "unique_id", None) != target_uid:
+                continue
+            self._auto_enabled_hydraulic_messages.add(msg_lower)
+            if reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
+                _LOGGER.info(
+                    "Detected live hydraulic backup-heater telemetry (%s=%s); auto-enabling %s",
+                    msg_lower,
+                    num_val,
                     reg_entry.entity_id,
                 )
                 ent_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
