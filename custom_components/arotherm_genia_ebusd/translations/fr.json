@@ -779,6 +779,7 @@
         "name": "État de fonctionnement unité extérieure (Live Monitor)",
         "state": {
           "frost_protect": "Protection hors gel active (S.34)",
+          "service_message_demo_mode": "Message de service : mode démo (S.91)",
           "standby": "Veille (S.100)",
           "heat_compressor_shutdown": "Chauffage : arrêt du compresseur (S.101)",
           "heat_compressor_blocked": "Chauffage : compresseur bloqué (S.102)",
@@ -811,6 +812,7 @@
           "building_circuit_head_limit_active": "Limitation de hauteur manométrique résiduelle active (S.272)",
           "building_circuit_flow_too_low": "Débit du circuit bâtiment trop faible (S.275)",
           "building_circuit_pump_fault": "Défaut circulateur du circuit bâtiment (S.277)",
+          "building_circuit_flow_temp_too_high": "Température de départ du circuit bâtiment trop élevée (S.278)",
           "frequency_converter_fault_compressor": "Défaut compresseur du convertisseur de fréquence (S.280)",
           "frequency_converter_fault_mains_voltage": "Défaut tension secteur du convertisseur de fréquence (S.281)",
           "frequency_converter_fault_overheating": "Surchauffe du convertisseur de fréquence (S.282)",
@@ -886,6 +888,9 @@
       },
       "refrigerant_high_pressure": {
         "name": "Haute pression fluide frigorigène R290"
+      },
+      "refrigerant_low_pressure": {
+        "name": "Basse pression fluide frigorigène R290"
       },
       "flow_temp_precision": {
         "name": "Température de départ primaire (Haute précision)"

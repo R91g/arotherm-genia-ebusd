@@ -544,6 +544,7 @@
         "state": {
           "standby": "mdi:power-sleep",
           "frost_protect": "mdi:snowflake-alert",
+          "service_message_demo_mode": "mdi:presentation",
           "heat_prerun": "mdi:pump",
           "heat_compressor_active": "mdi:heat-pump",
           "heat_compressor_blocked": "mdi:alert-circle",
@@ -586,6 +587,7 @@
           "building_circuit_head_limit_active": "mdi:gauge-full",
           "building_circuit_flow_too_low": "mdi:water-alert",
           "building_circuit_pump_fault": "mdi:pump-off",
+          "building_circuit_flow_temp_too_high": "mdi:thermometer-alert",
           "building_circuit_return_temp_too_low": "mdi:snowflake-alert",
           "building_circuit_return_temp_too_high": "mdi:thermometer-alert",
           "compressor_outlet_temp_too_high_1": "mdi:thermometer-alert",
@@ -700,6 +702,9 @@
       },
       "refrigerant_high_pressure": {
         "default": "mdi:gauge"
+      },
+      "refrigerant_low_pressure": {
+        "default": "mdi:gauge-low"
       },
       "compressor_modulation": {
         "default": "mdi:percent"

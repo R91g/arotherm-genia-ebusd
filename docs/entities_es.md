@@ -81,6 +81,7 @@ Leyenda de la columna **Por defecto**:
 | Potencia de la bomba del circuito | `hmux0/RunDataBuildingCPumpPower` | Activa | Velocidad PWM de la bomba primaria (`%`). |
 | Temperatura de entrada de aire exterior | `hmux0/RunDataAirInletTemp` | Activa | Temperatura del aire en la batería exterior (`°C`). |
 | Alta presión circuito frigorífico R290 | `hmux0/RunDataHighPressure` | Activa | Presión de alta del circuito frigorífico (`bar`). |
+| Baja presión circuito frigorífico R290 | `hmux0/RunDataLowPressure` | Deshabilitada (Diag) | Presión de baja / aspiración del circuito frigorífico (`bar`, D.522; sondeada bajo demanda solo si se habilita). |
 | Temperaturas de aspiración, descarga (gas caliente), salida EEV y salida condensador | `hmux0/RunDataCompressorInletTemp`, `CompressorOutletTemp`, `EEVOutletTemp`, `CondenserOutTemp` | Activa | 4 sondas clave del ciclo frigorífico (`°C`). |
 | Temperaturas de evaporación, condensación y condensador líquido | `hmux0/RunDataEvaporationTemp`, `CondensationTemp`, `CondensateTemp` | Activa | 3 temperaturas de cambio de fase (`°C`). |
 | Recalentamiento (*Superheat*) y Subenfriamiento (*Subcooling*) | `hmux0/RunDataSuperheat`, `calculated/Subcooling` (prioriza `SubcoolingTemp`) | Activa | 2 indicadores de salud del ciclo frigorífico (`°C`). |

@@ -779,6 +779,7 @@
         "name": "Outdoor Unit Operating Status (Live Monitor)",
         "state": {
           "frost_protect": "Frost protection active (S.34)",
+          "service_message_demo_mode": "Service message: Demo mode (S.91)",
           "standby": "Standby (S.100)",
           "heat_compressor_shutdown": "Heating: Compressor shutting down (S.101)",
           "heat_compressor_blocked": "Heating: Compressor blocked (S.102)",
@@ -811,6 +812,7 @@
           "building_circuit_head_limit_active": "Building circuit residual head limit active (S.272)",
           "building_circuit_flow_too_low": "Building circuit flow rate too low (S.275)",
           "building_circuit_pump_fault": "Building circuit pump fault (S.277)",
+          "building_circuit_flow_temp_too_high": "Building circuit flow temperature too high (S.278)",
           "frequency_converter_fault_compressor": "Inverter compressor fault (S.280)",
           "frequency_converter_fault_mains_voltage": "Inverter mains voltage fault (S.281)",
           "frequency_converter_fault_overheating": "Inverter overheating fault (S.282)",
@@ -886,6 +888,9 @@
       },
       "refrigerant_high_pressure": {
         "name": "R290 Refrigerant High Pressure"
+      },
+      "refrigerant_low_pressure": {
+        "name": "R290 Refrigerant Low Pressure"
       },
       "flow_temp_precision": {
         "name": "Primary Flow Temperature (High Precision)"

@@ -1550,6 +1550,41 @@ class TestSensorRegistry(unittest.TestCase):
             (hwc_ent.extra_state_attributes or {})["valve_position"], "dhw"
         )
 
+    def test_issue41_low_pressure_and_hmu_status_s91_s278(self) -> None:
+        """Verify refrigerant_low_pressure optional sensor and S.91/S.278 status codes."""
+        from unittest.mock import MagicMock
+
+        from custom_components.arotherm_genia_ebusd.const import (
+            HMU_FAULT_STATUS_CODES,
+            HMU_STATUS_CODES,
+            OPTIONAL_OUTDOOR_LIVE_MESSAGES,
+        )
+        from custom_components.arotherm_genia_ebusd.coordinator import (
+            SaunierGeniaCoordinator,
+        )
+        from custom_components.arotherm_genia_ebusd.sensor import SaunierGeniaSensor
+
+        self.assertIn("service_message_demo_mode", HMU_STATUS_CODES)
+        self.assertNotIn("service_message_demo_mode", HMU_FAULT_STATUS_CODES)
+        self.assertIn("building_circuit_flow_temp_too_high", HMU_STATUS_CODES)
+        self.assertIn("building_circuit_flow_temp_too_high", HMU_FAULT_STATUS_CODES)
+        self.assertIn("RunDataLowPressure", OPTIONAL_OUTDOOR_LIVE_MESSAGES)
+
+        desc = next(
+            d for d in SENSOR_DESCRIPTIONS if d.key == "refrigerant_low_pressure"
+        )
+        self.assertFalse(desc.entity_registry_enabled_default)
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.entry_id = "test_low_pressure"
+        entry.data = {}
+        entry.options = {}
+        coord = SaunierGeniaCoordinator(hass, entry)
+        ent = SaunierGeniaSensor(coord, desc)
+        self.assertIsNone(ent.native_value)
+        coord._state[(CIRCUIT_HMUX0, "RunDataLowPressure")] = {"value": 4.60}
+        self.assertAlmostEqual(ent.native_value, 4.60)
+
 
 if __name__ == "__main__":
     unittest.main()

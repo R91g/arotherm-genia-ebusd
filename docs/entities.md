@@ -81,6 +81,7 @@ Legend for **Default** column:
 | Building Circuit Pump Power | `hmux0/RunDataBuildingCPumpPower` | Enabled | Primary circulation pump PWM speed (`%`). |
 | Outdoor Air Inlet Temperature | `hmux0/RunDataAirInletTemp` | Enabled | Air temperature entering the outdoor evaporator (`°C`). |
 | R290 Refrigerant High Pressure | `hmux0/RunDataHighPressure` | Enabled | High-side refrigerant circuit pressure (`bar`). |
+| R290 Refrigerant Low Pressure | `hmux0/RunDataLowPressure` | Disabled (Diag) | Low-side / suction refrigerant circuit pressure (`bar`, D.522; polled on demand only when enabled). |
 | Compressor Suction / Discharge (Hot Gas) / EEV Outlet / Condenser Outlet Temp | `hmux0/RunDataCompressorInletTemp`, `CompressorOutletTemp`, `EEVOutletTemp`, `CondenserOutTemp` | Enabled | 4 refrigerant-side probe temperatures (`°C`). |
 | Evaporation / Condensation / Condenser Liquid Outlet Temp | `hmux0/RunDataEvaporationTemp`, `CondensationTemp`, `CondensateTemp` | Enabled | 3 phase-change temperatures used for superheat and subcooling (`°C`). |
 | Suction Line Superheat & Condenser Subcooling | `hmux0/RunDataSuperheat`, `calculated/Subcooling` (`SubcoolingTemp` priority) | Enabled | 2 refrigerant-cycle efficiency indicators (`°C` / K). |

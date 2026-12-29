@@ -912,6 +912,7 @@ OPTIONAL_CONTROLLER_LIVE_MESSAGES: frozenset[str] = frozenset(
 OPTIONAL_OUTDOOR_LIVE_MESSAGES: frozenset[str] = frozenset(
     {
         "BuildingPumpModulation",
+        "RunDataLowPressure",
         "RunDataSuperheatTarget",
         "SubcoolingTargetTemp",
     }
@@ -1086,6 +1087,7 @@ FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES: tuple[str, ...] = (
 # rescued only on the hourly slow cycle (non-gateway) when live telemetry goes stale (e.g. --pollinterval=0).
 FALLBACK_SLOW_OUTDOOR_R9_RESCUE_MESSAGES: tuple[str, ...] = (
     "RunDataHighPressure",
+    "RunDataEnergyIntegral",
     "RunDataAirInletTemp",
     "RunDataCompressorInletTemp",
     "RunDataCompressorOutletTemp",
@@ -1277,9 +1279,10 @@ HMU_HW5103_HYDRATION_MESSAGES: list[tuple[str, str]] = [
     (CIRCUIT_HMU, "CompressorCool"),
 ]
 
-# All 61 HMUStatusCode values (plus normalized aliases)
+# All 63 HMUStatusCode values (plus normalized aliases)
 HMU_STATUS_CODES: list[str] = [
     "frost_protect",
+    "service_message_demo_mode",
     "standby",
     "heat_compressor_shutdown",
     "heat_compressor_blocked",
@@ -1318,6 +1321,7 @@ HMU_STATUS_CODES: list[str] = [
     "building_circuit_flow_too_low",
     "building_circuit_lockout_contact_open",
     "building_circuit_pump_fault",
+    "building_circuit_flow_temp_too_high",
     "frequency_converter_fault_compressor",
     "frequency_converter_fault_mains_voltage",
     "frequency_converter_fault_overheating",
@@ -1359,6 +1363,7 @@ HMU_FAULT_STATUS_CODES: frozenset[str] = frozenset(
         "building_circuit_flow_too_low",
         "building_circuit_lockout_contact_open",
         "building_circuit_pump_fault",
+        "building_circuit_flow_temp_too_high",
         "frequency_converter_fault_compressor",
         "frequency_converter_fault_mains_voltage",
         "frequency_converter_fault_overheating",

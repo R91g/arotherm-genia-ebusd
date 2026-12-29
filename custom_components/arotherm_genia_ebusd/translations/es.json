@@ -779,6 +779,7 @@
         "name": "Estado operativo unidad exterior (Live Monitor)",
         "state": {
           "frost_protect": "Protección antihielo activa (S.34)",
+          "service_message_demo_mode": "Mensaje de servicio: modo demo (S.91)",
           "standby": "En reposo (Standby S.100)",
           "heat_compressor_shutdown": "Calefacción: Compresor apagándose (S.101)",
           "heat_compressor_blocked": "Calefacción: Compresor bloqueado (S.102)",
@@ -811,6 +812,7 @@
           "building_circuit_head_limit_active": "Límite de altura manométrica residual activo (S.272)",
           "building_circuit_flow_too_low": "Caudal primario demasiado bajo (S.275)",
           "building_circuit_pump_fault": "Fallo en bomba circuito edificio (S.277)",
+          "building_circuit_flow_temp_too_high": "Temperatura de impulsión circuito edificio demasiado alta (S.278)",
           "frequency_converter_fault_compressor": "Fallo variador de frecuencia compresor (S.280)",
           "frequency_converter_fault_mains_voltage": "Fallo tensión de red en variador (S.281)",
           "frequency_converter_fault_overheating": "Sobrecalentamiento variador de frecuencia (S.282)",
@@ -886,6 +888,9 @@
       },
       "refrigerant_high_pressure": {
         "name": "Alta presión circuito frigorífico R290"
+      },
+      "refrigerant_low_pressure": {
+        "name": "Baja presión circuito frigorífico R290"
       },
       "flow_temp_precision": {
         "name": "Temperatura de impulsión primaria (Alta precisión)"
