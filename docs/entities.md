@@ -190,7 +190,7 @@ Created **only** when **Heating Circuits** is set to `2` or `3` in setup/reconfi
 | Hydraulic Auxiliary Heater Flow Temp | `sensor` | `vwzio/RunDataHeaterFlowTemp` | Disabled *(auto-enabled on live probe)* | Immersion heater outlet flow temperature (`°C`); automatically enabled once a physical probe reports a finite reading (stays disabled on modules without a backup heater such as `HPIM 7` / `VWZ AI`). |
 | Hydraulic Module Heating / DHW Electrical Energy | `sensor` | `vwzio/PrEnergyElectricHc`, `PrEnergyElectricHwc` | Enabled (Diag) | Hydraulic module electrical Wh counters (summed into system totals). |
 | Hydraulic Auxiliary Heater Hours & Starts (Heating / DHW) | `sensor` | `vwzio/RunStatsHeaterHc`, `RunStatsHeaterHwc` | Enabled (Diag) | 4 diagnostic counters for immersion heater runtime and cycles. |
-| Backup Heater Power | `sensor` | `vwzio/RunDataBackupHeaterPower` | Disabled (Diag, auto-enabled `>= 100 W`) | Live immersion heater power stage (`W`); auto-enabled once real heating power (`>= 100 W`) is observed (ignores `0 W` idle and `5 W` `HW=0504` board standby). |
+| Backup Heater Power | `sensor` | `vwzio/RunDataBackupHeaterPower` | Disabled (Diag, auto-enabled on probe or `>= 100 W`) | Live immersion heater power stage (`W`); auto-enabled alongside `vwzio_heater_flow_temp` when a physical heater probe is detected, or independently once real heating power (`>= 100 W`) is observed (ignores `0 W` idle and `5 W` `HW=0504` board standby). |
 | Hydraulic Module Heating / DHW Thermal Energy | `sensor` | `vwzio/PrEnergyThermalHc`, `PrEnergyThermalHwc` | Disabled (Diag) | Internal thermal Wh counters from the hydraulic board. |
 | LPC Power Limit & Nominal Max Power (§14a EnWG) | `sensor` | Aggregated `vwzio` + `hmux0/hmu` `LpcPowerLimit`, `LpcNominalPowerRange` | Disabled (Diag, `LPC Power Limit` auto-enabled on active limit) | 2 aggregated §14a EnWG dimming limit & nominal ceiling sensors (`W`, filtering `655350 W` inactive sentinel; `LPC Power Limit` auto-enables one-shot when an active limit `0 < W < 655350 W` arrives). |
 
@@ -198,7 +198,7 @@ Created **only** when **Heating Circuits** is set to `2` or `3` in setup/reconfi
 
 ### 3.5 Wireless Room Thermostat (`04.netx3` / `f6.netx3` / `broadcast`)
 
-Created **only** when **Wireless Room Unit** is enabled:
+Created **only** when **Wireless Room Unit** is enabled (disabling it later in Reconfigure removes the `04_*` wireless entities and unused device while re-parenting `Broadcast Outside Temperature` and `Broadcast eBUS System Date & Time` onto the Climate Controller to preserve entity IDs and recorder history):
 
 | Entity | Platform | eBUS Source | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |

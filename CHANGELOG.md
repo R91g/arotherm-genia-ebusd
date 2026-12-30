@@ -7,7 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [1.6.0-rc.2] - 2026-12-30
+
+> [!IMPORTANT]
+> **Release Candidate 2 for `v1.6.0` — CSV update note (24 CSVs total):** Updating via HACS / Home Assistant Marketplace does **not** install or overwrite local `ebusd` CSV files.
+> - If you already installed the `v1.6.0-rc.1` CSVs, only **`vaillant/76.vwzio.HW0504.csv`** changed (`RunDataBackupHeaterPower` upgraded from passive `u` to `r;u`), plus **`scripts/install_ebusd_csvs.sh`** (removed the deprecated `SUPERVISOR_TOKEN` TCP call).
+> - If upgrading from `v1.5.x` or `<= v1.6.0-beta.3`, updating all 24 CSVs is required to clear outdated-CSV Repairs. Always pass `-v v1.6.0-rc.2` during the RC phase (omitting `-v` resolves GitHub's latest stable tag `v1.5.3`).
+
+Install or update all 24 CSVs pinned to this release candidate:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.6.0-rc.2/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.6.0-rc.2 --reload
+```
+
+> [!WARNING]
+> **Migration notices:**
+> 1. **`Circuit 1 Pump Status` (`Hc1PumpStatus`) migrated from `sensor` to `binary_sensor` (#38):** `sensor.*_hc1_pump_status` (`0`/`1`) is now `binary_sensor.*_hc1_pump_status` (`off`/`on`, `device_class: running`), matching `hc2_pump_status` and `hc3_pump_status`. The legacy `sensor` registry entry is removed automatically on startup; update any automations, templates, or dashboards referencing the old `sensor`.
+> 2. **If upgrading from `v1.5.x` or `<= v1.6.0-beta.2` — `HMUStatusCode` literals (`S.285`/`S.289`):** `compressor_outlet_temp_too_high` → `compressor_outlet_temp_too_low` and `current_limt_active` → `current_limit_active`.
 
 ### Changed
 - **Migration Notice — `Circuit 1 Pump Status` (`Hc1PumpStatus`) Migrated From `sensor` to `binary_sensor` (#38):** Migrated `hc1_pump_status` (`bass3/Hc1PumpStatus`) from a numeric `0`/`1` `sensor` to a `BinarySensorDeviceClass.RUNNING` `binary_sensor` (`binary_sensor.*_hc1_pump_status`, matching `hc2_pump_status` and `hc3_pump_status` with localized Running / Not running states, dynamic `mdi:pump` / `mdi:pump-off` icons, and timeline history). The legacy `sensor` registry entry (`bass3_hc1pumpstatus_value`) is automatically cleaned up on startup; update any automations, templates, or dashboards referencing the old `sensor.*_hc1_pump_status` (`0`/`1`) to `binary_sensor.*_hc1_pump_status` (`off`/`on`) — credit to [@MXH-1098](https://github.com/MXH-1098) ([#38](https://github.com/R91g/arotherm-genia-ebusd/issues/38)).

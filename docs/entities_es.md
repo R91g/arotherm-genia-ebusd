@@ -190,7 +190,7 @@ Solo se crean cuando configuras **2 o 3 circuitos de calefacción** (`heating_ci
 | Temperatura de impulsión de la resistencia de apoyo | `sensor` | `vwzio/RunDataHeaterFlowTemp` | Deshabilitada *(autoactivada si hay sonda)* | Temperatura de salida de la resistencia (`°C`); se habilita automáticamente si la sonda física devuelve una lectura finita (queda deshabilitada en módulos sin resistencia como `HPIM 7` / `VWZ AI`). |
 | Consumo eléctrico calefacción / ACS (Módulo hidráulico) | `sensor` | `vwzio/PrEnergyElectricHc`, `PrEnergyElectricHwc` | Activa (Diag) | Contadores Wh del módulo hidráulico (sumados en los totales del sistema). |
 | Horas y conmutaciones de resistencia de apoyo (Calefacción / ACS) | `sensor` | `vwzio/RunStatsHeaterHc`, `RunStatsHeaterHwc` | Activa (Diag) | 4 contadores diagnósticos de horas y ciclos de la resistencia eléctrica. |
-| Potencia resistencia de apoyo | `sensor` | `vwzio/RunDataBackupHeaterPower` | Deshabilitada (Diag, autoactivada `>= 100 W`) | Escalón de potencia eléctrica en vivo de la resistencia (`W`); se autohabilita si se detecta potencia real (`>= 100 W`, ignorando `0 W` y los `5 W` en reposo de placas `HW=0504`). |
+| Potencia resistencia de apoyo | `sensor` | `vwzio/RunDataBackupHeaterPower` | Deshabilitada (Diag, autoactivada por sonda o `>= 100 W`) | Escalón de potencia eléctrica en vivo de la resistencia (`W`); se autohabilita junto con `vwzio_heater_flow_temp` si se detecta sonda física de resistencia, o de forma independiente si se observa potencia real (`>= 100 W`, ignorando `0 W` y los `5 W` en reposo de placas `HW=0504`). |
 | Energía térmica calefacción / ACS (Módulo hidráulico) | `sensor` | `vwzio/PrEnergyThermalHc`, `PrEnergyThermalHwc` | Deshabilitada (Diag) | Contadores térmicos Wh internos del módulo hidráulico. |
 | Límite de potencia y Potencia nominal máx. LPC (§14a EnWG) | `sensor` | Agregado `vwzio` + `hmux0/hmu` `LpcPowerLimit`, `LpcNominalPowerRange` | Deshabilitada (Diag, `Límite LPC` autoactivada si hay limitación activa) | 2 sensores agregados de limitación de potencia de red §14a EnWG (`W`, filtrando el centinela inactivo `655350 W`; `Límite de potencia LPC` se autohabilita *one-shot* si llega un recorte real `0 < W < 655350 W`). |
 
@@ -198,7 +198,7 @@ Solo se crean cuando configuras **2 o 3 circuitos de calefacción** (`heating_ci
 
 ### 3.5 Termostato Inalámbrico (`04.netx3` / `f6.netx3` / `broadcast`)
 
-Solo se crea cuando activas **Unidad de ambiente inalámbrica**:
+Solo se crea cuando activas **Unidad de ambiente inalámbrica** (si se desactiva después en Reconfigurar, se eliminan las entidades `04_*` y el dispositivo sin uso, reasignando `Temperatura exterior difundida` y `Fecha y hora del sistema eBUS` al Controlador Climático para conservar sus `entity_id` e historial):
 
 | Entidad | Plataforma | Origen eBUS | Por defecto | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
