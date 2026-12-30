@@ -221,6 +221,7 @@ _EARLY_CANCEL_RETRY_DELAY_SECONDS = 30.0
 
 # Delay after eBUSd restart before re-hydrating still-missing entities (allows ~28s bus scan)
 EBUSD_RESTART_REHYDRATION_DELAY_SECONDS = 35.0
+HYDRATION_RETRY_DELAY_SECONDS = 25.0
 
 # Post-`scan a2` info polling to wait for eBUSd to finish loading vaillant/a2.big00.csv (~5-6s)
 BIG00_POST_SCAN_INFO_RETRIES = 5
@@ -487,6 +488,7 @@ class SaunierGeniaCoordinator:
         # Subscriptions and background tasks cleanup callbacks
         self._mqtt_unsubs: list[CALLBACK_TYPE] = []
         self._hydration_timer_unsub: CALLBACK_TYPE | None = None
+        self._hydration_retry_unsub: CALLBACK_TYPE | None = None
         self._ebusd_restart_rehydrate_unsub: CALLBACK_TYPE | None = None
         self._fallback_poll_unsub: CALLBACK_TYPE | None = None
         self._fallback_slow_poll_unsub: CALLBACK_TYPE | None = None
@@ -2186,6 +2188,10 @@ class SaunierGeniaCoordinator:
         if self._hydration_timer_unsub is not None:
             self._hydration_timer_unsub()
             self._hydration_timer_unsub = None
+
+        if self._hydration_retry_unsub is not None:
+            self._hydration_retry_unsub()
+            self._hydration_retry_unsub = None
 
         if self._ebusd_restart_rehydrate_unsub is not None:
             self._ebusd_restart_rehydrate_unsub()
@@ -5348,6 +5354,9 @@ class SaunierGeniaCoordinator:
         if self._hydration_timer_unsub is not None:
             self._hydration_timer_unsub()
             self._hydration_timer_unsub = None
+        if self._hydration_retry_unsub is not None:
+            self._hydration_retry_unsub()
+            self._hydration_retry_unsub = None
         if self._ebusd_restart_rehydrate_unsub is not None:
             self._ebusd_restart_rehydrate_unsub()
             self._ebusd_restart_rehydrate_unsub = None
@@ -5385,6 +5394,9 @@ class SaunierGeniaCoordinator:
     ) -> None:
         """Start background task to hydrate missing messages after retained wait."""
         self._hydration_timer_unsub = None
+        if self._hydration_retry_unsub is not None:
+            self._hydration_retry_unsub()
+            self._hydration_retry_unsub = None
         self._initial_hydration_started = True
         base_hydration: list[tuple[str, str]] = [
             *self._controller_profile.controller_hydration_messages(
@@ -5558,9 +5570,70 @@ class SaunierGeniaCoordinator:
                         slot_targets.append((CIRCUIT_BASS3, msg_name))
         return slot_targets
 
-    async def _async_run_hydration_queue(self, messages: list[tuple[str, str]]) -> None:
+    def _should_skip_hydration_item(self, circuit: str, message: str) -> bool:
+        """Return True if a queued hydration item is already populated or unsupported."""
+        if self.has_message(circuit, message):
+            return True
+        if (
+            self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
+            and circuit in OUTDOOR_CIRCUITS
+            and (
+                message in HMUX0_EXCLUSIVE_MESSAGES
+                or (
+                    message in HMU_DEFERRED_B516_MESSAGES
+                    and not self.has_outdoor_b516_energy()
+                )
+            )
+        ):
+            return True
+        if circuit in OUTDOOR_CIRCUITS and not self._is_hmu_message_supported_for_sw(
+            message
+        ):
+            return True
+        return (
+            self._unsupported_msg_key(circuit, message)
+            in self._unsupported_bus_messages
+            or self._unsupported_msg_key(self.resolve_circuit(circuit), message)
+            in self._unsupported_bus_messages
+        )
+
+    @callback
+    def _async_on_hydration_retry(
+        self, _now: datetime, candidates: list[tuple[str, str]]
+    ) -> None:
+        """Run one bounded retry pass for hydration targets that failed due to SYN/timeout."""
+        self._hydration_retry_unsub = None
+        if self._unloaded:
+            return
+        if self._hydration_task is not None and not self._hydration_task.done():
+            return
+        still_missing = list(
+            dict.fromkeys(
+                item
+                for item in candidates
+                if not self._should_skip_hydration_item(item[0], item[1])
+            )
+        )
+        if not still_missing:
+            return
+        _LOGGER.info(
+            "Retrying %d unanswered eBUSd hydration messages (bounded single pass)",
+            len(still_missing),
+        )
+        self._hydration_task = self.hass.async_create_background_task(
+            self._async_run_hydration_queue(still_missing, allow_retry=False),
+            name=f"{self.entry.domain}_hydration_retry",
+        )
+
+    async def _async_run_hydration_queue(
+        self,
+        messages: list[tuple[str, str]],
+        *,
+        allow_retry: bool = True,
+    ) -> None:
         """Publish /get sequentially with 0.8s spacing to avoid eBUS collisions."""
         self._pending_hydration = list(messages)
+        attempted: list[tuple[str, str]] = []
         timer_slots_expanded = False
         try:
             while self._pending_hydration or not timer_slots_expanded:
@@ -5573,32 +5646,9 @@ class SaunierGeniaCoordinator:
                         self._pending_hydration.extend(extra_timers)
                     continue
                 circuit, message = self._pending_hydration.pop(0)
-                if self.has_message(circuit, message):
+                if self._should_skip_hydration_item(circuit, message):
                     continue
-                if (
-                    self._active_outdoor_circuit in (CIRCUIT_HMU, CIRCUIT_HMU00)
-                    and circuit in OUTDOOR_CIRCUITS
-                    and (
-                        message in HMUX0_EXCLUSIVE_MESSAGES
-                        or (
-                            message in HMU_DEFERRED_B516_MESSAGES
-                            and not self.has_outdoor_b516_energy()
-                        )
-                    )
-                ):
-                    continue
-                if (
-                    circuit in OUTDOOR_CIRCUITS
-                    and not self._is_hmu_message_supported_for_sw(message)
-                ):
-                    continue
-                if (
-                    self._unsupported_msg_key(circuit, message)
-                    in self._unsupported_bus_messages
-                    or self._unsupported_msg_key(self.resolve_circuit(circuit), message)
-                    in self._unsupported_bus_messages
-                ):
-                    continue
+                attempted.append((circuit, message))
                 await self.async_request_get(circuit, message)
                 await asyncio.sleep(HYDRATION_STEP_DELAY_SECONDS)
         except asyncio.CancelledError:
@@ -5612,6 +5662,24 @@ class SaunierGeniaCoordinator:
                 self._async_notify_outdoor_b516_energy_listeners()
         _LOGGER.info("Completed initial staggered eBUSd hydration queue")
         self._async_verify_custom_csv_after_hydration()
+        if allow_retry and attempted and not self._unloaded:
+            pending_retry = list(
+                dict.fromkeys(
+                    item
+                    for item in attempted
+                    if not self._should_skip_hydration_item(item[0], item[1])
+                )
+            )
+            if pending_retry:
+                if self._hydration_retry_unsub is not None:
+                    self._hydration_retry_unsub()
+                self._hydration_retry_unsub = async_call_later(
+                    self.hass,
+                    HYDRATION_RETRY_DELAY_SECONDS,
+                    lambda now, items=pending_retry: self._async_on_hydration_retry(
+                        now, items
+                    ),
+                )
 
     def _filter_stale_poll_messages(
         self,

@@ -9340,6 +9340,105 @@ class TestCoordinatorLogic(unittest.TestCase):
         coord._state[(CIRCUIT_BASS3.lower(), "z1opmodecooling")] = {"value": "day"}
         self.assertTrue(coord.is_cooling_active(1))
 
+    def test_hydration_bounded_single_retry_for_unanswered_registers_issue_29(
+        self,
+    ) -> None:
+        """Issue #29: hydration schedules one bounded retry only for still-missing, non-unsupported items."""
+        from custom_components.arotherm_genia_ebusd.const import (
+            CONF_HEATING_CIRCUITS,
+            CONF_MQTT_PREFIX,
+        )
+        from custom_components.arotherm_genia_ebusd.coordinator import (
+            HYDRATION_RETRY_DELAY_SECONDS,
+        )
+
+        entry = MagicMock()
+        entry.entry_id = "issue29_retry_entry"
+        entry.data = {CONF_MQTT_PREFIX: "ebusd", CONF_HEATING_CIRCUITS: 1}
+        entry.options = {}
+        hass = MagicMock()
+        scheduled_tasks: list[Any] = []
+
+        def _capture_bg_task(coro: Any, **_kw: Any) -> MagicMock:
+            scheduled_tasks.append(coro)
+            task = MagicMock()
+            task.done.return_value = True
+            return task
+
+        hass.async_create_background_task = MagicMock(side_effect=_capture_bg_task)
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        requested: list[tuple[str, str]] = []
+
+        async def _fake_get(circuit: str, message: str) -> None:
+            requested.append((circuit, message))
+            # Simulate DewPointMonitoring answering immediately; others suffer SYN/timeout
+            if message == "DewPointMonitoring":
+                coord._state[(CIRCUIT_BASS3.lower(), "dewpointmonitoring")] = {
+                    "value": "on"
+                }
+
+        coord.async_request_get = AsyncMock(side_effect=_fake_get)  # type: ignore[method-assign]
+        coord._async_verify_custom_csv_after_hydration = MagicMock()  # type: ignore[method-assign]
+
+        timers: list[tuple[float, Any]] = []
+        cancel_mock = MagicMock()
+
+        def _fake_call_later(_h: Any, delay: float, cb: Any) -> MagicMock:
+            timers.append((delay, cb))
+            return cancel_mock
+
+        with (
+            patch(
+                "custom_components.arotherm_genia_ebusd.coordinator.async_call_later",
+                side_effect=_fake_call_later,
+            ),
+            patch("asyncio.sleep", new_callable=AsyncMock),
+        ):
+            asyncio.run(
+                coord._async_run_hydration_queue(
+                    [
+                        (CIRCUIT_BASS3, "DewPointMonitoring"),
+                        (CIRCUIT_BASS3, "OffsetOutsideTemp"),
+                        (CIRCUIT_BASS3, "Hc1DewPointOffset"),
+                        (CIRCUIT_BASS3, "MultiInputSetting"),
+                    ]
+                )
+            )
+            # 1. Initial pass requested all 4; retry scheduled once after HYDRATION_RETRY_DELAY_SECONDS
+            self.assertEqual(len(requested), 4)
+            self.assertEqual(len(timers), 1)
+            self.assertEqual(timers[0][0], HYDRATION_RETRY_DELAY_SECONDS)
+
+            # Before retry fires: OffsetOutsideTemp arrives late, MultiInputSetting marked unsupported
+            coord._state[(CIRCUIT_BASS3.lower(), "offsetoutsidetemp")] = {"value": 0.0}
+            coord._unsupported_bus_messages.add(
+                coord._unsupported_msg_key(CIRCUIT_BASS3, "MultiInputSetting")
+            )
+
+            # 2. Fire bounded retry callback -> ONLY Hc1DewPointOffset is retried
+            requested.clear()
+            timers[0][1](datetime.now())
+            self.assertEqual(len(scheduled_tasks), 1)
+            asyncio.run(scheduled_tasks.pop(0))
+            self.assertEqual(requested, [(CIRCUIT_BASS3, "Hc1DewPointOffset")])
+            # 3. Bounded: even though Hc1DewPointOffset still didn't answer, NO 2nd retry is scheduled
+            self.assertEqual(len(timers), 1)
+
+            # 4. Zero-traffic case: if everything answered on pass 1, no retry timer is even scheduled
+            coord._state[(CIRCUIT_BASS3.lower(), "hc1dewpointoffset")] = {"value": 2.0}
+            timers.clear()
+            asyncio.run(
+                coord._async_run_hydration_queue([(CIRCUIT_BASS3, "Hc1DewPointOffset")])
+            )
+            self.assertEqual(len(timers), 0)
+
+            # 5. async_unload cancels a pending retry timer cleanly
+            coord._hydration_retry_unsub = cancel_mock
+            asyncio.run(coord.async_unload())
+            cancel_mock.assert_called_once()
+            self.assertIsNone(coord._hydration_retry_unsub)
+
 
 if __name__ == "__main__":
     unittest.main()
