@@ -547,8 +547,15 @@ class TestSensorRegistry(unittest.TestCase):
             self.assertEqual(_check_energy_integration(mock_coord), expected)
 
     def test_stats_sensors_are_diagnostic_and_hc1_pump_is_primary(self) -> None:
-        """Verify all stats_* counters use EntityCategory.DIAGNOSTIC while hc1_pump_status stays primary."""
+        """Verify all stats_* counters use EntityCategory.DIAGNOSTIC while hc1_pump_status is a primary binary_sensor (#38)."""
+        from unittest.mock import MagicMock
+
+        from homeassistant.components.binary_sensor import BinarySensorDeviceClass
         from homeassistant.const import EntityCategory
+
+        from custom_components.arotherm_genia_ebusd.binary_sensor import (
+            BINARY_SENSOR_DESCRIPTIONS,
+        )
 
         stats_descs = [d for d in SENSOR_DESCRIPTIONS if d.key.startswith("stats_")]
         self.assertEqual(len(stats_descs), 32)
@@ -559,8 +566,23 @@ class TestSensorRegistry(unittest.TestCase):
                 f"Expected {desc.key} to have EntityCategory.DIAGNOSTIC",
             )
 
-        hc1_pump = next(d for d in SENSOR_DESCRIPTIONS if d.key == "hc1_pump_status")
+        self.assertFalse(any(d.key == "hc1_pump_status" for d in SENSOR_DESCRIPTIONS))
+        self.assertIn("bass3_hc1pumpstatus_value", DEPRECATED_UNIQUE_ID_SUFFIXES)
+
+        hc1_pump = next(
+            d for d in BINARY_SENSOR_DESCRIPTIONS if d.key == "hc1_pump_status"
+        )
         self.assertIsNone(hc1_pump.entity_category)
+        self.assertEqual(hc1_pump.device_class, BinarySensorDeviceClass.RUNNING)
+        self.assertEqual(hc1_pump.message, "Hc1PumpStatus")
+
+        coord = MagicMock()
+        coord.get_str.return_value = "1"
+        self.assertIs(hc1_pump.is_on_fn(coord), True)
+        coord.get_str.return_value = "0"
+        self.assertIs(hc1_pump.is_on_fn(coord), False)
+        coord.get_str.return_value = None
+        self.assertIsNone(hc1_pump.is_on_fn(coord))
 
     def test_delta_sensors_use_celsius_and_temperature_delta(self) -> None:
         """Verify temperature-delta sensors use UnitOfTemperature.CELSIUS instead of legacy K."""

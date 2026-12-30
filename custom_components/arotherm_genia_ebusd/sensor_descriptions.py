@@ -2840,16 +2840,6 @@ SENSOR_DESCRIPTIONS: tuple[SaunierGeniaSensorEntityDescription, ...] = (
         options=HWC_STATUS_OPTIONS,
     ),
     SaunierGeniaSensorEntityDescription(
-        key="hc1_pump_status",
-        translation_key="hc1_pump_status",
-        device_key=DEVICE_CLIMATE_CONTROLLER,
-        circuit=CIRCUIT_BASS3,
-        message="Hc1PumpStatus",
-        field="value",
-        state_class=SensorStateClass.MEASUREMENT,
-        is_integer=True,
-    ),
-    SaunierGeniaSensorEntityDescription(
         key="hydraulic_scheme",
         translation_key="hydraulic_scheme",
         device_key=DEVICE_CLIMATE_CONTROLLER,

@@ -737,6 +737,9 @@
       "solar_pump": {
         "name": "Pompa Solare"
       },
+      "hc1_pump_status": {
+        "name": "Stato circolatore Circuito 1"
+      },
       "hc2_pump_status": {
         "name": "Stato circolatore Circuito 2"
       },
@@ -1099,9 +1102,6 @@
           "load": "Carica bollitore ACS",
           "off": "Spento"
         }
-      },
-      "hc1_pump_status": {
-        "name": "Stato circolatore Circuito 1"
       },
       "hydraulic_scheme": {
         "name": "Codice schema idraulico impianto"

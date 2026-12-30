@@ -737,6 +737,9 @@
       "solar_pump": {
         "name": "Solarpumpe"
       },
+      "hc1_pump_status": {
+        "name": "Pumpenstatus Heizkreis 1"
+      },
       "hc2_pump_status": {
         "name": "Pumpenstatus Heizkreis 2"
       },
@@ -1099,9 +1102,6 @@
           "load": "Speicherladung aktiv",
           "off": "Aus"
         }
-      },
-      "hc1_pump_status": {
-        "name": "Pumpenstatus Heizkreis 1"
       },
       "hydraulic_scheme": {
         "name": "Hydraulikplan-Code des Systems"

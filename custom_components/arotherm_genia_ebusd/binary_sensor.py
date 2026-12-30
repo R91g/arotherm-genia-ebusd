@@ -555,6 +555,16 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[SaunierGeniaBinarySensorEntityDescription, ...
         is_on_fn=_check_energy_integration,
     ),
     SaunierGeniaBinarySensorEntityDescription(
+        key="hc1_pump_status",
+        translation_key="hc1_pump_status",
+        device_key=DEVICE_CLIMATE_CONTROLLER,
+        circuit=CIRCUIT_BASS3,
+        message="Hc1PumpStatus",
+        field="value",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        is_on_fn=_make_zone_bool_checker("Hc1PumpStatus"),
+    ),
+    SaunierGeniaBinarySensorEntityDescription(
         key="z1_heating_demand",
         translation_key="z1_heating_demand",
         device_key=DEVICE_CLIMATE_CONTROLLER,

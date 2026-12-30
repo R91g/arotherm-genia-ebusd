@@ -737,6 +737,9 @@
       "solar_pump": {
         "name": "Solar Pump"
       },
+      "hc1_pump_status": {
+        "name": "Circuit 1 Pump Status"
+      },
       "hc2_pump_status": {
         "name": "Circuit 2 Pump Status"
       },
@@ -1099,9 +1102,6 @@
           "load": "Charging DHW Cylinder",
           "off": "Off"
         }
-      },
-      "hc1_pump_status": {
-        "name": "Circuit 1 Pump Status"
       },
       "hydraulic_scheme": {
         "name": "System Hydraulic Scheme Code"

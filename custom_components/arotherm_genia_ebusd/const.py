@@ -537,6 +537,7 @@ DEPRECATED_UNIQUE_ID_SUFFIXES: tuple[str, ...] = (
     "number_basv3_dewpointoffset_value",
     "number_ctlv2_dewpointoffset_value",
     "number_ctlv3_dewpointoffset_value",
+    "bass3_hc1pumpstatus_value",
 )
 
 # Timing & Hydration Constants

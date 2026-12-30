@@ -737,6 +737,9 @@
       "solar_pump": {
         "name": "Pompe Solaire"
       },
+      "hc1_pump_status": {
+        "name": "État du circulateur Circuit 1"
+      },
       "hc2_pump_status": {
         "name": "État du circulateur Circuit 2"
       },
@@ -1099,9 +1102,6 @@
           "load": "Charge ballon ECS en cours",
           "off": "Arrêt"
         }
-      },
-      "hc1_pump_status": {
-        "name": "État du circulateur Circuit 1"
       },
       "hydraulic_scheme": {
         "name": "Code schéma hydraulique du système"

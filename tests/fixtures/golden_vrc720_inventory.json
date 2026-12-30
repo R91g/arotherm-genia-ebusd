@@ -19,7 +19,6 @@
       "bass3_hc1flowtemp_value",
       "bass3_hc1heatcurveadaption_value",
       "bass3_hc1mixermovement_value",
-      "bass3_hc1pumpstatus_value",
       "bass3_hcstoragetempbottom_value",
       "bass3_hcstoragetemptop_value",
       "bass3_holidayenddate_day",
@@ -190,6 +189,7 @@
     "binary_sensor": [
       "binary_bass3_appsessionstatus_status",
       "binary_bass3_coolingreleasestatus_value",
+      "binary_bass3_hc1pumpstatus_value",
       "binary_bass3_maintenancedue_value",
       "binary_bass3_solarpump_value",
       "binary_bass3_z1coolingtimeslotactive_value",
@@ -307,7 +307,6 @@
       "bass3_hc1flowtemp_value",
       "bass3_hc1heatcurveadaption_value",
       "bass3_hc1mixermovement_value",
-      "bass3_hc1pumpstatus_value",
       "bass3_hc2actualflowtempdesired_value",
       "bass3_hc2circuittype_mctype",
       "bass3_hc2flowtemp_value",
@@ -492,6 +491,7 @@
     "binary_sensor": [
       "binary_bass3_appsessionstatus_status",
       "binary_bass3_coolingreleasestatus_value",
+      "binary_bass3_hc1pumpstatus_value",
       "binary_bass3_hc2pumpstatus_value",
       "binary_bass3_maintenancedue_value",
       "binary_bass3_solarpump_value",
@@ -634,7 +634,6 @@
       "bass3_hc1flowtemp_value",
       "bass3_hc1heatcurveadaption_value",
       "bass3_hc1mixermovement_value",
-      "bass3_hc1pumpstatus_value",
       "bass3_hc2actualflowtempdesired_value",
       "bass3_hc2circuittype_mctype",
       "bass3_hc2flowtemp_value",
@@ -830,6 +829,7 @@
     "binary_sensor": [
       "binary_bass3_appsessionstatus_status",
       "binary_bass3_coolingreleasestatus_value",
+      "binary_bass3_hc1pumpstatus_value",
       "binary_bass3_hc2pumpstatus_value",
       "binary_bass3_maintenancedue_value",
       "binary_bass3_solarpump_value",
@@ -975,7 +975,6 @@
       "bass3_hc1flowtemp_value",
       "bass3_hc1heatcurveadaption_value",
       "bass3_hc1mixermovement_value",
-      "bass3_hc1pumpstatus_value",
       "bass3_hc2actualflowtempdesired_value",
       "bass3_hc2circuittype_mctype",
       "bass3_hc2flowtemp_value",
@@ -1194,6 +1193,7 @@
     "binary_sensor": [
       "binary_bass3_appsessionstatus_status",
       "binary_bass3_coolingreleasestatus_value",
+      "binary_bass3_hc1pumpstatus_value",
       "binary_bass3_hc2pumpstatus_value",
       "binary_bass3_hc3pumpstatus_value",
       "binary_bass3_maintenancedue_value",

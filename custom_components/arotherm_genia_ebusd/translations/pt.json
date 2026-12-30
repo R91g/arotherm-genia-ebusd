@@ -737,6 +737,9 @@
       "solar_pump": {
         "name": "Bomba Solar"
       },
+      "hc1_pump_status": {
+        "name": "Estado da bomba circuladora Circuito 1"
+      },
       "hc2_pump_status": {
         "name": "Estado da bomba circuladora Circuito 2"
       },
@@ -1099,9 +1102,6 @@
           "load": "A carregar acumulador de AQS",
           "off": "Desligado"
         }
-      },
-      "hc1_pump_status": {
-        "name": "Estado da bomba circuladora Circuito 1"
       },
       "hydraulic_scheme": {
         "name": "Código do esquema hidráulico do sistema"

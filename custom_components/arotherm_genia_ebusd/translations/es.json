@@ -737,6 +737,9 @@
       "solar_pump": {
         "name": "Bomba Solar"
       },
+      "hc1_pump_status": {
+        "name": "Estado bomba Circuito 1"
+      },
       "hc2_pump_status": {
         "name": "Estado bomba Circuito 2"
       },
@@ -1099,9 +1102,6 @@
           "load": "Cargando depósito ACS",
           "off": "Apagado"
         }
-      },
-      "hc1_pump_status": {
-        "name": "Estado bomba Circuito 1"
       },
       "hydraulic_scheme": {
         "name": "Código de esquema hidráulico"
