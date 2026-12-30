@@ -870,6 +870,44 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
         self.assertNotIn(ISSUE_OUTDATED_HMUX0_CSV, coord._active_repair_issues)
         self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
 
+        # 2b. VWZIO with LpcPowerLimit present but HW0504 passive-only (`u`) RunDataBackupHeaterPower
+        #     or undecoded SecondaryCircuitStatus keeps ISSUE_OUTDATED_VWZIO_CSV active (does not wipe MQTT markers)
+        coord._missing_vwzio_registers.add("mqtt_marker")
+        tcp_vwzio_passive_bh = [
+            b"version: ebusd 26.1\n",
+            b'address 08: slave #11, scanned "MF=Vaillant;ID=HMUX0;SW=0407;HW=0504", loaded "vaillant/08.hmux0.csv"\n',
+            b'address 76: slave #9, scanned "MF=Vaillant;ID=VWZIO;SW=0904;HW=0504", loaded "vaillant/76.vwzio.HW0504.csv"\n',
+            b"\n",
+            b"r;u,hmux0,RunDataLowPressure,lp,,08,b509,5402006009,ign,,IGN:4,,,,value,,EXP,,bar,\n",
+            b"\n",
+            b"r9;u,hmux0,RunDataEnergyIntegral,ei,,08,b509,540200fe0a,ign,,IGN:4,,,,value,,SIN,,,\n",
+            b"\n",
+            b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
+            b"uw,vwzio,LpcPowerLimit,lpc,,76,b531,01,value,,UIN,-10,W,\n",
+            b"\n",
+            b"u,vwzio,RunDataBackupHeaterPower,bh,,76,b509,540200bf0d,ign,,IGN:4,,,,value,,EXP,,W,\n",
+            b"\n",
+            b"u,vwzio,SecondaryCircuitStatus,scs,,76,b512,0f,status,,HEX:7,,,\n",
+            b"\n",
+        ]
+        r_vwz_old = AsyncMock()
+        r_vwz_old.readline = AsyncMock(side_effect=tcp_vwzio_passive_bh)
+        w_vwz_old = MagicMock()
+        w_vwz_old.drain = AsyncMock()
+        w_vwz_old.wait_closed = AsyncMock()
+
+        with (
+            patch("asyncio.open_connection", return_value=(r_vwz_old, w_vwz_old)),
+            patch(
+                "homeassistant.helpers.device_registry.async_get",
+                return_value=MagicMock(),
+            ),
+        ):
+            asyncio.run(coord._async_fetch_ebusd_tcp_info())
+
+        self.assertIn(ISSUE_OUTDATED_VWZIO_CSV, coord._active_repair_issues)
+        self.assertIn("mqtt_marker", coord._missing_vwzio_registers)
+
         # 3. Updating both CSVs clears both repairs cleanly
         tcp_updated = [
             b"version: ebusd 26.1\n",
@@ -882,6 +920,10 @@ class TestEbusdTcpScanMetadata(unittest.TestCase):
             b"\n",
             b"uw,hmux0,LpcPowerLimit,lpc,,08,b531,01,value,,UIN,-10,W,\n",
             b"uw,vwzio,LpcPowerLimit,lpc,,76,b531,01,value,,UIN,-10,W,\n",
+            b"\n",
+            b"r;u,vwzio,RunDataBackupHeaterPower,bh,,76,b509,540200a00a,ign,,IGN:4,,,,value,,UIN,,W,\n",
+            b"\n",
+            b"u,vwzio,SecondaryCircuitStatus,scs,,76,b512,0f,pump_mode,m,UCH,,,valve_mode,m,UCH,,,\n",
             b"\n",
         ]
         r2 = AsyncMock()

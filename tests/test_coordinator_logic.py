@@ -8238,12 +8238,16 @@ class TestCoordinatorLogic(unittest.TestCase):
             )
             ent_reg.async_update_entity.assert_not_called()
 
-            # 3. Live finite probe reading auto-enables vwzio_heater_flow_temp once
+            # 3. Live finite probe reading auto-enables both vwzio_heater_flow_temp and backup_heater_power once
             push_mqtt(
                 "ebusd/vwzio/RunDataHeaterFlowTemp", '{"value": {"value": 33.95}}'
             )
-            ent_reg.async_update_entity.assert_called_once_with(
+            self.assertEqual(ent_reg.async_update_entity.call_count, 2)
+            ent_reg.async_update_entity.assert_any_call(
                 "sensor.vwzio_heater_flow_temp", disabled_by=None
+            )
+            ent_reg.async_update_entity.assert_any_call(
+                "sensor.vwzio_backup_heater_power", disabled_by=None
             )
             ent_reg.async_update_entity.reset_mock()
 
@@ -8251,10 +8255,13 @@ class TestCoordinatorLogic(unittest.TestCase):
             push_mqtt("ebusd/vwzio/RunDataHeaterFlowTemp", '{"value": {"value": 34.1}}')
             ent_reg.async_update_entity.assert_not_called()
 
-            # 4. Live real immersion heater power (>= 100 W) auto-enables backup_heater_power once
-            push_mqtt(
-                "ebusd/vwzio/RunDataBackupHeaterPower", '{"value": {"value": 1000}}'
-            )
+            # 4. Standalone live real immersion heater power (>= 100 W) also auto-enables backup_heater_power once
+            coord_pwr = SaunierGeniaCoordinator(hass, entry)
+            msg_pwr = MagicMock()
+            msg_pwr.topic = "ebusd/vwzio/RunDataBackupHeaterPower"
+            msg_pwr.payload = '{"value": {"value": 1000}}'
+            msg_pwr.retain = False
+            coord_pwr._async_on_mqtt_message(msg_pwr)
             ent_reg.async_update_entity.assert_called_once_with(
                 "sensor.vwzio_backup_heater_power", disabled_by=None
             )

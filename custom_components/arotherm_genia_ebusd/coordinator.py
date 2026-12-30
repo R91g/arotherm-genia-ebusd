@@ -4390,8 +4390,9 @@ class SaunierGeniaCoordinator:
 
         Returns:
             True  - Write acknowledged by the bus (e.g. 'done' or non-ERR response).
-            False - All retry attempts failed due to transient eBUS errors (do not fall back to blind MQTT).
-            None  - TCP unavailable, socket error, unsafe payload, or non-transient error (fall back to MQTT).
+            False - Write explicitly rejected by eBUSd with a non-transient ERR, or all retry
+                    attempts failed due to transient eBUS errors (do not fall back to blind MQTT).
+            None  - TCP unavailable, socket error, or unsafe payload (fall back to MQTT).
         """
         if not self.is_ebusd_tcp_enabled or not self._tcp_write_available:
             return None
@@ -4876,12 +4877,15 @@ class SaunierGeniaCoordinator:
     def _async_maybe_auto_enable_hydraulic_entity(
         self, msg_lower: str, parsed: dict[str, Any]
     ) -> None:
-        """One-shot auto-enable for disabled-by-default hydraulic backup-heater sensors.
+        """One-shot auto-enable for disabled-by-default hydraulic backup-heater and LPC sensors.
 
-        - RunDataHeaterFlowTemp: enables on any finite temperature in [-40, 250] °C
-          (modules without an immersion heater probe such as HPIM 7 / VWZ AI reply -inf -> None).
-        - RunDataBackupHeaterPower: enables only on finite power >= 100 W
-          (filters 0 W idle and HW=0504 5 W hydraulic board standby draw).
+        - RunDataHeaterFlowTemp: enables both ``vwzio_heater_flow_temp`` and
+          ``backup_heater_power`` on any finite temperature in [-40, 250] °C
+          (modules without an immersion heater probe such as HPIM 7 / VWZ AI reply -inf -> None,
+          so a finite probe reading confirms physical backup-heater hardware even while idle).
+        - RunDataBackupHeaterPower: also independently enables ``backup_heater_power`` on
+          finite power >= 100 W (filters 0 W idle and HW=0504 5 W hydraulic board standby draw).
+        - LpcPowerLimit: enables ``lpc_power_limit`` on active power limits (0 < W < 655350).
 
         Only promotes entities disabled by the integration (never overrides user
         disables and never auto-disables back).
@@ -4915,21 +4919,32 @@ class SaunierGeniaCoordinator:
             return
         from homeassistant.helpers import entity_registry as er
 
+        target_keys = [msg_lower]
+        if (
+            msg_lower == "rundataheaterflowtemp"
+            and "rundatabackupheaterpower" not in self._auto_enabled_hydraulic_messages
+            and "rundatabackupheaterpower" in HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES
+        ):
+            target_keys.append("rundatabackupheaterpower")
+
+        uid_to_key = {
+            f"{entry_id}_{HYDRAULIC_AUTO_ENABLE_UID_SUFFIXES[k]}": k
+            for k in target_keys
+        }
         ent_reg = er.async_get(self.hass)
-        target_uid = f"{entry_id}_{uid_suffix}"
         for reg_entry in list(er.async_entries_for_config_entry(ent_reg, entry_id)):
-            if getattr(reg_entry, "unique_id", None) != target_uid:
+            matched_key = uid_to_key.get(getattr(reg_entry, "unique_id", None) or "")
+            if matched_key is None:
                 continue
-            self._auto_enabled_hydraulic_messages.add(msg_lower)
+            self._auto_enabled_hydraulic_messages.add(matched_key)
             if reg_entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION:
                 _LOGGER.info(
-                    "Detected live hydraulic backup-heater telemetry (%s=%s); auto-enabling %s",
+                    "Detected live hydraulic telemetry (%s=%s); auto-enabling %s",
                     msg_lower,
                     num_val,
                     reg_entry.entity_id,
                 )
                 ent_reg.async_update_entity(reg_entry.entity_id, disabled_by=None)
-            return
 
     @callback
     def _async_maybe_auto_enable_fan2_entities(
@@ -6705,7 +6720,9 @@ class SaunierGeniaCoordinator:
                         self._legacy_hmu_field_circuits.discard(c_out)
                     self._async_set_repair_issue(outdoor_issue, active=False)
 
-        # 3. Hydraulic (76.vwzio* / 76.vwz) CSVs — verify LpcPowerLimit on a hydraulic circuit.
+        # 3. Hydraulic (76.vwzio* / 76.vwz) CSVs — verify LpcPowerLimit, active-readable
+        #    RunDataBackupHeaterPower (`r;u`, catching HW0504 pre-rc.2 `u`-only CSVs),
+        #    and decoded SecondaryCircuitStatus (`pump_mode` + `valve_mode`, #38).
         if has_vwzio_csv:
             lpc_defs, missing_lpc = await _tcp_find_defs("LpcPowerLimit")
             lpc_circuits = {
@@ -6720,9 +6737,55 @@ class SaunierGeniaCoordinator:
                 self._missing_vwzio_registers.add("lpcpowerlimit")
                 self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
             elif any(c in lpc_circuits for c in HYDRAULIC_CIRCUITS):
-                self._missing_vwzio_registers.clear()
-                self._legacy_vwzio_active_poll = False
-                self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
+                self._missing_vwzio_registers.discard("lpcpowerlimit")
+                vwzio_ok = True
+
+                bh_defs, missing_bh = await _tcp_find_defs("RunDataBackupHeaterPower")
+                readable_bh_circuits = {
+                    parts[1].strip().lower()
+                    for line in bh_defs
+                    if len(parts := line.split(",", 3)) >= 4
+                    and parts[2].strip().lower() == "rundatabackupheaterpower"
+                    and any(
+                        tok.strip().startswith("r")
+                        for tok in parts[0].strip().lower().split(";")
+                    )
+                }
+                if missing_bh or (
+                    bh_defs
+                    and not any(c in readable_bh_circuits for c in HYDRAULIC_CIRCUITS)
+                ):
+                    vwzio_ok = False
+                    self._missing_vwzio_registers.add("rundatabackupheaterpower_r")
+                    self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
+                elif any(c in readable_bh_circuits for c in HYDRAULIC_CIRCUITS):
+                    self._missing_vwzio_registers.discard("rundatabackupheaterpower_r")
+
+                scs_defs, missing_scs = await _tcp_find_defs("SecondaryCircuitStatus")
+                decoded_scs_circuits = {
+                    parts[1].strip().lower()
+                    for line in scs_defs
+                    if len(parts := line.split(",", 3)) >= 4
+                    and parts[2].strip().lower() == "secondarycircuitstatus"
+                    and "pump_mode" in line.lower()
+                    and "valve_mode" in line.lower()
+                }
+                if missing_scs or (
+                    scs_defs
+                    and not any(c in decoded_scs_circuits for c in HYDRAULIC_CIRCUITS)
+                ):
+                    vwzio_ok = False
+                    self._missing_vwzio_registers.add("secondarycircuitstatus_decoded")
+                    self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=True)
+                elif any(c in decoded_scs_circuits for c in HYDRAULIC_CIRCUITS):
+                    self._missing_vwzio_registers.discard(
+                        "secondarycircuitstatus_decoded"
+                    )
+
+                if vwzio_ok:
+                    self._missing_vwzio_registers.clear()
+                    self._legacy_vwzio_active_poll = False
+                    self._async_set_repair_issue(ISSUE_OUTDATED_VWZIO_CSV, active=False)
 
     async def _async_fetch_ebusd_tcp_info(self) -> None:
         """Fetch daemon health, metrics, and loaded CSV status directly from eBUSd TCP socket."""
