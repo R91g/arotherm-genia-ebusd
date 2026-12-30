@@ -9229,6 +9229,117 @@ class TestCoordinatorLogic(unittest.TestCase):
         fake_live_task.cancel.assert_called_once()
         self.assertIsNone(coord._optional_live_poll_task)
 
+    def test_vrc720_cooling_active_winter_vs_summer_disambiguation_issue_41(
+        self,
+    ) -> None:
+        """Issue #41: VRC 720 with both heating+cooling auto and CoolingReleaseStatus=on stays HEAT in winter."""
+        import json
+
+        from homeassistant.components.climate import HVACMode
+
+        from custom_components.arotherm_genia_ebusd.climate import (
+            SaunierGeniaZoneClimate,
+        )
+        from custom_components.arotherm_genia_ebusd.const import (
+            CIRCUIT_BROADCAST,
+            CONF_HEATING_CIRCUITS,
+            CONF_MQTT_PREFIX,
+        )
+
+        entry = MagicMock()
+        entry.entry_id = "issue41_cooling_entry"
+        entry.data = {CONF_MQTT_PREFIX: "ebusd", CONF_HEATING_CIRCUITS: 1}
+        entry.options = {}
+        hass = MagicMock()
+        hass.async_create_task = MagicMock(
+            side_effect=lambda coro, **_kw: (
+                coro.close() if hasattr(coro, "close") else None
+            )
+        )
+        coord = SaunierGeniaCoordinator(hass, entry)
+
+        def _push_live(circuit: str, message: str, value: str) -> None:
+            msg = MagicMock()
+            msg.topic = f"ebusd/{circuit}/{message}"
+            msg.payload = json.dumps({"value": {"value": value}})
+            msg.retain = False
+            coord._async_on_mqtt_message(msg)
+
+        # Real @ChristianForstner CTLV3 winter DHW snapshot (December, ~7 °C)
+        coord._state[(CIRCUIT_BASS3.lower(), "hc1coolingenabled")] = {"value": "on"}
+        coord._state[(CIRCUIT_BASS3.lower(), "z1opmode")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3.lower(), "z1opmodecooling")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3.lower(), "coolingreleasestatus")] = {"value": "on"}
+        coord._state[(CIRCUIT_BASS3.lower(), "systemoperatingstate")] = {"value": "dhw"}
+        coord._state[(CIRCUIT_BROADCAST, "coolingstatus")] = {"status": "off"}
+        coord._state[(CIRCUIT_BASS3.lower(), "outsidetempavg")] = {"value": 6.63}
+        coord._state[(CIRCUIT_BASS3.lower(), "displayedoutsidetemp")] = {"value": 7.96}
+        coord._state[(CIRCUIT_BASS3.lower(), "coolingoutsidetempthreshold")] = {
+            "value": 25.0
+        }
+        coord._state[(CIRCUIT_BASS3.lower(), "hc1summertemplimit")] = {"value": 10.0}
+
+        climate = SaunierGeniaZoneClimate(coord, zone=1)
+        self.assertIn((CIRCUIT_BASS3, "OutsideTempAvg"), climate._subscriptions)
+        self.assertIn(
+            (CIRCUIT_BASS3, "CoolingOutsideTempThreshold"), climate._subscriptions
+        )
+        self.assertIn((CIRCUIT_BASS3, "Hc1SummerTempLimit"), climate._subscriptions)
+
+        # 1. Winter DHW / standby below CoolingOutsideTempThreshold -> HEAT (not COOL)
+        self.assertFalse(coord.is_cooling_active(1))
+        self.assertEqual(climate.hvac_mode, HVACMode.HEAT)
+
+        coord._state[(CIRCUIT_BASS3.lower(), "systemoperatingstate")] = {
+            "value": "standby"
+        }
+        self.assertFalse(coord.is_cooling_active(1))
+        self.assertEqual(climate.hvac_mode, HVACMode.HEAT)
+
+        # 2. Mild winter afternoon briefly above Hc1SummerTempLimit (11.5 > 10)
+        #    while damped OutsideTempAvg (8.0) is still far below CoolingOutsideTempThreshold (25) -> stays HEAT
+        coord._state[(CIRCUIT_BASS3.lower(), "displayedoutsidetemp")] = {"value": 11.5}
+        coord._state[(CIRCUIT_BASS3.lower(), "outsidetempavg")] = {"value": 8.0}
+        self.assertFalse(coord.is_cooling_active(1))
+
+        # 3. Active winter heating -> always HEAT even if thresholds are warm
+        coord._state[(CIRCUIT_BASS3.lower(), "systemoperatingstate")] = {
+            "value": "heating"
+        }
+        coord._state[(CIRCUIT_BASS3.lower(), "outsidetempavg")] = {"value": 26.0}
+        self.assertFalse(coord.is_cooling_active(1))
+
+        # 4. Hot summer standby/DHW (OutsideTempAvg >= CoolingOutsideTempThreshold) -> COOL
+        coord._state[(CIRCUIT_BASS3.lower(), "systemoperatingstate")] = {
+            "value": "standby"
+        }
+        coord._state[(CIRCUIT_BASS3.lower(), "outsidetempavg")] = {"value": 26.5}
+        self.assertTrue(coord.is_cooling_active(1))
+        self.assertEqual(climate.hvac_mode, HVACMode.COOL)
+
+        # 5. Live cooling latches cooling season so cool summer night in standby stays COOL
+        coord._state[(CIRCUIT_BASS3.lower(), "outsidetempavg")] = {"value": 19.0}
+        _push_live("ctlv3", "SystemOperatingState", "cooling")
+        self.assertTrue(coord.is_cooling_active(1))
+        _push_live("ctlv3", "SystemOperatingState", "standby")
+        self.assertTrue(coord.is_cooling_active(1))
+        self.assertEqual(climate.hvac_mode, HVACMode.COOL)
+
+        # 6. First live heating frame clears cooling season latch -> back to HEAT
+        _push_live("ctlv3", "SystemOperatingState", "heating")
+        self.assertFalse(coord.is_cooling_active(1))
+        _push_live("ctlv3", "SystemOperatingState", "standby")
+        self.assertFalse(coord.is_cooling_active(1))
+
+        # 7. Heating explicitly off OR cooling in manual 'day' -> COOL regardless of cold temp
+        coord._state[(CIRCUIT_BASS3.lower(), "outsidetempavg")] = {"value": 6.0}
+        coord._state[(CIRCUIT_BASS3.lower(), "z1opmode")] = {"value": "off"}
+        self.assertTrue(coord.is_cooling_active(1))
+
+        coord._state[(CIRCUIT_BASS3.lower(), "z1opmode")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3.lower(), "z1opmodecooling")] = {"value": "day"}
+        self.assertTrue(coord.is_cooling_active(1))
+
 
 if __name__ == "__main__":
     unittest.main()

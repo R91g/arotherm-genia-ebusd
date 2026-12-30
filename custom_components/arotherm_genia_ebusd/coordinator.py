@@ -9247,6 +9247,9 @@ class SaunierGeniaCoordinator:
             return False
         z_prefix = f"Z{zone}"
         profile = self.controller_profile
+        outside_temp = self.get_float(CIRCUIT_BASS3, "DisplayedOutsideTemp", "value")
+        if outside_temp is None:
+            outside_temp = self.get_float(CIRCUIT_BROADCAST, "Outsidetemp", "temp")
         return profile.is_cooling_active(
             hc_cooling_enabled=(
                 self.get_str(CIRCUIT_BASS3, f"Hc{zone}CoolingEnabled", "value") or ""
@@ -9282,6 +9285,14 @@ class SaunierGeniaCoordinator:
             .strip()
             .lower(),
             latched_cooling_season=self._vrc700_cooling_season_latched,
+            outside_temp=outside_temp,
+            outside_temp_avg=self.get_float(CIRCUIT_BASS3, "OutsideTempAvg", "value"),
+            cooling_outside_temp_threshold=self.get_float(
+                CIRCUIT_BASS3, "CoolingOutsideTempThreshold", "value"
+            ),
+            hc_summer_temp_limit=self.get_float(
+                CIRCUIT_BASS3, f"Hc{zone}SummerTempLimit", "value"
+            ),
         )
 
     def get_zone_quick_veto_remaining_minutes(self, zone: int = 1) -> int | None:

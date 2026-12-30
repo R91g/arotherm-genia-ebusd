@@ -491,12 +491,20 @@ class ControllerProfile:
         system_operating_state: str,
         broadcast_cooling_status: str,
         latched_cooling_season: bool = False,
+        outside_temp: float | None = None,
+        outside_temp_avg: float | None = None,
+        cooling_outside_temp_threshold: float | None = None,
+        hc_summer_temp_limit: float | None = None,
     ) -> bool:
         """Evaluate whether cooling mode is active for a zone under this controller's seasonal rules.
 
-        - VRC 720 (date-locked cooling season): ``CoolingReleaseStatus`` tracks live hardware
-          authorization (date window + outdoor temp), so ``cool_mode == 'day'`` or
-          ``cool_mode in ('auto', 'night')`` with ``cooling_release == 'on'`` is active cooling.
+        - VRC 720 (date-locked cooling season): ``cool_mode == 'day'`` or heating explicitly off
+          with ``cooling_release == 'on'`` is active cooling. When BOTH heating and cooling are
+          enabled year-round (``Z{n}OpMode`` and ``Z{n}OpModeCooling`` in ``auto``/``night``),
+          ``CoolingReleaseStatus`` can remain ``'on'`` even in winter (#41), so live
+          ``SystemOperatingState`` / ``broadcast/CoolingStatus``, latched cooling season, and
+          outdoor temperatures vs ``CoolingOutsideTempThreshold`` / ``Hc{n}SummerTempLimit``
+          disambiguate winter standby/DHW from summer cooling.
         - VRC 700 (no cooling date lock): ``Z{n}OpMode`` and ``Z{n}OpModeCooling='auto'``
           coexist year-round by default and ``CoolingReleaseStatus`` reflects the installer
           automatic-cooling setting (stays ``'on'`` in winter). Cooling requires
@@ -531,11 +539,48 @@ class ControllerProfile:
         if cool_mode in ("auto", "day", "night"):
             if cool_mode == "day":
                 return True
-            if cooling_release == "on":
-                return True
             if cooling_release == "off":
                 return False
-            return heat_mode not in ("auto", "day", "night")
+            heat_active = heat_mode in ("auto", "day", "night")
+            if cooling_release == "on":
+                if not heat_active:
+                    return True
+                if system_operating_state == "cooling" or broadcast_cooling_status in (
+                    "on",
+                    "1",
+                    "true",
+                ):
+                    return True
+                if system_operating_state == "heating":
+                    return False
+                if latched_cooling_season:
+                    return True
+                valid_out_avg = (
+                    outside_temp_avg
+                    if outside_temp_avg is not None
+                    and -50.0 <= outside_temp_avg <= 60.0
+                    else None
+                )
+                valid_out = (
+                    outside_temp
+                    if outside_temp is not None and -50.0 <= outside_temp <= 60.0
+                    else None
+                )
+                cooling_temp = valid_out_avg if valid_out_avg is not None else valid_out
+                if (
+                    cooling_outside_temp_threshold is not None
+                    and 0.0 < cooling_outside_temp_threshold < 60.0
+                    and cooling_temp is not None
+                ):
+                    return cooling_temp >= cooling_outside_temp_threshold
+                if (
+                    hc_summer_temp_limit is not None
+                    and 0.0 < hc_summer_temp_limit < 60.0
+                    and valid_out is not None
+                ):
+                    return valid_out >= hc_summer_temp_limit
+                return True
+            return not heat_active
 
         return False
 

@@ -545,27 +545,6 @@ add_reload_candidate() {
     fi
 }
 
-discover_supervisor_ebusd_hosts() {
-    [ -n "${SUPERVISOR_TOKEN:-}" ] || return 0
-    addons_json=""
-    if [ "$HTTP_TOOL" = "curl" ]; then
-        addons_json=$(curl -fsS --max-time 2 \
-            -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
-            "http://supervisor/addons" 2>/dev/null) || return 0
-    else
-        addons_json=$(wget -qO- -T 2 \
-            --header="Authorization: Bearer ${SUPERVISOR_TOKEN}" \
-            "http://supervisor/addons" 2>/dev/null) || return 0
-    fi
-    # Extract any installed add-on slug containing 'ebusd' (POSIX sh / BusyBox safe)
-    sup_slugs=$(printf '%s' "$addons_json" \
-        | tr '{},' '\n\n\n' \
-        | sed -n 's/.*"slug"[[:space:]]*:[[:space:]]*"\([^"]*[eE][bB][uU][sS][dD][^"]*\)".*/\1/p') || return 0
-    for sup_slug in $sup_slugs; do
-        add_reload_candidate "$(printf '%s' "$sup_slug" | tr '_' '-')"
-    done
-}
-
 RELOAD_OK=0
 if [ "$DO_RELOAD" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     if [ $((INSTALLED + UPDATED)) -eq 0 ]; then
@@ -578,13 +557,12 @@ if [ "$DO_RELOAD" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
                 add_reload_candidate "$(printf '%s' "$DETECTED_ADDON_SLUG" | tr '_' '-')"
             fi
             for configs_root in /app_configs /addon_configs; do
-                for addon_dir in "${configs_root}"/*_ebusd; do
+                for addon_dir in "${configs_root}"/*_ebusd "${configs_root}"/*_ebusd_*; do
                     if [ -d "$addon_dir" ]; then
                         add_reload_candidate "$(basename "$addon_dir" | tr '_' '-')"
                     fi
                 done
             done
-            discover_supervisor_ebusd_hosts || true
 
             is_ha_env=0
             if [ "$DETECTED_ENV" = "ha_addon" ] || [ "$DETECTED_ENV" = "ha_share" ]; then

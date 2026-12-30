@@ -110,6 +110,13 @@ class TestCsvInstallerScript(unittest.TestCase):
             content,
         )
 
+    def test_no_deprecated_supervisor_token_tcp_call(self) -> None:
+        """Issue #41: installer must not call http://supervisor/ with SUPERVISOR_TOKEN over TCP."""
+        content = SCRIPT_PATH.read_text(encoding="utf-8")
+        self.assertNotIn("SUPERVISOR_TOKEN", content)
+        self.assertNotIn("http://supervisor/", content)
+        self.assertNotIn("discover_supervisor_ebusd_hosts", content)
+
     def test_installer_http_error_and_legacy_404_semantics(self) -> None:
         """Verify POSIX syntax and exact handling of expected 404, unexpected 404, HTTP 5xx, timeout, and retry recovery."""
         sh_exe = _find_posix_sh()
