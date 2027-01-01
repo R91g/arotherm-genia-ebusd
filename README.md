@@ -33,6 +33,31 @@ ebusd's default register definitions predate these R290 heat pump boards and do 
 - Optional ebusd TCP diagnostics (`info` and CSV `find` verification), automatic outdated/missing-CSV Repairs, anonymized dumps and symbolic register read/write actions.
 - UI in English, Spanish, German, French, Italian and Portuguese.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/screenshot_devices.png" alt="Devices grouped by physical hardware in Home Assistant" width="850"><br>
+  <em>Devices grouped cleanly by physical hardware (Outdoor Unit, Hydraulic Interface, Climate Controller, and optional Wireless Thermostat).</em>
+</p>
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="52%">
+      <img src="docs/images/screenshot_hydraulic_card.png" alt="Animated hydraulic diagram with heatpump-hydraulic-card" width="420"><br>
+      <em>Live animated hydraulic diagram &amp; COP using <a href="https://github.com/Sturmi77/heatpump-hydraulic-card">heatpump-hydraulic-card</a> (<code>preset: arotherm_ebusd</code>).</em>
+    </td>
+    <td align="center" valign="top" width="48%">
+      <img src="docs/images/screenshot_schedule_card_es.png" alt="Visual weekly schedule editor with ebusd-time-program-card" width="380"><br>
+      <em>Visual weekly schedule editor using <a href="https://github.com/citoki/ebusd-time-program">ebusd-time-program-card</a> (<code>source: arotherm_genia_ebusd</code>).</em>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/screenshot_energy_dashboard_es.png" alt="Home Assistant Energy Dashboard per-mode heat pump consumption" width="850"><br>
+  <em>Home Assistant Energy Dashboard tracking per-mode heat pump consumption (Heating, DHW, and Cooling) with Wh-resolution counters.</em>
+</p>
+
 ## Supported Hardware
 
 The integration covers the Vaillant `aroTHERM plus` / `pro` & Saunier Duval `GeniaAir Max` R290 families (current `/7.1`, `/8.1` and previous `/6` generations), the `76.vwzio` hydraulic modules and towers (`VWZ MEH/MH`, `VWZ AI`, `uniTOWER`, `HPIM 7`, `GeniaSet`) including SG Ready / EVU, MA1/UV1, and §14a EnWG LPC diagnostics, the `VRC 720` / `SRC 720` system controllers (Gen 1 `72000`, `/2` and `/3` wired & RF variants) and `multiMATIC VRC 700` / `MiPro` / `MiPro R` (`15.700` / `15.b7s`), the optional `52.vr_70` / `26.vr_71` mixer/solar expansion modules (`VR 70` / `FM3` / `RED-3` and `VR 71` / `FM5` / `RED-5`), the optional `a2.big00` eBUS DHW cylinder (`uniSTOR exclusive`), and the optional wireless room thermostat and cloud gateway.

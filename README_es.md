@@ -33,6 +33,31 @@ Las definiciones de registros que `ebusd` incluye por defecto son anteriores a e
 - Diagnóstico TCP opcional de `ebusd` (`info` y verificación CSV `find`), avisos Repair automáticos de CSV ausentes o desactualizados, volcados anonimizados y acciones de lectura/escritura simbólica de registros.
 - Interfaz en inglés, español, alemán, francés, italiano y portugués.
 
+## Capturas
+
+<p align="center">
+  <img src="docs/images/screenshot_devices_es.png" alt="Dispositivos agrupados por hardware físico en Home Assistant" width="850"><br>
+  <em>Dispositivos agrupados de forma nativa por hardware físico (Unidad Exterior, Interfaz Hidráulica, Regulador Climático y Termostato Inalámbrico opcional).</em>
+</p>
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="52%">
+      <img src="docs/images/screenshot_hydraulic_card.png" alt="Diagrama hidráulico animado con heatpump-hydraulic-card" width="420"><br>
+      <em>Diagrama hidráulico animado y COP en vivo con <a href="https://github.com/Sturmi77/heatpump-hydraulic-card">heatpump-hydraulic-card</a> (<code>preset: arotherm_ebusd</code>).</em>
+    </td>
+    <td align="center" valign="top" width="48%">
+      <img src="docs/images/screenshot_schedule_card_es.png" alt="Editor visual de programación semanal con ebusd-time-program-card" width="380"><br>
+      <em>Editor visual de programación semanal con <a href="https://github.com/citoki/ebusd-time-program">ebusd-time-program-card</a> (<code>source: arotherm_genia_ebusd</code>).</em>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/screenshot_energy_dashboard_es.png" alt="Panel de Energía de Home Assistant con consumo por modo de la aerotermia" width="850"><br>
+  <em>Panel de Energía de Home Assistant desglosando el consumo de la aerotermia por modo (Calefacción, ACS y Refrigeración) con contadores en resolución de Wh.</em>
+</p>
+
 ## Hardware Compatible
 
 La integración cubre las familias R290 Vaillant `aroTHERM plus` / `pro` y Saunier Duval `GeniaAir Max` (generaciones actuales `/7.1`, `/8.1` y anteriores `/6`), los módulos hidráulicos y torres `76.vwzio` (`VWZ MEH/MH`, `VWZ AI`, `uniTOWER`, `HPIM 7`, `GeniaSet`) con diagnóstico SG Ready / EVU, MA1/UV1 y LPC (§14a EnWG), los reguladores `VRC 720` / `SRC 720` (variantes Gen 1 `72000`, `/2` y `/3` cableadas e inalámbricas) y `multiMATIC VRC 700` / `MiPro` / `MiPro R` (`15.700` / `15.b7s`), los módulos mezcladores/expansión solar opcionales `52.vr_70` / `26.vr_71` (`VR 70` / `FM3` / `RED-3` y `VR 71` / `FM5` / `RED-5`), el depósito ACS eBUS opcional `a2.big00` (`uniSTOR exclusive`), y el termostato inalámbrico y la pasarela cloud opcionales.

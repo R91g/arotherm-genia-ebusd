@@ -336,7 +336,7 @@ Reemplaza todas las franjas diarias (de `0` a `12` franjas en `Z1Timer`/`Z2Timer
 | :--- | :---: | :--- | :--- |
 | `program` | Sí | `Z1Timer`, `Z2Timer`, `Z3Timer`, `HwcTimer`, `CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`, `CirculationTimer`, `SilentTimer` | Programa horario a escribir. |
 | `days` | Sí | Lista de días en inglés y minúsculas (`monday`..`sunday`) | Días a sobrescribir. |
-| `slots` | Sí | Lista de `0`–`12` (`Z1Timer`/`CoolingTimer`/`SilentTimer`) o `0`–`3` (`HwcTimer`/`CirculationTimer`) objetos `{start, end, temperature?}` | Envía `[]` para vaciar el día (`0` franjas activas). En `HwcTimer`, todas las franjas comparten la consigna global de ACS (`HwcTempDesired`); si se omite `temperature` se envía `-` (`0xFFFF`) para no alterar `HwcTempDesired`. |
+| `slots` | Sí | Lista de `0`–`12` (`Z1Timer`/`CoolingTimer`/`SilentTimer`) o `0`–`3` (`HwcTimer`/`CirculationTimer`) objetos `{start, end, temperature?}` | Envía `[]` para vaciar el día (`0` franjas activas). En `VRC 720` (`b5 55`), tanto `HwcTimer` (`circuit=02`) como `CoolingTimer` (`circuit=01`, `max_temps=1`) comparten **una única temperatura global** entre todas las franjas (a diferencia de Calefacción `circuit=00`, que guarda una consigna independiente por franja); en `HwcTimer`, omitir `temperature` envía `-` (`0xFFFF`) para no alterar `HwcTempDesired`. |
 | `entry_id` | No | ID de entrada de configuración | Selector opcional cuando hay varias instancias de la integración configuradas. |
 
 **Ejemplo:**

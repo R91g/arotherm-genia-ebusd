@@ -336,7 +336,7 @@ Replaces all daily time slots (`0` to `12` slots for `Z1Timer`/`Z2Timer`/`Z3Time
 | :--- | :---: | :--- | :--- |
 | `program` | Yes | `Z1Timer`, `Z2Timer`, `Z3Timer`, `HwcTimer`, `CoolingTimer`, `Z2CoolingTimer`, `Z3CoolingTimer`, `CirculationTimer`, `SilentTimer` | Controller time program to write. |
 | `days` | Yes | List of lowercase English weekdays (`monday`..`sunday`) | Days to overwrite. |
-| `slots` | Yes | List of `0`–`12` (`Z1Timer`/`CoolingTimer`/`SilentTimer`) or `0`–`3` (`HwcTimer`/`CirculationTimer`) `{start, end, temperature?}` objects | Pass `[]` to clear the day (`0` active slots). For `HwcTimer`, all slots share the single global DHW setpoint (`HwcTempDesired`); omitting `temperature` sends `-` (`0xFFFF`) so `HwcTempDesired` is left untouched. |
+| `slots` | Yes | List of `0`–`12` (`Z1Timer`/`CoolingTimer`/`SilentTimer`) or `0`–`3` (`HwcTimer`/`CirculationTimer`) `{start, end, temperature?}` objects | Pass `[]` to clear the day (`0` active slots). On `VRC 720` (`b5 55`), both `HwcTimer` (`circuit=02`) and `CoolingTimer` (`circuit=01`, `max_temps=1`) share a **single global setpoint** across all slots (unlike Heating `circuit=00`, which stores an independent temperature per slot); for `HwcTimer`, omitting `temperature` sends `-` (`0xFFFF`) so `HwcTempDesired` is left untouched. |
 | `entry_id` | No | Config entry ID | Optional config entry selector when multiple integration instances are configured. |
 
 **Example:**
