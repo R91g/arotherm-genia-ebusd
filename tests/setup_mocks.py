@@ -45,10 +45,16 @@ MOCKED_MODULES = [
     "homeassistant.util.dt",
 ]
 
+
+def _mock_callback(fn):
+    fn._hass_callback = True
+    return fn
+
+
 for mod_name in MOCKED_MODULES:
     if mod_name not in sys.modules:
         mock = MagicMock()
-        mock.callback = lambda fn: fn
+        mock.callback = _mock_callback
         sys.modules[mod_name] = mock
 
 

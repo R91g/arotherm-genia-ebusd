@@ -5688,12 +5688,17 @@ class SaunierGeniaCoordinator:
             if pending_retry:
                 if self._hydration_retry_unsub is not None:
                     self._hydration_retry_unsub()
+
+                @callback
+                def _on_retry_timer(
+                    now: datetime, items: list[tuple[str, str]] = pending_retry
+                ) -> None:
+                    self._async_on_hydration_retry(now, items)
+
                 self._hydration_retry_unsub = async_call_later(
                     self.hass,
                     HYDRATION_RETRY_DELAY_SECONDS,
-                    lambda now, items=pending_retry: self._async_on_hydration_retry(
-                        now, items
-                    ),
+                    _on_retry_timer,
                 )
 
     def _filter_stale_poll_messages(

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.0-rc.3] - 2027-01-01
+
+> [!IMPORTANT]
+> **Release Candidate 3 for `v1.6.0` — Hotfix over `v1.6.0-rc.2` (no CSV changes since `rc.2`):** Updating via HACS / Home Assistant Marketplace does **not** install or overwrite local `ebusd` CSV files. If you already installed the `v1.6.0-rc.2` CSVs, **no CSV update is needed**.
+
+If upgrading from `v1.5.x` or `<= v1.6.0-rc.1`, install or update all 24 CSVs pinned to this release candidate:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/R91g/arotherm-genia-ebusd/v1.6.0-rc.3/scripts/install_ebusd_csvs.sh | sh -s -- -v v1.6.0-rc.3 --reload
+```
+
+### Fixed
+- **Hydration Retry Timer Running on Executor Thread (`RuntimeError: loop is not the running loop`):** Replaced the plain `lambda` passed to `async_call_later()` for the +25 s bounded hydration retry in `coordinator.py` with a `@callback`-decorated handler so Home Assistant always executes it on the asyncio event loop instead of offloading it to a worker thread (eliminating `RuntimeError: loop ... is not the running loop` and `Task was destroyed but it is pending!` in HA Core logs on startup/restart).
+
+---
+
 ## [1.6.0-rc.2] - 2026-12-30
 
 > [!IMPORTANT]

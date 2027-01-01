@@ -3,6 +3,12 @@
 import sys
 from unittest.mock import MagicMock
 
+
+def _mock_callback(fn):
+    fn._hass_callback = True
+    return fn
+
+
 # Mock homeassistant and voluptuous packages if not installed in the current Python environment
 for mod_name in [
     "voluptuous",
@@ -34,6 +40,6 @@ for mod_name in [
 ]:
     if mod_name not in sys.modules:
         mock = MagicMock()
-        # Provide common decorators that return the function unchanged
-        mock.callback = lambda fn: fn
+        # Provide common decorators matching HA Core (@callback sets _hass_callback = True)
+        mock.callback = _mock_callback
         sys.modules[mod_name] = mock

@@ -9413,9 +9413,14 @@ class TestCoordinatorLogic(unittest.TestCase):
                 )
             )
             # 1. Initial pass requested all 4; retry scheduled once after HYDRATION_RETRY_DELAY_SECONDS
+            #    using a @callback-decorated handler (must run on HA event loop, never executor thread)
             self.assertEqual(len(requested), 4)
             self.assertEqual(len(timers), 1)
             self.assertEqual(timers[0][0], HYDRATION_RETRY_DELAY_SECONDS)
+            self.assertTrue(
+                getattr(timers[0][1], "_hass_callback", False),
+                "Hydration retry timer callback must be decorated with @callback",
+            )
 
             # Before retry fires: OffsetOutsideTemp arrives late, MultiInputSetting marked unsupported
             coord._state[(CIRCUIT_BASS3.lower(), "offsetoutsidetemp")] = {"value": 0.0}
