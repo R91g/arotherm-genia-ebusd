@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Zone Climate `hvac_action` Showing `heating` While Circuit Is Idle (#42):** Unified `SaunierGeniaZoneClimate.hvac_action` across Zones 1–3 to decide active heating from each circuit's own `Hc{n}PumpStatus` (and `Hc{n}ActualFlowTempDesired`, now also subscribed) instead of `Z{n}HeatingState` (which can stay `on` while a circuit is idle) or system-wide `SystemOperatingState` / `HMUStatusCode` alone (which caused Zone 1 to report `heating` when only another zone was being served), while preserving buffer-tank heating, pump-exercise filtering, defrost (`preheating`), cooling, and missing-telemetry fallbacks — credit to [@SakkeWeb](https://github.com/SakkeWeb) ([#42](https://github.com/R91g/arotherm-genia-ebusd/issues/42)).
 - **Water Pressure Fallback to `08/RunDataWaterPressure` & `76.vwzio` Hydraulic Registers (#41):** Added `(CIRCUIT_HMUX0, "RunDataWaterPressure")` (already `r;u` in `08.hmux0.csv` and `08.hmu*.csv`, verified live on `HMUX0` / `VWZIO`) to startup hydration and hourly outdoor slow fallback polling, and extended `_get_system_water_pressure()` plus `water_pressure` / `system_health_alert` subscriptions to fall back to `76/RunDataWaterPressure`, `76/SecondaryCircuitStatus.pressure`, and `76/StationState.pressure` when `15/WaterPressure` is not reported by the controller — credit to [@ChristianForstner](https://github.com/ChristianForstner) ([#41](https://github.com/R91g/arotherm-genia-ebusd/issues/41)).
 
 ---

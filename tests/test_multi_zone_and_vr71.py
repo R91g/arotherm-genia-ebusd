@@ -294,6 +294,106 @@ class TestMultiZoneAndVr71(unittest.TestCase):
         self.assertIn(("Z2QuickVetoDuration", 2.0), writes)
         self.assertIn(("Z2SFMode", "veto"), writes)
 
+    def test_zone_hvac_action_per_circuit_isolation_issue_42(self) -> None:
+        """Issue #42: Zone 1 and Zone 2 hvac_action follow per-circuit pump/flow state, never Z*HeatingState."""
+        entry = _make_entry(heating_circuits=2, mixer_module=MIXER_MODULE_VR71)
+        _hass, coord = _make_hass_and_coord(entry)
+        z1 = SaunierGeniaZoneClimate(coord, zone=1)
+        z2 = SaunierGeniaZoneClimate(coord, zone=2)
+
+        # Subscriptions include Hc{n}PumpStatus and Hc{n}ActualFlowTempDesired
+        self.assertIn((CIRCUIT_BASS3, "Hc1PumpStatus"), z1._subscriptions)
+        self.assertIn((CIRCUIT_BASS3, "Hc1ActualFlowTempDesired"), z1._subscriptions)
+        self.assertIn((CIRCUIT_BASS3, "Hc2PumpStatus"), z2._subscriptions)
+        self.assertIn((CIRCUIT_BASS3, "Hc2ActualFlowTempDesired"), z2._subscriptions)
+
+        # 1. Exact Issue #42 idle scenario: Z2HeatingState=on, but pump=0 & flow_desired=0
+        coord._state[(CIRCUIT_BASS3, "z1opmode")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "z2opmode")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "z1heatingstate")] = {"value": "on"}
+        coord._state[(CIRCUIT_BASS3, "z2heatingstate")] = {"value": "on"}
+        coord._state[(CIRCUIT_BASS3, "hc1pumpstatus")] = {"value": 0}
+        coord._state[(CIRCUIT_BASS3, "hc2pumpstatus")] = {"value": 0}
+        coord._state[(CIRCUIT_BASS3, "hc1actualflowtempdesired")] = {"value": 0.0}
+        coord._state[(CIRCUIT_BASS3, "hc2actualflowtempdesired")] = {"value": 0.0}
+        coord._state[(CIRCUIT_BASS3, "systemoperatingstate")] = {"value": "standby"}
+        coord._state[(CIRCUIT_HMUX0, "hmustatuscode")] = {"status": "standby"}
+        self.assertEqual(z1.hvac_action, HVACAction.IDLE)
+        self.assertEqual(z2.hvac_action, HVACAction.IDLE)
+
+        # 2. Only Zone 2 is actively heating -> Zone 1 must stay IDLE (no leak from sys_state/HMU)
+        coord._state[(CIRCUIT_BASS3, "systemoperatingstate")] = {"value": "heating"}
+        coord._state[(CIRCUIT_HMUX0, "hmustatuscode")] = {
+            "status": "heat_compressor_active"
+        }
+        coord._state[(CIRCUIT_BASS3, "hc2pumpstatus")] = {"value": 1}
+        coord._state[(CIRCUIT_BASS3, "hc2actualflowtempdesired")] = {"value": 34.0}
+        self.assertEqual(z1.hvac_action, HVACAction.IDLE)
+        self.assertEqual(z2.hvac_action, HVACAction.HEATING)
+
+        # 3. Only Zone 1 is actively heating (gigatexel 2-zone fixture) -> Zone 2 stays IDLE even with Z2HeatingState=on
+        coord._state[(CIRCUIT_BASS3, "hc1pumpstatus")] = {"value": 1}
+        coord._state[(CIRCUIT_BASS3, "hc1actualflowtempdesired")] = {"value": 27.3}
+        coord._state[(CIRCUIT_BASS3, "hc2pumpstatus")] = {"value": 0}
+        coord._state[(CIRCUIT_BASS3, "hc2actualflowtempdesired")] = {"value": 0.0}
+        self.assertEqual(z1.hvac_action, HVACAction.HEATING)
+        self.assertEqual(z2.hvac_action, HVACAction.IDLE)
+
+        # 4. Buffer-tank heating: Zone 2 pump active with flow setpoint > 0 while outdoor unit is in standby/DHW
+        coord._state[(CIRCUIT_BASS3, "systemoperatingstate")] = {"value": "dhw"}
+        coord._state[(CIRCUIT_HMUX0, "hmustatuscode")] = {
+            "status": "hwc_compressor_active"
+        }
+        coord._state[(CIRCUIT_BASS3, "hc1pumpstatus")] = {"value": 0}
+        coord._state[(CIRCUIT_BASS3, "hc1actualflowtempdesired")] = {"value": 0.0}
+        coord._state[(CIRCUIT_BASS3, "hc2pumpstatus")] = {"value": 1}
+        coord._state[(CIRCUIT_BASS3, "hc2actualflowtempdesired")] = {"value": 35.0}
+        self.assertEqual(z1.hvac_action, HVACAction.IDLE)
+        self.assertEqual(z2.hvac_action, HVACAction.HEATING)
+
+        # 5. Anti-seize pump exercise in standby: pump=1 but flow_desired=0 and sys_heating=False -> IDLE
+        coord._state[(CIRCUIT_BASS3, "systemoperatingstate")] = {"value": "standby"}
+        coord._state[(CIRCUIT_HMUX0, "hmustatuscode")] = {"status": "standby"}
+        coord._state[(CIRCUIT_BASS3, "hc1pumpstatus")] = {"value": 1}
+        coord._state[(CIRCUIT_BASS3, "hc1actualflowtempdesired")] = {"value": 0.0}
+        self.assertEqual(z1.hvac_action, HVACAction.IDLE)
+
+        # 6. Defrost active: active heating zone reports PREHEATING, OFF zone reports OFF
+        coord._state[(CIRCUIT_BASS3, "z2opmode")] = {"value": "off"}
+        coord._state[(CIRCUIT_HMUX0, "hmustatuscode")] = {"status": "deicing_active"}
+        self.assertEqual(z1.hvac_action, HVACAction.PREHEATING)
+        self.assertEqual(z2.hvac_action, HVACAction.OFF)
+
+        # 7. Cooling mode: per-zone pump gates COOLING vs IDLE
+        coord._state[(CIRCUIT_HMUX0, "hmustatuscode")] = {
+            "status": "cool_compressor_active"
+        }
+        coord._state[(CIRCUIT_BASS3, "systemoperatingstate")] = {"value": "cooling"}
+        coord._state[(CIRCUIT_BASS3, "z1opmodecooling")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "z2opmodecooling")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "coolingreleasestatus")] = {"value": "on"}
+        coord._state[(CIRCUIT_BASS3, "hc1pumpstatus")] = {"value": 1}
+        coord._state[(CIRCUIT_BASS3, "hc2pumpstatus")] = {"value": 0}
+        self.assertEqual(z1.hvac_action, HVACAction.COOLING)
+        self.assertEqual(z2.hvac_action, HVACAction.IDLE)
+
+        # 8. Unhydrated pump fallback: falls back to flow_desired > 0 + sys_heating, then sys_heating
+        coord._state[(CIRCUIT_BASS3, "z1opmodecooling")] = {"value": "off"}
+        coord._state[(CIRCUIT_BASS3, "z2opmodecooling")] = {"value": "off"}
+        coord._state[(CIRCUIT_BASS3, "z2opmode")] = {"value": "auto"}
+        coord._state[(CIRCUIT_BASS3, "systemoperatingstate")] = {"value": "heating"}
+        coord._state[(CIRCUIT_HMUX0, "hmustatuscode")] = {
+            "status": "heat_compressor_active"
+        }
+        coord._state.pop((CIRCUIT_BASS3, "hc1pumpstatus"), None)
+        coord._state.pop((CIRCUIT_BASS3, "hc2pumpstatus"), None)
+        coord._state[(CIRCUIT_BASS3, "hc1actualflowtempdesired")] = {"value": 31.0}
+        coord._state[(CIRCUIT_BASS3, "hc2actualflowtempdesired")] = {"value": 0.0}
+        self.assertEqual(z1.hvac_action, HVACAction.HEATING)
+        self.assertEqual(z2.hvac_action, HVACAction.IDLE)
+        coord._state.pop((CIRCUIT_BASS3, "hc2actualflowtempdesired"), None)
+        self.assertEqual(z2.hvac_action, HVACAction.HEATING)
+
     def test_bushvin_vr71_info_detection_device_info_and_fault_propagation(
         self,
     ) -> None:

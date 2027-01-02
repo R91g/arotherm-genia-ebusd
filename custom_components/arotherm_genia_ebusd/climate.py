@@ -121,6 +121,7 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
             (CIRCUIT_BASS3, f"{z}CoolingTemp"),
             (CIRCUIT_BASS3, f"{z}CoolingTempDesired"),
             (CIRCUIT_BASS3, f"{hc}PumpStatus"),
+            (CIRCUIT_BASS3, f"{hc}ActualFlowTempDesired"),
             (CIRCUIT_BASS3, f"{hc}CoolingEnabled"),
             (CIRCUIT_BASS3, f"{hc}SummerTempLimit"),
             (CIRCUIT_BASS3, "CoolingReleaseStatus"),
@@ -639,6 +640,9 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
     @property
     def hvac_action(self) -> HVACAction:
         """Return current real-time HVAC operational action."""
+        if self.hvac_mode == HVACMode.OFF:
+            return HVACAction.OFF
+
         hmu_status = (
             self.coordinator.get_str(CIRCUIT_HMUX0, "HMUStatusCode", "status") or ""
         ).lower()
@@ -653,48 +657,46 @@ class SaunierGeniaZoneClimate(SaunierGeniaEntity, ClimateEntity, RestoreEntity):
         ):
             return HVACAction.PREHEATING
 
-        if self._zone > 1:
-            if self.hvac_mode == HVACMode.OFF:
-                return HVACAction.OFF
-            z_demand = (
-                self.coordinator.get_str(
-                    CIRCUIT_BASS3, f"{self._z}HeatingState", "value"
-                )
-                or ""
-            ).lower()
-            hc_pump = self.coordinator.get_int(
-                CIRCUIT_BASS3, f"{self._hc}PumpStatus", "value"
-            )
-            if self._is_cooling_active():
-                if (
-                    sys_state == "cooling" or hmu_status == "cool_compressor_active"
-                ) and hc_pump != 0:
-                    return HVACAction.COOLING
-                return HVACAction.IDLE
-            if z_demand == "on" or (hc_pump is not None and hc_pump > 0):
-                return HVACAction.HEATING
-            if z_demand == "off" or hc_pump == 0:
-                return HVACAction.IDLE
-            if sys_state == "heating" or hmu_status in (
-                "heat_compressor_active",
-                "heat_immersion_active",
-                "heat_immersion_heater_active",
-            ):
-                return HVACAction.HEATING
-            return HVACAction.IDLE
-
-        if sys_state == "heating" or hmu_status in (
+        hc_pump = self.coordinator.get_int(
+            CIRCUIT_BASS3, f"{self._hc}PumpStatus", "value"
+        )
+        hc_flow_desired = self.coordinator.get_float(
+            CIRCUIT_BASS3, f"{self._hc}ActualFlowTempDesired", "value"
+        )
+        sys_heating = sys_state == "heating" or hmu_status in (
             "heat_compressor_active",
             "heat_immersion_active",
             "heat_immersion_heater_active",
-        ):
+        )
+        sys_cooling = sys_state == "cooling" or hmu_status == "cool_compressor_active"
+
+        if self._is_cooling_active():
+            if sys_cooling and hc_pump != 0:
+                return HVACAction.COOLING
+            return HVACAction.IDLE
+
+        # Decide active heating from this circuit's own pump status (and
+        # calculated flow setpoint) when available, rather than Z{n}HeatingState
+        # (which can stay 'on' while the circuit is idle) or system-wide state
+        # alone (which over-reports when only another zone is being served).
+        if hc_pump is not None:
+            if hc_pump > 0:
+                if (
+                    hc_flow_desired is not None
+                    and hc_flow_desired <= 0
+                    and not sys_heating
+                ):
+                    return HVACAction.IDLE
+                return HVACAction.HEATING
+            return HVACAction.IDLE
+
+        if hc_flow_desired is not None:
+            if hc_flow_desired > 0 and sys_heating:
+                return HVACAction.HEATING
+            return HVACAction.IDLE
+
+        if sys_heating:
             return HVACAction.HEATING
-
-        if sys_state == "cooling" or hmu_status == "cool_compressor_active":
-            return HVACAction.COOLING
-
-        if self.hvac_mode == HVACMode.OFF:
-            return HVACAction.OFF
 
         return HVACAction.IDLE
 
