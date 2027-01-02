@@ -143,7 +143,7 @@ Legend for **Default** column:
 | Entity | Platform | eBUS Source | Default | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | System Operating State & Active Error Diagnostics | `sensor` | `bass3/SystemOperatingState`, `Currenterror` | Enabled | Global controller operating state and controller fault diagnostics. |
-| System Water Pressure | `sensor` | `bass3/WaterPressure` *(fb: `FlowPressure`)* | Enabled | Hydraulic circuit water pressure (`bar`). |
+| System Water Pressure | `sensor` | `bass3/WaterPressure` *(fb: `08/FlowPressure`, `08/RunDataWaterPressure`, `08/Status07`, `76.vwzio`)* | Enabled | Hydraulic circuit water pressure (`bar`). |
 | Displayed & 24h Average Outside Temperature | `sensor` | `bass3/DisplayedOutsideTemp`, `OutsideTempAvg` *(fb: `broadcast/OutsideTempAvg`)* | Enabled | Live and 24-hour rolling outdoor temperature (`°C`). |
 | Zone 1 Room Temp, Humidity & Effective Setpoint | `sensor` | `bass3/Z1RoomTemp`, `Z1RoomHumidity`, `Z1ActualRoomTempDesired` | Enabled | Current room climate and sentinel-filtered active target (`°C` / `%`). |
 | Circuit 1 Flow Temp & Calculated Flow Setpoint | `sensor` | `bass3/Hc1FlowTemp`, `Hc1ActualFlowTempDesired` | Enabled | Actual Circuit 1 flow temperature and curve-calculated setpoint (`°C`). |

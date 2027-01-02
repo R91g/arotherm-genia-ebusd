@@ -45,6 +45,7 @@ from custom_components.arotherm_genia_ebusd.const import (
     CIRCUIT_BASS3,
     CIRCUIT_HMU,
     CIRCUIT_HMUX0,
+    CIRCUIT_VWZIO,
     CONF_CONTROLLER_FAMILY,
     CONF_ENABLE_EBUSD_TCP,
     CONF_ENABLE_SCHEDULE_CALENDARS,
@@ -629,6 +630,52 @@ class TestVrc700Phase2AGatingAndTelemetry(unittest.IsolatedAsyncioTestCase):
         coord._state[(CIRCUIT_BASS3, "WaterPressure")] = {"value": 1.65}
         coord._state[("700", "WaterPressure")] = {"value": 1.65}
         self.assertAlmostEqual(wp_sensor.native_value, 1.65)
+
+        # 6. VWZIO fallback chain when controller and outdoor pressure registers are absent/null
+        for c in (CIRCUIT_BASS3, "700", *OUTDOOR_CIRCUITS):
+            coord._state.pop((c, "WaterPressure"), None)
+            coord._state.pop((c, "FlowPressure"), None)
+            coord._state.pop((c, "RunDataWaterPressure"), None)
+            coord._state.pop((c, "Status07"), None)
+
+        # 6a. 76/StationState.pressure
+        coord._state[(CIRCUIT_VWZIO, "StationState")] = {"pressure": 1.3}
+        self.assertAlmostEqual(wp_sensor.native_value, 1.3)
+        self.assertEqual(
+            health_sensor.extra_state_attributes["water_pressure_bar"], 1.3
+        )
+
+        # 6b. 76/SecondaryCircuitStatus.pressure takes priority over StationState
+        coord._state[(CIRCUIT_VWZIO, "SecondaryCircuitStatus")] = {"pressure": 1.8}
+        self.assertAlmostEqual(wp_sensor.native_value, 1.8)
+
+        # 6c. 76/RunDataWaterPressure takes priority over SecondaryCircuitStatus
+        coord._state[(CIRCUIT_VWZIO, "RunDataWaterPressure")] = {"value": 1.797}
+        self.assertAlmostEqual(wp_sensor.native_value, 1.8)
+        coord._state[(CIRCUIT_VWZIO, "RunDataWaterPressure")] = {"value": 0.65}
+        self.assertAlmostEqual(wp_sensor.native_value, 0.65)
+        self.assertTrue(health_sensor.is_on)
+        self.assertIn(
+            "low_water_pressure", health_sensor.extra_state_attributes["alerts"]
+        )
+
+        # 6d. Outdoor 08/RunDataWaterPressure stays hydrated and in hourly slow poll
+        from custom_components.arotherm_genia_ebusd.const import (
+            ESSENTIAL_HYDRATION_MESSAGES,
+            FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES,
+        )
+
+        self.assertIn(
+            (CIRCUIT_HMUX0, "RunDataWaterPressure"), ESSENTIAL_HYDRATION_MESSAGES
+        )
+        self.assertIn("RunDataWaterPressure", FALLBACK_SLOW_OUTDOOR_COMMON_MESSAGES)
+        for msg_name in (
+            "RunDataWaterPressure",
+            "SecondaryCircuitStatus",
+            "StationState",
+        ):
+            self.assertIn((CIRCUIT_VWZIO, msg_name), wp_sensor._subscriptions)
+            self.assertIn((CIRCUIT_VWZIO, msg_name), health_sensor._subscriptions)
 
     def test_vrc700_full_read_telemetry_entities(self) -> None:
         """Verify SystemOperatingState, Z{n}Status, CoolingTempDesired, TimeSlotActive, DayTemp, ManualCooling, HolidayPeriod."""

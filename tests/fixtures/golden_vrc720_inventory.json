@@ -2660,6 +2660,10 @@
           ],
           [
             "hmux0",
+            "RunDataWaterPressure"
+          ],
+          [
+            "hmux0",
             "RunStatsHwcValveSwitches"
           ],
           [
@@ -4574,6 +4578,10 @@
           [
             "hmux0",
             "RunDataHighPressureSwitch"
+          ],
+          [
+            "hmux0",
+            "RunDataWaterPressure"
           ],
           [
             "hmux0",
@@ -6979,6 +6987,10 @@
           [
             "hmux0",
             "RunDataHighPressureSwitch"
+          ],
+          [
+            "hmux0",
+            "RunDataWaterPressure"
           ],
           [
             "hmux0",

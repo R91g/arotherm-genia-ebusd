@@ -926,6 +926,13 @@ class SaunierGeniaBinarySensor(SaunierGeniaEntity, BinarySensorEntity):
             subs.extend([(c, "Status07") for c in OUTDOOR_CIRCUITS])
             subs.extend(
                 [
+                    (CIRCUIT_VWZIO, "RunDataWaterPressure"),
+                    (CIRCUIT_VWZIO, "SecondaryCircuitStatus"),
+                    (CIRCUIT_VWZIO, "StationState"),
+                ]
+            )
+            subs.extend(
+                [
                     (c, "Currenterror")
                     for c in getattr(
                         coordinator, "controller_circuits", CONTROLLER_CIRCUITS

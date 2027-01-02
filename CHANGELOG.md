@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Water Pressure Fallback to `08/RunDataWaterPressure` & `76.vwzio` Hydraulic Registers (#41):** Added `(CIRCUIT_HMUX0, "RunDataWaterPressure")` (already `r;u` in `08.hmux0.csv` and `08.hmu*.csv`, verified live on `HMUX0` / `VWZIO`) to startup hydration and hourly outdoor slow fallback polling, and extended `_get_system_water_pressure()` plus `water_pressure` / `system_health_alert` subscriptions to fall back to `76/RunDataWaterPressure`, `76/SecondaryCircuitStatus.pressure`, and `76/StationState.pressure` when `15/WaterPressure` is not reported by the controller — credit to [@ChristianForstner](https://github.com/ChristianForstner) ([#41](https://github.com/R91g/arotherm-genia-ebusd/issues/41)).
+
+---
+
 ## [1.6.0-rc.3] - 2027-01-01
 
 > [!IMPORTANT]

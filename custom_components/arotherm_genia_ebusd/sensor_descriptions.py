@@ -1250,8 +1250,11 @@ def _get_system_water_pressure(coord: SaunierGeniaCoordinator) -> float | None:
     Chain:
     1. 15/WaterPressure (press on VRC 720, value on VRC 700)
     2. 08/FlowPressure.value (HMU b5 1a)
-    3. 08/RunDataWaterPressure.value (HMU b5 09, e.g. HMU00 SW=0902)
+    3. 08/RunDataWaterPressure.value (HMUX0 / HMU b5 09, e.g. HMU00 SW=0902)
     4. 08/Status07.pressure (HMU b5 11 display state)
+    5. 76/RunDataWaterPressure.value (VWZIO b5 09)
+    6. 76/SecondaryCircuitStatus.pressure (VWZIO b5 12 0f)
+    7. 76/StationState.pressure (VWZIO b5 12 0f0613)
     """
     for field in ("press", "value"):
         pressure = coord.get_float(CIRCUIT_BASS3, "WaterPressure", field)
@@ -1266,6 +1269,14 @@ def _get_system_water_pressure(coord: SaunierGeniaCoordinator) -> float | None:
             pressure = coord.get_float(circuit, message, field)
             if pressure is not None:
                 return round(pressure, 2)
+    for message, field in (
+        ("RunDataWaterPressure", "value"),
+        ("SecondaryCircuitStatus", "pressure"),
+        ("StationState", "pressure"),
+    ):
+        pressure = coord.get_float(CIRCUIT_VWZIO, message, field)
+        if pressure is not None:
+            return round(pressure, 2)
     return None
 
 

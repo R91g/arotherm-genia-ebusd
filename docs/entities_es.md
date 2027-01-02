@@ -143,7 +143,7 @@ Leyenda de la columna **Por defecto**:
 | Entidad | Plataforma | Origen eBUS | Por defecto | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
 | Estado operativo del sistema y Diagnóstico de errores activos | `sensor` | `bass3/SystemOperatingState`, `Currenterror` | Activa | Estado global y errores activos del regulador. |
-| Presión de agua del circuito | `sensor` | `bass3/WaterPressure` *(fb: `FlowPressure`)* | Activa | Presión hidráulica de la instalación (`bar`). |
+| Presión de agua del circuito | `sensor` | `bass3/WaterPressure` *(fb: `08/FlowPressure`, `08/RunDataWaterPressure`, `08/Status07`, `76.vwzio`)* | Activa | Presión hidráulica de la instalación (`bar`). |
 | Temperatura exterior mostrada y media (24h) | `sensor` | `bass3/DisplayedOutsideTemp`, `OutsideTempAvg` *(fb: `broadcast/OutsideTempAvg`)* | Activa | Temperatura exterior instantánea y media móvil de 24 h (`°C`). |
 | Temperatura ambiente, Humedad y Consigna efectiva Zona 1 | `sensor` | `bass3/Z1RoomTemp`, `Z1RoomHumidity`, `Z1ActualRoomTempDesired` | Activa | Clima de Zona 1 y consigna efectiva filtrada (`°C` / `%`). |
 | Temperatura de impulsión y Consigna calculada Circuito 1 | `sensor` | `bass3/Hc1FlowTemp`, `Hc1ActualFlowTempDesired` | Activa | Impulsión real del circuito 1 y consigna de la curva (`°C`). |

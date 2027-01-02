@@ -140,6 +140,13 @@ class SaunierGeniaSensor(SaunierGeniaEntity, SensorEntity):
                     for msg in ("FlowPressure", "RunDataWaterPressure", "Status07")
                 ]
             )
+            subs.extend(
+                [
+                    (CIRCUIT_VWZIO, "RunDataWaterPressure"),
+                    (CIRCUIT_VWZIO, "SecondaryCircuitStatus"),
+                    (CIRCUIT_VWZIO, "StationState"),
+                ]
+            )
         elif description.key == "wireless_room_target_temp":
             subs.append((CIRCUIT_BASS3, profile.heating_manual_temp_message(1)))
         elif description.key == "z1_actual_room_temp_desired":
